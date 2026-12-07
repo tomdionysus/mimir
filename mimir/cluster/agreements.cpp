@@ -24,14 +24,11 @@ namespace {
 std::span<const uint8_t> bytes_of(std::string_view text) { return {reinterpret_cast<const uint8_t*>(text.data()), text.size()}; }
 std::string text_of(std::span<const uint8_t> bytes) { return {reinterpret_cast<const char*>(bytes.data()), bytes.size()}; }
 
-// A ballot as bytes that order as ballots do: the counter big-endian, then the
-// node and the epoch.
-std::string version_of(const agree::Ballot& ballot) {
-  std::string out;
-  for (int shift = 56; shift >= 0; shift -= 8) out.push_back(static_cast<char>(ballot.counter >> shift));
-  out.append(ballot.node.bytes.begin(), ballot.node.bytes.end());
-  out.append(ballot.epoch.bytes.begin(), ballot.epoch.bytes.end());
-  return out;
+// A register's version, as Mimir's record holds it: Dannan's encoding of the
+// ballot (agree::version_of), bytes that order as ballots do.
+std::string version_text(const agree::Ballot& ballot) {
+  auto bytes = agree::version_of(ballot);
+  return text_of(bytes);
 }
 
 inline constexpr size_t version_size = 8 + 16 + 16;
@@ -202,7 +199,7 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
     for (const auto& [name, state] : held) {
       const auto parsed = parse_name(name);
       const auto record = decode_value(state.value);
-      if (parsed && record) committed(parsed->first, parsed->second, version_of(state.accepted), *record);
+      if (parsed && record) committed(parsed->first, parsed->second, version_text(state.accepted), *record);
     }
   }
   _space.store().set_ready();
@@ -271,7 +268,7 @@ void Agreements::change(size_t db, const std::string& key, Change change, std::f
         } else if (outcome.committed) {
           out.record = *record;
           out.result.assign(outcome.result.begin(), outcome.result.end());
-          out.version = version_of(outcome.ballot);
+          out.version = version_text(outcome.ballot);
           notify(db, key, out.version, out.record);
         }
         done(std::move(out));
@@ -295,7 +292,7 @@ void Agreements::read(size_t db, const std::string& key, std::function<void(Outc
                        out.committed = false;
                        out.why = "the key's stored record cannot be read";
                      }
-                     out.version = version_of(outcome.ballot);
+                     out.version = version_text(outcome.ballot);
                    }
                    done(std::move(out));
                  });

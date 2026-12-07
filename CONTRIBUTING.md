@@ -54,28 +54,27 @@ cmake --build build -j2
 ./build/mimir_tests
 ```
 
-or `tools/ci.sh release`, which does the same. Dannan is fetched at its pinned
-tag from the sibling checkout, or from its repository. Run the test binary
-rather than `ctest`. Sanitizers run before a release, or to hunt a bug that
-cannot be pinned any other way. Hosted CI runs `tools/ci.sh`'s check, release,
-clang, client, package, tidy and coverage steps on each push to `develop` or
-`main` that changes more than documents, and no sanitizer step; a feature
-branch's gate runs on the build servers. CodeQL runs on `main` and weekly.
-`tools/ci.sh client` builds `mimir_client_tests` (libhiredis-dev), which drives
+or `tools/ci.sh release`, which does the same. Dannan is the installed
+`libdannan-dev` from the stack's apt repository (`MIMIR_DANNAN_VERSION`, a cache
+variable, names the release; 0.14.1 by default), never fetched or copied in.
+Run the test binary rather than `ctest`. Sanitizers run once a feature is
+complete, or to hunt a bug that cannot be pinned any other way. There is no
+hosted CI: every gate runs on the build servers. `tools/ci.sh client` builds `mimir_client_tests` (libhiredis-dev), which drives
 three real mimir-node processes with hiredis (ruling 44); `client-asan` runs it
 with every node under ASan. `tools/ci.sh fuzz` runs each libFuzzer target for
 `MIMIR_FUZZ_SECONDS` (300). `tools/ci.sh package` builds, lints, installs,
-checks and purges the package, so run it in a container or a CI runner. The
-sanitizer and fuzz steps build Dannan instrumented and fail unless it carries
-the sanitizer's symbols. The differential gate against a Valkey 8 server runs
+checks and purges the package, so run it in a throwaway container. Until
+Dannan's sanitized packages ship, the sanitizer and fuzz steps build Dannan
+instrumented from a local source tree at the pinned release,
+`MIMIR_DANNAN_SOURCE`, install it under the build directory, and fail unless
+it carries the sanitizer's symbols. The differential gate against a Valkey 8 server runs
 by hand on the build servers.
 
 The tests need GoogleTest (`libgtest-dev`). Build options: `MIMIR_BUILD_TESTING`,
 `MIMIR_BUILD_CLIENT_TESTS` (`mimir_client_tests`: hiredis against a real
 three-node cluster; needs libhiredis-dev), `MIMIR_BUILD_FUZZING` (clang,
-libFuzzer targets for the RESP parser and `RESTORE`), `MIMIR_WARNINGS_AS_ERRORS`,
-and `MIMIR_FETCH_DANNAN` (on by default: fetch Dannan when no installed release
-of its minor is found).
+libFuzzer targets for the RESP parser and `RESTORE`), `MIMIR_WARNINGS_AS_ERRORS`
+and `MIMIR_DANNAN_VERSION`.
 
 Write tests from Valkey 8's documented behaviour, the design and the laws, not
 from the current behaviour.

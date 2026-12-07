@@ -5,8 +5,8 @@
 # Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 # Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 #
-# One CI step on Debian 13, as the nodes have it, in GitHub's runner, a local
-# container or a build server; .github/workflows/ci.yml runs each as its own job.
+# One CI step on Debian 13, as the nodes have it, in a throwaway container on
+# a build server. There is no hosted CI.
 #
 #   tools/ci.sh check      the header block on every source, and clang-format
 #   tools/ci.sh release    g++ release build, warnings as errors, and the tests
@@ -18,20 +18,22 @@
 #   tools/ci.sh client-asan  the same, every node under ASan and UBSan
 #   tools/ci.sh fuzz       each libFuzzer target for MIMIR_FUZZ_SECONDS (300)
 #
-#   The sanitizer steps build Dannan from source with their flags, never an
-#   installed copy, and fail unless it carries the sanitizer's symbols.
-#   tools/ci.sh package    Dannan's packages at the pinned tag, then Mimir's, linted,
-#                          installed, checked and purged (in a container or runner)
+#   The sanitizer steps build Dannan with their flags from the local source
+#   tree MIMIR_DANNAN_SOURCE (at the pinned release; nothing is cloned), install
+#   it under the build directory, and fail unless it carries the sanitizer's
+#   symbols. They do so until Dannan's sanitized -dev packages ship.
+#   tools/ci.sh package    Mimir's package against libdannan-dev, linted,
+#                          installed, checked and purged (in a container)
 #   tools/ci.sh tidy       clang-tidy's bugprone-use-after-move over every source
 #                          and Mimir's headers, warnings as errors
 #
 # Builds go under build-ci/ (MIMIR_CI_OUT to move it), one job per CPU
-# (MIMIR_CI_JOBS to set it: 2 on the shared build servers). Dannan is fetched at the
-# pinned tag from the sibling checkout when there is one, else from its
-# repository (MIMIR_DANNAN_REPOSITORY to name another). Needs g++ cmake
-# ninja-build pkg-config libboost-dev libssl-dev liblua5.1-0-dev lua-cjson-dev
-# lua-bitop-dev lua-cmsgpack libyaml-cpp-dev libgtest-dev, and for its
-# step clang, clang-format, clang-tidy, libhiredis-dev or lcov.
+# (MIMIR_CI_JOBS to set it: 2 on the shared build servers). Dannan is the
+# installed libdannan-dev, from the stack's apt repository. Needs g++ cmake
+# ninja-build pkg-config libdannan-dev (with dannan-boost1.92-dev) libssl-dev
+# liblua5.1-0-dev lua-cjson-dev lua-bitop-dev lua-cmsgpack libyaml-cpp-dev
+# libgtest-dev, and for its step clang, clang-format, clang-tidy,
+# libhiredis-dev or lcov.
 
 set -eu
 
@@ -39,31 +41,43 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 out=${MIMIR_CI_OUT:-$top/build-ci}
 jobs=${MIMIR_CI_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 step=${1:-}
-if [ -z "${MIMIR_DANNAN_REPOSITORY:-}" ]; then
-  if [ -d "$top/../dannan/.git" ]; then
-    MIMIR_DANNAN_REPOSITORY=$top/../dannan
-  else
-    MIMIR_DANNAN_REPOSITORY=https://github.com/tomdionysus/dannan.git
-  fi
-fi
 
 # Warnings are errors in every build but the sanitizers': instrumented, g++
 # warns inside libstdc++ and Asio, not in Mimir.
 configure() {
   dir="$1"
   shift
-  cmake -S "$top" -B "$out/$dir" -G Ninja -DMIMIR_BUILD_TESTING=ON -DMIMIR_WARNINGS_AS_ERRORS=ON -DMIMIR_DANNAN_REPOSITORY="$MIMIR_DANNAN_REPOSITORY" "$@"
+  cmake -S "$top" -B "$out/$dir" -G Ninja -DMIMIR_BUILD_TESTING=ON -DMIMIR_WARNINGS_AS_ERRORS=ON "$@"
   cmake --build "$out/$dir" -j "$jobs"
 }
 
-# A sanitizer build instruments every stack library it links: each one built
-# from source under $out/<dir>/_deps must carry the sanitizer's symbols, or
-# the step fails before its tests run.
+# A sanitizer build instruments every stack library it links. Until Dannan's
+# sanitized packages ship, Dannan is built here with the step's flags from a
+# local source tree, MIMIR_DANNAN_SOURCE, which must hold the pinned release,
+# and installed under $out/<dir>-dannan for CMAKE_PREFIX_PATH.
+# dannan_from_source <dir> <address|thread> <flags>
+dannan_from_source() {
+  src=${MIMIR_DANNAN_SOURCE:?a sanitizer step needs MIMIR_DANNAN_SOURCE, a Dannan source tree at the pinned release}
+  want=$(sed -n 's/^set(MIMIR_DANNAN_VERSION "\(.*\)" CACHE.*/\1/p' "$top/CMakeLists.txt")
+  have=$(sed -n 's/^project(dannan VERSION \([0-9.]*\).*/\1/p' "$src/CMakeLists.txt")
+  if [ "$have" != "$want" ]; then
+    echo "MIMIR_DANNAN_SOURCE holds Dannan $have, not $want" >&2
+    exit 1
+  fi
+  rm -rf "$out/$1-dannan" "$out/$1-dannan-build"
+  cmake -S "$src" -B "$out/$1-dannan-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDANNAN_BUILD_TESTING=OFF -DDANNAN_SANITIZE="$2" \
+    -DCMAKE_CXX_FLAGS="$3" -DCMAKE_EXE_LINKER_FLAGS="$3" -DCMAKE_SHARED_LINKER_FLAGS="$3" -DCMAKE_INSTALL_PREFIX="$out/$1-dannan"
+  cmake --build "$out/$1-dannan-build" -j "$jobs"
+  cmake --install "$out/$1-dannan-build"
+}
+
+# Each stack library installed for a sanitizer step must carry the
+# sanitizer's symbols, or the step fails before its tests run.
 instrumented() {
   dir="$1"
   symbol="$2"
   found=0
-  for lib in "$out/$dir"/_deps/*-build/*/lib*.so*; do
+  for lib in "$out/$dir-dannan"/lib*/lib*.so* "$out/$dir-dannan"/lib*/*/lib*.so*; do
     [ -f "$lib" ] && [ ! -L "$lib" ] || continue
     found=1
     if ! nm -D "$lib" | grep -q " $symbol"; then
@@ -73,7 +87,7 @@ instrumented() {
     echo "instrumented ($symbol): $lib"
   done
   [ "$found" = 1 ] || {
-    echo "no stack library built from source under $out/$dir/_deps" >&2
+    echo "no stack library built from source under $out/$dir-dannan" >&2
     exit 1
   }
 }
@@ -101,13 +115,15 @@ case "$step" in
     ;;
   asan)
     flags="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
-    configure asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_WARNINGS_AS_ERRORS=OFF -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
+    dannan_from_source asan address "$flags"
+    configure asan -DCMAKE_PREFIX_PATH="$out/asan-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_WARNINGS_AS_ERRORS=OFF -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
     instrumented asan __asan_
     ASAN_OPTIONS=detect_stack_use_after_return=1 UBSAN_OPTIONS=print_stacktrace=1 "$out/asan/mimir_tests"
     ;;
   tsan)
     flags="-fsanitize=thread -fno-omit-frame-pointer"
-    configure tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_WARNINGS_AS_ERRORS=OFF -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
+    dannan_from_source tsan thread "$flags"
+    configure tsan -DCMAKE_PREFIX_PATH="$out/tsan-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_WARNINGS_AS_ERRORS=OFF -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
     instrumented tsan __tsan_
     TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1" "$out/tsan/mimir_tests"
     ;;
@@ -130,7 +146,8 @@ case "$step" in
     # The nodes' own reports go to $out/client-asan/reports (a node's log
     # goes with its test's directory); any report fails the step.
     flags="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
-    configure client-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_CLIENT_TESTS=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
+    dannan_from_source client-asan address "$flags"
+    configure client-asan -DCMAKE_PREFIX_PATH="$out/client-asan-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_CLIENT_TESTS=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
       -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
     instrumented client-asan __asan_
     reports="$out/client-asan/reports"
@@ -147,7 +164,8 @@ case "$step" in
     # Each libFuzzer target for MIMIR_FUZZ_SECONDS (300 by default), with
     # Dannan built from source under ASan and UBSan like the targets.
     flags="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
-    CXX=clang++ configure fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_FUZZING=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
+    CXX=clang++ dannan_from_source fuzz address "$flags"
+    CXX=clang++ configure fuzz -DCMAKE_PREFIX_PATH="$out/fuzz-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_FUZZING=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
       -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
     instrumented fuzz __asan_
     for target in resp_request resp_reply rdb_restore; do
@@ -156,15 +174,11 @@ case "$step" in
     done
     ;;
   package)
-    # Dannan's packages at the pinned tag, by Dannan's own step, then Mimir's
-    # package, linted (docs/packaging.md). Needs git, dpkg-dev, lintian, apt
-    # and root or sudo.
-    tag=$(sed -n 's/^set(MIMIR_DANNAN_TAG "\(.*\)")$/\1/p' "$top/CMakeLists.txt")
+    # Mimir's package, linted (docs/packaging.md). Its build dependencies,
+    # libdannan-dev among them, come from the stack's apt repository, which
+    # must be configured. Needs dpkg-dev, lintian, apt and root or sudo.
     sudo=
     if [ "$(id -u)" -ne 0 ]; then sudo=sudo; fi
-    rm -rf "$out/dannan-package"
-    git clone --quiet --depth 1 --branch "$tag" "$MIMIR_DANNAN_REPOSITORY" "$out/dannan-package"
-    (cd "$out/dannan-package" && DANNAN_REPOSITORY="$MIMIR_DANNAN_REPOSITORY" DANNAN_CI_OUT="$out/dannan-package/build-ci" tools/ci.sh install-debs "$tag")
     $sudo apt-get build-dep -y "$top"
     (cd "$top" && tools/build-deb.sh)
     lintian --fail-on error,warning "$top"/build-deb/mimir_*.changes
@@ -192,7 +206,7 @@ case "$step" in
     # Configured, not built: clang-tidy needs only the compile database.
     tidy=$(command -v run-clang-tidy || command -v run-clang-tidy-19)
     cmake -S "$top" -B "$out/tidy" -G Ninja -DCMAKE_CXX_COMPILER="${CXX:-clang++}" -DCMAKE_BUILD_TYPE=Release -DMIMIR_BUILD_TESTING=ON \
-      -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DMIMIR_DANNAN_REPOSITORY="$MIMIR_DANNAN_REPOSITORY"
+      -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     ours="^$top/(mimir|tools)/"
     "$tidy" -p "$out/tidy" -j "$jobs" -quiet -checks='-*,bugprone-use-after-move' -warnings-as-errors='*' -header-filter="$ours" "$ours"
     ;;

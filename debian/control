@@ -6,14 +6,14 @@ Build-Depends:
  debhelper-compat (= 13),
  cmake,
  pkgconf,
- libboost-dev (>= 1.83),
+ dannan-boost1.92-dev (>= 1.92.0),
  libyaml-cpp-dev,
  liblua5.1-0-dev,
  lua-cjson-dev,
  lua-bitop-dev,
  lua-cmsgpack,
- libdannan-dev (>= 0.10.1),
- libdannan-dev (<< 0.11~),
+ libdannan-dev (>= 0.14.1),
+ libdannan-dev (<< 0.15~),
  libgtest-dev <!nocheck>,
 Standards-Version: 4.7.0
 Homepage: https://github.com/tomdionysus/mimir
