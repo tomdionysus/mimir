@@ -13,24 +13,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   your dependencies, then stop"). The 0.2.0 plan (flag renames, the move to
   `run_node_program`, a release) is cancelled; nothing below "Stopped work"
   is started without the maintainer's word.
-- In progress, in order:
-  1. Done: this plan cut to the current state; the forge remote set up and
-     pushed (develop and main, tags 0.1.0 and 0.1.1).
-  2. Done: NEED and OWE, and the audits, sent to the coordinating session.
-  3. The repin, on `feature/dannan-0.14.1`: Dannan 0.14.1 from the apt
-     debs by `find_package`, its version an overridable cache variable;
-     Boost 1.92.0 as Dannan's config finds it; FetchContent, the CI clone of
-     Dannan and the hosted CI workflows removed; debian/control on
-     libdannan-dev 0.14.1. Build and the suite once on a build server, fix
-     only what the repin breaks, by its cause; squash onto develop, push
-     origin then forge. No release unless the repin needs one, and then
-     only after asking the coordinating session. Dagda is not linked yet,
-     so it is not repinned.
-  4. Tell the coordinating session it is done, then stop.
-- Open: whether node-d's place in the registrar is retired anywhere. Read
-  2026-12-07: each registrar node is its own cluster of one, so no roster
-  names node-d (see "Running"). Retire nothing until the coordinating
-  session answers.
+- **Stopped.** The dependency update is done: `develop` builds on Dannan
+  0.14.1 from its debs and Boost 1.92.0 (`COMPLETED.md`, 2026-12-07). No
+  release was cut; the last release is 0.1.1, on Dannan 0.10.1. Dagda is not
+  linked yet, so it was not repinned. Nothing is in progress.
+- To resume (only on the maintainer's word): read "Stopped work" and the
+  audits. The first sanitizer gate on 0.14.1 is still owed (the update ran
+  the release build and suite only, by the coordinating session's order).
+- Settled (the coordinating session, 2026-12-07): the registrar's nodes are
+  three clusters of one, none naming node-d, so nothing was retired; "not
+  one cluster" is recorded by the coordinating session as a later finding.
 
 ## Decisions
 
@@ -49,6 +41,9 @@ The maintainer's standing orders, relayed by the coordinating session on
   fakes for everything outside the process, and an IoC check test. Mimir's
   own allowance of the io context as a process global yields to it when work
   resumes.
+- **The update's gate** (the coordinating session, 2026-12-07): one cold
+  release build and suite on a build server, no sanitizers; the mimir.service
+  deployment left as it is. Why: the mission is the repin only.
 - **Linking**: dependencies by `find_package` against the apt -dev debs;
   never FetchContent or copied sources, and no CI clones. Sanitizer builds
   use sanitized debs only (Dannan's in the release after 0.15.0, Dagda's in

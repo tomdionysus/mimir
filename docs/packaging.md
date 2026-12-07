@@ -1,36 +1,34 @@
 # Packaging
 
-Mimir is packaged for Debian trixie, on x86-64 and arm64, as `mimir` (the
+Mimir is packaged for Debian trixie, on arm64, as `mimir` (the
 `mimir-node` binary, its systemd unit, its settings and its manual page) and
 `mimir-dbgsym`. Mimir ships no library: libmimir is built static into
 `/usr/bin/mimir-node`. Dannan comes from its own package, `libdannan<major.minor>`,
 through `${shlibs:Depends}`; the Lua libraries from Debian's packages.
 
 The package is built with debhelper from `debian/`, driving the CMake build;
-the CMake install rules decide where every file goes. With
-`-DMIMIR_FETCH_DANNAN=OFF` (the package build) CMake takes the installed
-`libdannan-dev` of the pinned minor and never fetches.
+the CMake install rules decide where every file goes. CMake always takes the
+installed `libdannan-dev` (and the Boost it was built with,
+`dannan-boost1.92-dev`), from the stack's apt repository; nothing is fetched.
 
 ## Building
 
-On Debian trixie, natively for the machine's architecture, from a git
-checkout. Dannan's packages first, at the pinned tag, by Dannan's own step;
-then Mimir's:
+On Debian trixie, on arm64, from a git checkout, with the stack's apt
+repository configured:
 
 ```sh
 sudo apt install dpkg-dev lintian
 tools/ci.sh package
 ```
 
-`tools/ci.sh package` clones Dannan at the pinned tag and runs its
-`tools/ci.sh install-debs <tag>`, installs Mimir's build dependencies, runs
+`tools/ci.sh package` installs Mimir's build dependencies, libdannan-dev among
+them, runs
 `tools/build-deb.sh` and checks the result with lintian, failing on any error
 or warning. Then it installs the package, checks the `mimir` user, the site's
 files with their owners and modes, and `mimir-node --version`, and purges it,
-checking the purge left nothing: run it in a container or a CI runner, never
-on a host that runs mimir. The package is written to `build-deb/`. The tests run inside the
-build; `DEB_BUILD_OPTIONS=nocheck` skips them. CI builds the package on x86-64
-and arm64.
+checking the purge left nothing: run it in a throwaway container, never on a
+host that runs mimir. The package is written to `build-deb/`. The tests run
+inside the build; `DEB_BUILD_OPTIONS=nocheck` skips them.
 
 ## Versions
 

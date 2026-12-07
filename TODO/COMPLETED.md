@@ -2,6 +2,32 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-07: Dannan 0.14.1 from its debs, then stopped (feature/dannan-0.14.1, squashed)
+
+- The maintainer's word, relayed by the coordinating session: sync, update
+  the dependencies, then stop. Plan cut and the audits written
+  (`TODO/2026-12-07-audits.md`); the forge remote set up and pushed.
+- CMake finds Dannan by `find_package` at `MIMIR_DANNAN_VERSION` (a cache
+  variable, 0.14.1) and Boost 1.92.0 exactly, as Dannan's config does, in
+  place of the 1.83 pin. The FetchContent fallback, `ci.sh`'s clone of
+  Dannan and the hosted CI (`ci.yml`, `codeql.yml`, dependabot) are gone.
+  Sanitizer and fuzz steps build Dannan instrumented from a local tree
+  (`MIMIR_DANNAN_SOURCE`, checked against the pinned version) until its
+  sanitized debs ship. debian/control needs libdannan-dev 0.14.1 (below
+  0.15) and dannan-boost1.92-dev. Docs on arm64 only, the apt install, no
+  hosted CI.
+- What the repin broke, and its cause: Dannan's `agree::version_of(Ballot)`
+  (the same 40-byte encoding, made at Mimir's request) made Mimir's own copy
+  ambiguous. Mimir's copy is removed; `version_text` converts Dannan's bytes
+  to the record's string.
+- Gate, once, on a build server (-j2, nice 19, a throwaway trixie container,
+  libdannan-dev 0.14.1 and dannan-boost1.92-dev 1.92.0 from the stack's apt
+  repository): the first run stopped on the ambiguity; after the fix, a
+  clean release build with warnings as errors and 478 tests, 444 passed and
+  34 skipped (the differential cases, which need a Valkey server), the same
+  444 as before. No sanitizers, by the coordinating session's order: owed
+  on resume. mimir.service untouched.
+
 ## 2026-11-23: Mimir on Dannan's simulated nodes under faults (feature/sim-faults, squashed)
 
 - `mimir/test/cluster_sim_test.cpp`: Mimir's database on five of Dannan's

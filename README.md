@@ -1,15 +1,12 @@
 # Mimir - The Distributed Database
 
 [![Release](https://img.shields.io/github/v/tag/tomdionysus/mimir?sort=semver&label=release)](https://github.com/tomdionysus/mimir/tags)
-[![CI](https://github.com/tomdionysus/mimir/actions/workflows/ci.yml/badge.svg)](https://github.com/tomdionysus/mimir/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/tomdionysus/mimir/branch/develop/graph/badge.svg)](https://codecov.io/gh/tomdionysus/mimir)
-[![CodeQL](https://github.com/tomdionysus/mimir/actions/workflows/codeql.yml/badge.svg)](https://github.com/tomdionysus/mimir/actions/workflows/codeql.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](CMakeLists.txt)
-[![Platform: Linux x86-64 and arm64](https://img.shields.io/badge/platform-Linux%20x86--64%20%7C%20arm64-lightgrey.svg)](.github/workflows/ci.yml)
+[![Platform: Linux arm64](https://img.shields.io/badge/platform-Linux%20arm64-lightgrey.svg)](docs/packaging.md)
 [![Protocol: RESP2 and RESP3](https://img.shields.io/badge/protocol-RESP2%20%7C%20RESP3-informational.svg)](#use-it-from-a-client)
 [![Compatibility: Valkey 8](https://img.shields.io/badge/compatible-Valkey%208-informational.svg)](docs/overview.md)
-[![Built on Dannan](https://img.shields.io/badge/built%20on-Dannan%200.10.1-informational.svg)](https://github.com/tomdionysus/dannan)
+[![Built on Dannan](https://img.shields.io/badge/built%20on-Dannan%200.14.1-informational.svg)](https://github.com/tomdionysus/dannan)
 
 Mimir is a distributed database for a cluster of trusted machines that speaks the Redis
 protocol. A client connects to any node, over RESP2 or RESP3, and every command works,
@@ -26,12 +23,12 @@ it fits the stack and what comes next: [docs/overview.md](docs/overview.md).
 
 ### From the package
 
-Mimir is packaged for Debian 13 (trixie) on x86-64 and arm64 as `mimir`, which depends
-on Dannan's `libdannan` package and Debian's Lua libraries
-([docs/packaging.md](docs/packaging.md)). With both packages in hand:
+Mimir is packaged for Debian 13 (trixie) on arm64 as `mimir`, which depends on
+Dannan's `libdannan` package and Debian's Lua libraries
+([docs/packaging.md](docs/packaging.md)). From the stack's apt repository:
 
 ```
-sudo apt install ./libdannan0.10_*.deb ./mimir_*.deb
+sudo apt install mimir
 ```
 
 The package installs `/usr/bin/mimir-node`, the manual page `mimir-node(1)`,
@@ -47,16 +44,15 @@ redis-cli -p 6379 GET greeting
 
 ### From source
 
-Debian 13, or any system with GCC 14 or Clang 19, CMake 3.24, Boost 1.83, OpenSSL 3,
-Lua 5.1 with lua-cjson, lua-bitop and lua-cmsgpack, and yaml-cpp. CMake uses an
-installed `libdannan-dev` of the pinned minor, or else fetches Dannan at its tag from
-`-DMIMIR_DANNAN_REPOSITORY` (a sibling checkout by default):
+Debian 13 on arm64, with GCC 14 or Clang 19, CMake 3.24, OpenSSL 3, Lua 5.1 with
+lua-cjson, lua-bitop and lua-cmsgpack, yaml-cpp, and Dannan 0.14.1's `libdannan-dev`
+from the stack's apt repository, which brings the Boost it is built with (1.92.0,
+`dannan-boost1.92-dev`):
 
 ```
-apt-get install g++ cmake ninja-build pkg-config libboost-dev libssl-dev liblua5.1-0-dev \
+apt-get install g++ cmake ninja-build pkg-config libdannan-dev libssl-dev liblua5.1-0-dev \
   lua-cjson-dev lua-bitop-dev lua-cmsgpack libyaml-cpp-dev
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DMIMIR_DANNAN_REPOSITORY=https://github.com/tomdionysus/dannan.git
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 sudo cmake --install build
 ```
