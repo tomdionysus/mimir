@@ -7,6 +7,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cctype>
+#include <string>
+
 #include "mimir/cluster/checkpoint.h"
 
 namespace mimir::cluster {
@@ -120,6 +123,39 @@ TEST(ClusterCheckpoint, TheHighestAcceptedBallotIsFound) {
   EXPECT_TRUE(highest_accepted(agree::Held{}).zero());
   const auto checkpoint = full();
   EXPECT_EQ(highest_accepted(checkpoint.held), ballot(11, 1));
+}
+
+TEST(ClusterCheckpoint, AHeadRoundTripsAndRefusesEveryTruncation) {
+  const CheckpointHead head{ballot(42, 3), 1234, 1'790'000'000'123ull};
+  const auto bytes = encode(head);
+  EXPECT_EQ(decode_checkpoint_head(bytes), head);
+  for (size_t n = 0; n < bytes.size(); ++n) EXPECT_FALSE(decode_checkpoint_head(std::span(bytes.data(), n))) << n;
+  auto longer = bytes;
+  longer.push_back(0);
+  EXPECT_FALSE(decode_checkpoint_head(longer));
+  auto other = bytes;
+  other[0] = 2;
+  EXPECT_FALSE(decode_checkpoint_head(other));
+}
+
+TEST(ClusterCheckpoint, AKeyNamesItsNodeAndShard) {
+  const auto node = id_of(0xa0);
+  const auto key = checkpoint_key(node, 4095);
+  EXPECT_EQ(key, dannan::identity::to_string(node) + "/4095");
+  const auto back = parse_checkpoint_key(key);
+  ASSERT_TRUE(back);
+  EXPECT_EQ(back->first, node);
+  EXPECT_EQ(back->second, 4095u);
+  EXPECT_EQ(parse_checkpoint_key(checkpoint_key(node, 0))->second, 0u);
+}
+
+TEST(ClusterCheckpoint, AKeyNotOfTheFormIsRefused) {
+  const auto hex = dannan::identity::to_string(id_of(0xa0));
+  std::string upper = hex;
+  for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  for (const std::string& key : {std::string(""), hex, hex + "/", hex + "/01", hex + "/-1", hex + "/1x", hex + "/" + std::to_string(agree::max_slots),
+                                 hex + "/1234567890", hex.substr(1) + "/1", "x" + hex.substr(1) + "/1", upper + "/1", hex + "/1/2"})
+    EXPECT_FALSE(parse_checkpoint_key(key)) << key;
 }
 
 }  // namespace

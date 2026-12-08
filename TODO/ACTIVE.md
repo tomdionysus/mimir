@@ -20,15 +20,21 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      shard on every keep (`Space::take_changed`), the port
      `CheckpointStore`, and `Checkpointer` (`mimir/cluster/checkpointer.*`,
      8 tests, all 20 checkpoint and sim tests pass on node-a; formatted).
-     Next, in order: the Dagda adapter
-     (`dagda_checkpoint_store.*`: each object `replicated` and met, then one
-     register commit in `mimir.checkpoints`, keys `<nodeid>/<shard>`); the
+     In progress (uncommitted, builds green): the head and key codec
+     (`CheckpointHead`, `checkpoint_key`, 3 more tests) and the Dagda
+     adapter (`dagda_checkpoint_store.*`: each object `replicated` and met,
+     then one register commit in `mimir.checkpoints`, keys
+     `<nodeid>/<shard>`), Mimir now linking Dagda 0.8.2 and the dev image
+     carrying `libdagda-dev` 0.8.2. Its SimStore test: a write is named and
+     read on another node (passes); the no-DATA-backend case fails on
+     reopening the space, being diagnosed. Next, in order: the
      root (settings `persist.data`, `persist.limit` 1 GiB,
      `persist.interval`; custody adopt; `dagda::Node` with `OpenLater`,
      `open_store()` after start, stopped before Dannan; explicit admission
      under the cap; INFO `persistence`); the package (postinst sealing,
      `LoadCredentialEncrypted`, `persist.data /var/lib/mimir/dagda`,
-     README); the dev image needs `libdagda-dev` 0.8.2. Dagda's `SimStore`
+     README; the maintainer told of Dagda's 16 MiB largest object, the
+     bound on one shard's checkpoint). Dagda's `SimStore`
      (`dagda/test/fixtures/sim_nodes.h:317-378`) and Lugh's root
      (`tools/lugh_node.cpp:806-841`) are the patterns.
   3. The restore path, as Dannan answered: only when every genesis member
