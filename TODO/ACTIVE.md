@@ -8,23 +8,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-- **Running (2026-12-08):** the three-node cluster on live-a, live-b and
-  live-c, installed from the gate's package (0.1.1+git11.g041a0c1, built
-  from 041a0c1, the 0.2.0 code) on the maintainer's word "just install the
-  services". The 0.2.0 deb replaces it later as an ordinary upgrade. See
-  COMPLETED.md, 2026-12-08, for the layout and the proof.
-- **In progress** on `feature/release-0.2.0`: release 0.2.0. Every gate step
-  passed at 041a0c1 except fuzz. Its targets refuse to start ("incompatible
-  ASan runtimes"). The likely cause is that `tools/ci.sh`'s fuzz step sets
-  CXX=clang++ but not CC, so Dannan's sha1dc C files are built by GCC under
-  ASan. A probe (`build/fuzz-probe.sh`, on node-b) is proving it. Next, in
-  order:
-  1. Fix the fuzz step (CC=clang).
-  2. Run fuzz once, 300 s per target.
-  3. Squash onto develop; merge to main; tag 0.2.0; push origin then forge.
-  4. Build the debs from the tag and stage them to incoming/mimir/0.2.0/,
-     with their sha256 to the coordinating session (not published).
-  5. Upgrade the three nodes to the 0.2.0 deb.
+- **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
+  maintainer, and runs on live-a, live-b and live-c (COMPLETED.md). Nothing
+  is in progress. Development is otherwise stopped until the maintainer
+  says, or Dannan 0.15.0 arrives.
+- **Waiting on the coordinating session:** another session's install moved
+  dannan-tools on all three nodes from 0.12.4 to 0.14.1 (15:35Z, with
+  manannan 0.5.2). That breaks the coordinating session's install condition,
+  but Mimir did not do it. It has been reported, and is not undone without
+  a ruling.
 - **Multi-key writes (the maintainer, 2026-12-08, "Both"):** a hosted site's
   sign-in, a MULTI writing two keys, met ruling 35's refusal on the cluster.
   The site moves to single-key writes now, and Dannan resumes atomic commit
