@@ -8,7 +8,9 @@
 # mimir postinst: after the mimir user exists (the debhelper snippet), the
 # site's files, each made only if absent and never part of the package:
 # secrets.yaml (the users) and cluster.key (the cluster's key), mode 600 for
-# the mimir user, and the state directory.
+# the mimir user, the state directory, and the key custody's root: 32
+# random bytes sealed by systemd-creds as the credential mimir-custody, which
+# the unit loads and mimir-node adopts on its first start with persistence.
 
 set -e
 
@@ -24,6 +26,11 @@ if [ "$1" = "configure" ]; then
         chown mimir:mimir /etc/mimir/cluster.key
     fi
     install -d -o mimir -g mimir -m 0700 /var/lib/mimir
+    # Sealed once and never replaced: custody made under it opens only with it.
+    if [ ! -e /etc/credstore.encrypted/mimir-custody ]; then
+        install -d -m 0700 /etc/credstore.encrypted
+        head -c 32 /dev/urandom | systemd-creds encrypt --name=mimir-custody - /etc/credstore.encrypted/mimir-custody
+    fi
     if [ -z "${2:-}" ]; then
         echo "mimir is installed and disabled. Review /etc/mimir/config.yaml and the users in"
         echo "/etc/mimir/secrets.yaml, then: systemctl enable --now mimir"

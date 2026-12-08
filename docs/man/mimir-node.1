@@ -101,6 +101,23 @@ The shard count, 1 to 8192, the same on every node; 256 by default.
 .BR \-\-cluster\-name " \fIname\fR, " \-\-cluster\-domain " \fIdomain\fR"
 This node's name and failure domain.
 .TP
+.BR \-\-persist\-data " \fIdir\fR (persist.data, MIMIR_PERSIST_DATA)"
+Checkpoint every changed shard to Dagda, keeping the checkpoints in this
+directory; it needs a state directory. Unset (the default), the data is held
+in memory only. INFO's Persistence section counts the checkpoints.
+.TP
+.BR \-\-persist\-limit " \fIbytes\fR (persist.limit)"
+The most the checkpoints' directory holds, 64 MiB up; 1 GiB by default.
+.TP
+.BR \-\-persist\-interval " \fIms\fR (persist.interval)"
+How often changed shards are checkpointed, 100 to 60000; 1000 by default.
+.TP
+.BR \-\-persist\-credential " \fIname\fR (persist.credential)"
+The systemd credential holding the root of the node's key custody, which
+Dagda needs; mimir-custody by default. On the first start with persistence
+the node adopts custody from it into the state directory; after that the
+same credential must be loaded at every start.
+.TP
 .BR \-\-log\-level " \fIlevel\fR, " \-\-log\-format " text|json"
 ALL, DEBUG, INFO, WARN or ERROR; text or JSON lines.
 .TP
@@ -128,7 +145,15 @@ The users, mode 600.
 The cluster key, made by the package; every node of a cluster has the same one.
 .TP
 .I /var/lib/mimir
-The node's state directory.
+The node's state directory: its id, its key custody and Dagda's state.
+.TP
+.I /var/lib/mimir/data
+The checkpoints, in the packaged settings.
+.TP
+.I /etc/credstore.encrypted/mimir-custody
+The custody's root, 32 random bytes sealed by systemd-creds when the package
+is installed and loaded by the unit. Never replace it: custody made under it
+opens only with it.
 .SH SEE ALSO
 .BR redis-cli (1),
 .B https://github.com/tomdionysus/mimir

@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -23,6 +24,7 @@
 #include "dagda/test/fixtures/sim_nodes.h"
 #include "mimir/cluster/checkpoint.h"
 #include "mimir/cluster/dagda_checkpoint_store.h"
+#include "mimir/cluster/store_domain.h"
 
 namespace mimir::cluster {
 namespace {
@@ -153,6 +155,23 @@ TEST(ClusterDagdaCheckpointStore, AWriteWhoseObjectsAreNotKeptNamesNothing) {
   // Unfinished, for a space with no head yet, or finished and empty.
   ASSERT_TRUE(got);
   EXPECT_FALSE(got->finished && got->value);
+}
+
+// Every node of a cluster derives the one key from the cluster key, no other
+// cluster can, and it is never Macha's domain v1 key.
+TEST(ClusterDagdaCheckpointStore, TheStoreKeyComesFromTheClusterKeyAlone) {
+  std::array<uint8_t, 32> one{};
+  std::array<uint8_t, 32> two{};
+  two[0] = 1;
+  const auto a = dannan::identity::ClusterKey::from_master(one);
+  const auto b = dannan::identity::ClusterKey::from_master(one);
+  const auto c = dannan::identity::ClusterKey::from_master(two);
+  const auto same = [](const dagda::domain::StorageKey& x, const dagda::domain::StorageKey& y) { return std::ranges::equal(x.bytes(), y.bytes()); };
+  EXPECT_TRUE(same(*store_key(a), *store_key(b)));
+  EXPECT_FALSE(same(*store_key(a), *store_key(c)));
+  EXPECT_FALSE(same(*store_key(a), dagda::domain::StorageKey::derive_v1(a)));
+  EXPECT_EQ(store_domain().name, "mimir");
+  EXPECT_NE(store_domain().id.bytes, dagda::domain::domain_v1_descriptor().id.bytes);
 }
 
 }  // namespace

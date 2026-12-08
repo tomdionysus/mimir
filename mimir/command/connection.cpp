@@ -689,6 +689,8 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     section("Persistence");
     text << "loading:0\r\n"
          << "aof_enabled:0\r\n";
+    if (settings.persistence)
+      for (const auto& [name, value] : settings.persistence()) text << name << ":" << value << "\r\n";
   }
   if (wanted("replication")) {
     section("Replication");

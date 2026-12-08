@@ -94,6 +94,21 @@ TEST(CommandServer, InfoSections) {
   EXPECT_EQ(one.find("# Server"), std::string::npos);
 }
 
+// The checkpoints' figures, when the node persists (TODO/2026-12-08-checkpoints.md),
+// follow Valkey's own lines in INFO's Persistence section; a node that does
+// not persist shows none of them.
+TEST(CommandServer, InfoPersistenceCarriesTheCheckpointFigures) {
+  command::DatabaseSettings settings;
+  settings.persistence = [] { return std::vector<std::pair<std::string, std::string>>{{"mimir_checkpoint_writes", "3"}, {"mimir_checkpoint_dirty", "1"}}; };
+  Bed bed(settings);
+  const std::string section = bed.run({"INFO", "persistence"});
+  EXPECT_NE(section.find("loading:0\r\n"), std::string::npos) << section;
+  EXPECT_NE(section.find("mimir_checkpoint_writes:3\r\nmimir_checkpoint_dirty:1\r\n"), std::string::npos) << section;
+
+  Bed plain;
+  EXPECT_EQ(plain.run({"INFO", "persistence"}).find("mimir_checkpoint"), std::string::npos);
+}
+
 TEST(CommandServer, ObjectEncodings) {
   Bed bed;
   bed.run({"SET", "i", "12345"});
