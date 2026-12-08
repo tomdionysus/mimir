@@ -67,12 +67,11 @@ server.
 
 ## Where it stands
 
-**Released:** 0.1.1 (2026-11-23), on Dannan 0.10.1, packaged for Debian 13 on x86-64
-and arm64. It adds to 0.1.0 the Valkey 8.1.1 behaviour a coverage audit found missing or
-different: XINFO STREAM FULL, redis.setresp(3), PFDEBUG, LATENCY HISTOGRAM, stream nodes
-and DUMP of streams as Valkey's, and a score of replies brought to Valkey's. `develop`
-builds on Dannan 0.14.1 from its packages, arm64 only; development is paused there by
-the maintainer's word (2026-12-07).
+**Released:** 0.2.0 (2026-12-08), on Dannan 0.14.1 and Boost 1.92.0 from the stack's
+packages, packaged for Debian 13 on arm64 only. It is 0.1.1's database (the Valkey 8.1.1
+behaviour of 0.1.0, with XINFO STREAM FULL, redis.setresp(3), PFDEBUG, LATENCY
+HISTOGRAM and DUMP of streams as Valkey's) moved onto the current stack. Other
+development is paused by the maintainer's word (2026-12-07).
 
 **Done.** Every Valkey type and command family over RESP2 and RESP3, transactions,
 scripting and functions, pub/sub and keyspace notifications, and ACL with `AUTH`, each
@@ -95,9 +94,10 @@ cluster of one included, commits through Dannan's leaderless agreement on a majo
 
 - a write naming more than one key, which waits for Dannan's atomic commit across
   replica sets;
-- placement: every node of the founding set is in every key's replica set until
-  shards move as nodes join and leave, and a node outside that set cannot yet serve
-  reads, `KEYS` and `SCAN` among them, by asking a replica.
+- nodes joining a running cluster: membership and placement are Dannan's and Dagda's
+  (the maintainer, 2026-12-08), and Mimir follows the replica set Dannan names for a
+  slot. Until Dannan moves slots as nodes join, a cluster is its founding nodes, each
+  in every key's replica set.
 
 **Next**, in order (`TODO/ACTIVE.md`):
 

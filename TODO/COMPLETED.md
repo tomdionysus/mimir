@@ -2,6 +2,42 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-08: the 0.2.0 gate, the dependency audit, and a cluster on live-a to live-c
+
+- The gate at 041a0c1, run once on node-b in debian:trixie containers:
+  - check: clean.
+  - release: 444 passed, 34 skipped (the differential's cases, run apart).
+  - Differential: 237 differing replies on one node and 238 on three. That
+    is the baseline: 165 refusals under ruling 35, 4 under ruling 36, the
+    rest random choices.
+  - clang, ASan+UBSan and TSan: 444 each.
+  - client and client under ASan: 9/9 each.
+  - tidy: exit 0. package: exit 0, lintian clean.
+  - fuzz: exit 1, its targets refusing two ASan runtimes (ACTIVE.md).
+- node-b went down mid-gate and was power-cycled by the maintainer. Its
+  journal is not persistent, so the cause is unknown. The unfinished steps
+  reran in containers capped at 7 GB; the peak was 5.8 GB at about 60 C,
+  never throttled.
+- The audit of Dannan and Dagda: `TODO/2026-12-08-dependency-audit.md`; its
+  rulings are under Decisions.
+- The cluster: three founders, one shared cluster key, 256 shards.
+  - Clients use 127.0.0.1:6390 on every node.
+  - live-a listens on 0.0.0.0:16379, forwarded at its site, and advertises
+    its public name. live-b and live-c bootstrap to it; their own 16379 is
+    not forwarded.
+  - Each node has a drop-in, MemoryHigh=768M and MemoryMax=1G.
+  - dannan-tools is still 0.12.4 everywhere, with no hold. Macha's custody
+    drop-in is unchanged on live-a and live-b; live-c has none. live-c's
+    existing mimir user (983) was reused.
+  - Proof: both outer nodes founded with the record committed, and MIMIR
+    NODES lists all three. A write on live-b reads back on live-c and live-a,
+    and a write on live-c reads back on live-b. A lock taken with
+    SET NX EX on live-b is refused to live-c (nil). A multi-key DEL is
+    refused under ruling 35, as designed. The probe keys were deleted.
+  - live-b and live-c reach each other directly, not by relay: a TCP
+    simultaneous open brokered through live-a, with the same ports seen
+    at both ends.
+
 ## 2026-12-07: Dannan 0.14.1 from its debs, then stopped (feature/dannan-0.14.1, squashed)
 
 - The maintainer's word, relayed by the coordinating session: sync, update

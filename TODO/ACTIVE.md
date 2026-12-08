@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-07. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-08. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 44), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -8,18 +8,40 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-- **Development stops after the dependency update** (the maintainer,
-  2026-12-07, relayed by the stack's coordinating session: "Sync, update
-  your dependencies, then stop"). The 0.2.0 plan (flag renames, the move to
-  `run_node_program`, a release) is cancelled; nothing below "Stopped work"
-  is started without the maintainer's word.
-- **Stopped.** The dependency update is done: `develop` builds on Dannan
-  0.14.1 from its debs and Boost 1.92.0 (`COMPLETED.md`, 2026-12-07). No
-  release was cut; the last release is 0.1.1, on Dannan 0.10.1. Dagda is not
-  linked yet, so it was not repinned. Nothing is in progress.
-- To resume (only on the maintainer's word): read "Stopped work" and the
-  audits. The first sanitizer gate on 0.14.1 is still owed (the update ran
-  the release build and suite only, by the coordinating session's order).
+- **Running (2026-12-08):** the three-node cluster on live-a, live-b and
+  live-c, installed from the gate's package (0.1.1+git11.g041a0c1, built
+  from 041a0c1, the 0.2.0 code) on the maintainer's word "just install the
+  services". The 0.2.0 deb replaces it later as an ordinary upgrade. See
+  COMPLETED.md, 2026-12-08, for the layout and the proof.
+- **In progress** on `feature/release-0.2.0`: release 0.2.0. Every gate step
+  passed at 041a0c1 except fuzz. Its targets refuse to start ("incompatible
+  ASan runtimes"). The likely cause is that `tools/ci.sh`'s fuzz step sets
+  CXX=clang++ but not CC, so Dannan's sha1dc C files are built by GCC under
+  ASan. A probe (`build/fuzz-probe.sh`, on node-b) is proving it. Next, in
+  order:
+  1. Fix the fuzz step (CC=clang).
+  2. Run fuzz once, 300 s per target.
+  3. Squash onto develop; merge to main; tag 0.2.0; push origin then forge.
+  4. Build the debs from the tag and stage them to incoming/mimir/0.2.0/,
+     with their sha256 to the coordinating session (not published).
+  5. Upgrade the three nodes to the 0.2.0 deb.
+- **Multi-key writes (the maintainer, 2026-12-08, "Both"):** a hosted site's
+  sign-in, a MULTI writing two keys, met ruling 35's refusal on the cluster.
+  The site moves to single-key writes now, and Dannan resumes atomic commit
+  (its item 26) so Mimir can lift the limit. Both sessions have been told.
+  The maintainer then confirmed directly to Dannan: atomic commit across
+  replica sets and node admission over `transfer()` both land in Dannan
+  0.15.0, atomic commit after the partition work; the Registers slot
+  function is in 0.16.0. Dannan is still paused on the coordinating
+  session's order. Its API shape for atomic commit comes to Mimir before it
+  is built. Mimir takes `transact()` at the 0.15.0 repin, with the audit's
+  removals.
+- The dependency audit is done (`TODO/2026-12-08-dependency-audit.md`); its
+  removals wait for Dannan 0.15.0 (Decisions).
+- **Stopped otherwise** (the maintainer, 2026-12-07: "Sync, update your
+  dependencies, then stop"): nothing under "Stopped work" starts without the
+  maintainer's word. `develop` builds on Dannan 0.14.1 from its debs and
+  Boost 1.92.0; Dagda is not linked yet. The last release is 0.1.1.
 - Settled (the coordinating session, 2026-12-07): the registrar's nodes are
   three clusters of one, none naming node-d, so nothing was retired; "not
   one cluster" is recorded by the coordinating session as a later finding.
@@ -41,6 +63,33 @@ The maintainer's standing orders, relayed by the coordinating session on
   fakes for everything outside the process, and an IoC check test. Mimir's
   own allowance of the io context as a process global yields to it when work
   resumes.
+- **Membership is Dannan's and Dagda's** (the maintainer, 2026-12-08:
+  "membership should be handled by dannan and dagda"). Mimir builds no
+  membership of its own: nodes joining and leaving, which nodes hold a slot,
+  and moving slots between replica sets are Dannan's roster, placement and
+  `transfer()`, with what persists in Dagda. Mimir only follows the replica
+  set Dannan names for a slot. A node joins a Mimir cluster when Dannan's
+  placement by transfer lands (unscheduled in Dannan); until then a cluster
+  is its founding nodes. Why: the stack's rule 3, one owner for each piece.
+- **The audit's rulings** (the maintainer, 2026-12-08, on
+  `TODO/2026-12-08-dependency-audit.md`):
+  - Mimir drops what Dannan already provides (operation ids, the applied
+    list, commit notices, restart catch-up, the node program and settings)
+    **with the move to Dannan 0.15.0**, when the root changes anyway. Why:
+    one break of the settings and the root, not two.
+  - **Values are capped at 256 MiB** (proto-max-bulk-len), a documented
+    difference from Valkey's 512 MB, so Dagda's DurableStore holds values
+    whole and no value-less form is asked of it. Applied with stage 5's
+    work, or sooner if the code is touched.
+  - **Admitting a node is Dannan's, as a thin policy**: Dannan's placement
+    calls `Agreement::transfer()` for each slot whose set changes, new
+    acceptors caught up first; proposers keep a slot's recorded set until
+    then. Not the larger staged item 6. Mimir only follows the set.
+- **Dannan 0.15.0 is a whole-cluster restart** (the coordinating session,
+  2026-12-08): wire version 3 only (X25519MLKEM768 through the Suite,
+  ML-DSA-65 node keys and certificates, no classical path), refusing
+  version 2 both ways. Mimir's repin restarts every node of a cluster
+  together with new ML-DSA-65 certificates; 0.2.0 stays on 0.14.1 until then.
 - **The update's gate** (the coordinating session, 2026-12-07): one cold
   release build and suite on a build server, no sanitizers; the mimir.service
   deployment left as it is. Why: the mission is the repin only.
@@ -82,8 +131,9 @@ The full table is in the audits; the corrections it makes:
 - Unscheduled in Dannan: placement by transfer with replica sets whole and a
   slot count that changes (its third minor), and the peer-witnessed
   high-water mark (stage 4).
-- Dagda 0.8.0 serves contract 8, `registers()` since 3: what stage 5
-  needs is there.
+- Stage 5 waits on Dagda's DurableStore (0.11.0), whose design has dropped
+  the value-less form agreed for Mimir (corrected 2026-12-08: D6 registers
+  serve only the checkpoint heads; `TODO/2026-12-08-dependency-audit.md`).
 - Lugh: principal events and status after its P8.1, unscheduled. The
   number tile with a sparkline and the monospace editor are owed by Lugh in
   @lugh/admin-ui, unscheduled; Mimir does not build its own.
@@ -91,7 +141,8 @@ The full table is in the audits; the corrections it makes:
 ## Stopped work (resumes only on the maintainer's word)
 
 - **Stage 3 left**: routing (ruling 38, Routes::call, never MOVED);
-  membership (slots moved by transfer, replicas from the slot's record);
+  following the replica set Dannan's placement names for a slot (no
+  membership of Mimir's own: see Decisions, 2026-12-08);
   change_deltas on a local base; cluster-wide keyspace commands (ruling 33);
   smaller gaps (a read-only script declaring its key counts as a write for
   WATCH; per-channel pub/sub interest; ACL SETUSER and DELUSER inside MULTI
