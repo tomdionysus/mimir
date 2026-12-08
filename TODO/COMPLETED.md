@@ -4,6 +4,22 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-08: the 0.2.0 gate, the dependency audit, and a cluster on live-a to live-c
 
+- Released 0.2.0 (feature/release-0.2.0, squashed as f376aa3; main fast
+  forwarded; tag 0.2.0; origin then forge).
+  - The debs were built from the tag on node-a: package exit 0, lintian
+    clean. mimir_0.2.0_arm64.deb sha256 190db780...b9368; the dbgsym
+    6d27a53d...bd31d7.
+  - The maintainer signed and uploaded them.
+- The fuzz failure's cause was proven by `build/fuzz-probe.sh`.
+  - With GCC compiling Dannan's C files under ASan, libdannan needs GCC's
+    libasan beside clang's runtime. With CC=clang, it does not.
+  - Fixed in `tools/ci.sh`. Fuzz at 02a6c48 ran 300 s per target with no
+    crash: resp_request 11,875,586 runs, resp_reply 22,853,653,
+    rdb_restore 3,952,863.
+- The three nodes moved from the test install to 0.2.0 by apt, one at a
+  time, each caught up before the next.
+  - All three kept 122 keys. MIMIR NODES lists all three on each node.
+  - A write on live-b read back on live-c and live-a.
 - The gate at 041a0c1, run once on node-b in debian:trixie containers:
   - check: clean.
   - release: 444 passed, 34 skipped (the differential's cases, run apart).
@@ -13,7 +29,7 @@ The record, newest first. Each entry says what landed, with its gate counts.
   - clang, ASan+UBSan and TSan: 444 each.
   - client and client under ASan: 9/9 each.
   - tidy: exit 0. package: exit 0, lintian clean.
-  - fuzz: exit 1, its targets refusing two ASan runtimes (ACTIVE.md).
+  - fuzz: exit 1, its targets refusing two ASan runtimes (fixed above).
 - node-b went down mid-gate and was power-cycled by the maintainer. Its
   journal is not persistent, so the cause is unknown. The unfinished steps
   reran in containers capped at 7 GB; the peak was 5.8 GB at about 60 C,
