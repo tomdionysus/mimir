@@ -15,12 +15,14 @@
 #include <vector>
 
 #include "dannan/agree/caspaxos.h"
+#include "dannan/identity/node_id.h"
+#include "mimir/cluster/checkpoint.h"
 #include "mimir/cluster/register.h"
 
 // Where a node's checkpoints are kept (TODO/2026-12-08-checkpoints.md): the
-// port the Checkpointer writes through. Dagda's adapter keeps each one as an
-// object and names the newest under the node and shard; a test's fake keeps
-// them in memory.
+// port the Checkpointer writes through and the Restorer reads back. Dagda's
+// adapter keeps each one as an object and names the newest under the node and
+// shard; a test's fake keeps them in memory.
 namespace mimir::cluster {
 
 // One shard's checkpoint, encoded, with what its name records beside it.
@@ -39,9 +41,30 @@ struct CheckpointsWritten {
   std::string why;
 };
 
+// Whether this node's view of every node's names is fixed for reading.
+struct CheckpointsConverged {
+  bool converged = false;
+  std::string why;
+};
+
+// One node's newest checkpoint of a shard, read back.
+struct NodeCheckpoint {
+  dannan::identity::NodeId node;
+  Checkpoint checkpoint;
+};
+
+// Every node's newest checkpoint of one shard, or why they could not be read.
+struct ShardCheckpoints {
+  bool read = false;
+  std::string why;
+  std::vector<NodeCheckpoint> checkpoints;
+};
+
 class CheckpointStore {
  public:
   using Written = std::function<void(CheckpointsWritten)>;
+  using Converged = std::function<void(CheckpointsConverged)>;
+  using ShardRead = std::function<void(ShardCheckpoints)>;
 
   virtual ~CheckpointStore() = default;
 
@@ -50,6 +73,18 @@ class CheckpointStore {
   // bytes not yet kept. `done` is posted to `executor` once, by the deadline.
   // Waits on the network and the devices.
   virtual void write(std::vector<CheckpointWrite> checkpoints, std::chrono::milliseconds deadline, boost::asio::any_io_executor executor, Written done) = 0;
+
+  // Fixes the view read_shard() reads: every name any node committed before
+  // the call, once this node has compared its names with at least `peers`
+  // other nodes that hold them. Not converged, saying why, if it cannot by
+  // the deadline. `done` is posted to `executor` once. Waits on the network.
+  virtual void converge(size_t peers, std::chrono::milliseconds deadline, boost::asio::any_io_executor executor, Converged done) = 0;
+  // Every node's newest checkpoint of `shard` in the view converge() fixed,
+  // none for a shard no node checkpointed. Not read, saying why, before a
+  // converge(), or if any named checkpoint cannot be read, does not decode or
+  // is of another shard. `done` is posted to `executor` once, by the
+  // deadline. Waits on the network and the devices.
+  virtual void read_shard(dannan::agree::Slot shard, std::chrono::milliseconds deadline, boost::asio::any_io_executor executor, ShardRead done) = 0;
 };
 
 }  // namespace mimir::cluster

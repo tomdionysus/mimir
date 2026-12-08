@@ -16,6 +16,7 @@ add_library(mimir STATIC
   cluster/dagda_checkpoint_store.cpp
   cluster/fanout.cpp
   cluster/register.cpp
+  cluster/restorer.cpp
   cluster/space.cpp
   cluster/store_domain.cpp
   command/acl.cpp

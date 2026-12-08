@@ -110,6 +110,7 @@ Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t
 
 struct Agreements::Recovery {
   std::function<void()> done;
+  Restore restore;
   uint32_t shard = 0;
   // The genesis set but this node, and which of them is asked now.
   std::vector<dannan::identity::NodeId> peers;
@@ -117,14 +118,71 @@ struct Agreements::Recovery {
   std::vector<agree::Name> names;
 };
 
-void Agreements::recover(std::function<void()> done) {
+void Agreements::recover(std::function<void()> done, Restore restore) {
   auto recovery = std::make_shared<Recovery>();
   recovery->done = std::move(done);
+  recovery->restore = std::move(restore);
   const auto self = _space.context().identity().id();
   for (const auto& node : _space.context().agreement().table().genesis.nodes)
     if (node != self) recovery->peers.push_back(node);
+  if (recovery->restore) return probe(std::move(recovery));
   if (recovery->peers.empty()) return finish_recovery(recovery);
   recover_shard(std::move(recovery));
+}
+
+// Asks every other genesis member for the first page of shard 0's names: an
+// answer means it is ready, a refusal "not_ready" that it is not, anything
+// else that it is silent.
+void Agreements::probe(std::shared_ptr<Recovery> recovery) {
+  if (recovery->peers.empty()) return restore(std::move(recovery));
+  struct Asked {
+    size_t answered = 0;
+    size_t ready = 0;
+    size_t not_ready = 0;
+  };
+  auto asked = std::make_shared<Asked>();
+  auto& context = _space.context();
+  const auto settle = [this, open = _open, recovery, asked] {
+    if (++asked->answered < recovery->peers.size()) return;
+    if (asked->ready > 0) return recover_shard(recovery);
+    if (asked->not_ready == recovery->peers.size()) return restore(recovery);
+    // A member is silent: it may hold something newer than any checkpoint.
+    _space.context().time().after(std::chrono::seconds(1), [this, open, recovery] {
+      if (*open) probe(recovery);
+    });
+  };
+  for (const auto& peer : recovery->peers) {
+    std::optional<dannan::membership::NodeRecord> record;
+    for (auto& node : context.nodes().active())
+      if (node.id == peer) record = std::move(node);
+    if (!record) {
+      context.time().after(std::chrono::milliseconds(0), [open = _open, settle] {
+        if (*open) settle();
+      });
+      continue;
+    }
+    dannan::net::Writer out;
+    out.u32(0);
+    out.u8(0);
+    (void)context.routes().call(*record, shard_names, out.take(), dannan::sched::FrameType::control, std::chrono::seconds(5), context.time().executor(),
+                                [open = _open, asked, settle](dannan::net::CallOutcome outcome) {
+                                  if (!*open) return;
+                                  if (outcome.reply) {
+                                    const auto refused = dannan::net::refusal_of(*outcome.reply);
+                                    if (!refused) ++asked->ready;
+                                    if (refused && refused->code == "not_ready") ++asked->not_ready;
+                                  }
+                                  settle();
+                                });
+  }
+}
+
+void Agreements::restore(std::shared_ptr<Recovery> recovery) {
+  if (!recovery->restore) return finish_recovery(recovery);
+  auto restore = recovery->restore;
+  restore([this, open = _open, recovery] {
+    if (*open) finish_recovery(recovery);
+  });
 }
 
 void Agreements::recover_shard(std::shared_ptr<Recovery> recovery) {

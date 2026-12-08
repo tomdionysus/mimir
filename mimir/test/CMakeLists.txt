@@ -10,6 +10,7 @@ add_executable(mimir_tests
   cluster_checkpointer_test.cpp
   cluster_dagda_checkpoint_store_test.cpp
   cluster_register_test.cpp
+  cluster_restorer_test.cpp
   cluster_sim_test.cpp
   cluster_space_test.cpp
   cluster_store_test.cpp

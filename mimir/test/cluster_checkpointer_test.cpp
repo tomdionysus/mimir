@@ -8,8 +8,6 @@
 #include <gtest/gtest.h>
 
 #include <boost/asio/io_context.hpp>
-#include <boost/asio/post.hpp>
-#include <deque>
 #include <set>
 #include <string>
 #include <utility>
@@ -17,6 +15,7 @@
 
 #include "mimir/cluster/checkpoint.h"
 #include "mimir/cluster/checkpointer.h"
+#include "mimir/test/checkpoint_fakes.h"
 
 // The Checkpointer against a fake store and a time that moves only when told
 // (TODO/2026-12-08-checkpoints.md, "When a node checkpoints"; design tests 1
@@ -27,62 +26,9 @@ namespace {
 namespace agree = dannan::agree;
 namespace asio = boost::asio;
 
-class StoodTime final : public dannan::contract::TimeSource {
- public:
-  dannan::contract::TimePoint now() const noexcept override { return {}; }
-};
-
-// Dannan's Time port: each after() is held until the test fires it.
-class HeldTime final : public dannan::Time {
- public:
-  explicit HeldTime(asio::io_context& io) : _io(io) {}
-  dannan::contract::TimePoint now() const override { return {}; }
-  uint64_t unix_ms() const override { return wall; }
-  const dannan::contract::TimeSource& source() const override { return _source; }
-  asio::any_io_executor executor() const override { return _io.get_executor(); }
-  void after(std::chrono::milliseconds delay, std::function<void()> fn) override {
-    delays.push_back(delay);
-    held.push_back(std::move(fn));
-  }
-  std::optional<dannan::TrueTime> true_time() const override { return std::nullopt; }
-
-  // Posts every timer held so far.
-  void fire() {
-    auto due = std::move(held);
-    held.clear();
-    for (auto& fn : due) asio::post(_io, std::move(fn));
-  }
-
-  uint64_t wall = 1'790'000'000'000ull;
-  std::vector<std::chrono::milliseconds> delays;
-  std::deque<std::function<void()>> held;
-
- private:
-  asio::io_context& _io;
-  StoodTime _source;
-};
-
-class FakeCheckpoints final : public CheckpointStore {
- public:
-  void write(std::vector<CheckpointWrite> checkpoints, std::chrono::milliseconds deadline, asio::any_io_executor executor, Written done) override {
-    deadlines.push_back(deadline);
-    CheckpointsWritten outcome;
-    outcome.written = refuse.empty();
-    outcome.why = refuse;
-    if (outcome.written) writes.push_back(std::move(checkpoints));
-    asio::post(executor, [done = std::move(done), outcome] { done(outcome); });
-  }
-
-  std::string refuse;
-  std::vector<std::vector<CheckpointWrite>> writes;
-  std::vector<std::chrono::milliseconds> deadlines;
-};
-
-dannan::identity::NodeId id_of(uint8_t seed) {
-  dannan::identity::NodeId id;
-  for (size_t i = 0; i < id.bytes.size(); ++i) id.bytes[i] = static_cast<uint8_t>(seed + i);
-  return id;
-}
+using test::FakeCheckpoints;
+using test::HeldTime;
+using test::id_of;
 
 agree::Ballot ballot(uint64_t counter) { return agree::Ballot{counter, id_of(1), id_of(2)}; }
 
