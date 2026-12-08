@@ -18,6 +18,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      fuzz target `checkpoint_decode`), 206aa6d.
   2. The Checkpointer (Dagda opened in the root, one register commit per
      node per second after the object is `replicated`), settings, INFO.
+     Found while reading Dagda 0.8.2 (`dagda/` unchanged since the tag):
+     a Dagda node is refused without Dannan key custody
+     (`NodeConfig::custody`), since its ledgers are sealed under a
+     node-local key derived from custody's seal root, and checkpoints as
+     Objects need a DATA backend (`NodeOptions::pool.backends`). Mimir 0.2.0
+     has no custody. How a daemon gets it (a systemd credential, as Lugh's
+     install seals one) is with the maintainer. Lugh's root
+     (`tools/lugh_node.cpp:806-841`) and Dagda's `SimStore`
+     (`dagda/test/fixtures/sim_nodes.h:317-378`) are the patterns.
   3. The restore path, as Dannan answered: only when every genesis member
      answers not ready (none silent), merged per name, one floor, whole
      values by `keep()`, then `set_ready()`.
