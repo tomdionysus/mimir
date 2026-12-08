@@ -8,6 +8,7 @@
 add_executable(mimir_tests
   cluster_checkpoint_test.cpp
   cluster_checkpointer_test.cpp
+  cluster_dagda_checkpoint_store_test.cpp
   cluster_register_test.cpp
   cluster_sim_test.cpp
   cluster_space_test.cpp
@@ -48,6 +49,6 @@ add_executable(mimir_tests
   server_test.cpp
   version_test.cpp
 )
-target_link_libraries(mimir_tests PRIVATE mimir dannan::sim_checkers GTest::gtest_main mimir_warnings)
+target_link_libraries(mimir_tests PRIVATE mimir dagda::test_fixtures dannan::sim_checkers GTest::gtest_main mimir_warnings)
 # Dannan's fixtures write only inside Mimir's build tree.
 target_compile_definitions(mimir_tests PRIVATE DANNAN_TEST_TEMP_ROOT="${PROJECT_BINARY_DIR}/test-tmp")

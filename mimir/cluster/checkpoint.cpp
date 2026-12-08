@@ -139,4 +139,49 @@ agree::Ballot highest_accepted(const agree::Held& held) {
   return highest;
 }
 
+Bytes encode(const CheckpointHead& head) {
+  dannan::net::Writer out;
+  out.u8(format);
+  write_ballot(out, head.highest);
+  out.u64(head.names);
+  out.u64(head.written_ms);
+  return out.take();
+}
+
+std::optional<CheckpointHead> decode_checkpoint_head(std::span<const uint8_t> bytes) {
+  try {
+    dannan::net::Reader in(bytes);
+    if (in.u8() != format) return std::nullopt;
+    CheckpointHead head;
+    head.highest = read_ballot(in);
+    head.names = in.u64();
+    head.written_ms = in.u64();
+    in.finish();
+    return head;
+  } catch (const dannan::net::DecodeError&) {
+    return std::nullopt;
+  }
+}
+
+std::string checkpoint_key(const dannan::identity::NodeId& node, agree::Slot shard) { return dannan::identity::to_string(node) + "/" + std::to_string(shard); }
+
+std::optional<std::pair<dannan::identity::NodeId, agree::Slot>> parse_checkpoint_key(const std::string& key) {
+  const auto slash = key.find('/');
+  if (slash != 32) return std::nullopt;
+  const auto node = dannan::identity::NodeId::parse(key.substr(0, slash));
+  if (!node) return std::nullopt;
+  const auto digits = key.substr(slash + 1);
+  // Decimal, no sign, no leading zero but zero's own, short enough not to overflow.
+  if (digits.empty() || digits.size() > 9 || (digits.size() > 1 && digits[0] == '0')) return std::nullopt;
+  uint64_t shard = 0;
+  for (const char c : digits) {
+    if (c < '0' || c > '9') return std::nullopt;
+    shard = shard * 10 + static_cast<uint64_t>(c - '0');
+  }
+  if (shard >= agree::max_slots) return std::nullopt;
+  // The canonical form only: lowercase hex, as checkpoint_key writes it.
+  if (dannan::identity::to_string(*node) != key.substr(0, slash)) return std::nullopt;
+  return std::make_pair(*node, static_cast<agree::Slot>(shard));
+}
+
 }  // namespace mimir::cluster

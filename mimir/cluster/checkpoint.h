@@ -10,8 +10,11 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
+#include <utility>
 
 #include "dannan/agree/caspaxos.h"
+#include "dannan/identity/node_id.h"
 #include "mimir/cluster/register.h"
 
 // One shard's acceptor state on one node, as a checkpoint kept in Dagda
@@ -37,5 +40,25 @@ std::optional<Checkpoint> decode_checkpoint(std::span<const uint8_t> bytes);
 // The highest ballot accepted for any name in `held`: zero for none. Recorded
 // beside each checkpoint, for INFO and the operator.
 dannan::agree::Ballot highest_accepted(const dannan::agree::Held& held);
+
+// What the register naming a node's newest checkpoint of a shard holds, beside
+// the object it names in its refs.
+struct CheckpointHead {
+  dannan::agree::Ballot highest;
+  uint64_t names = 0;
+  // The writing node's wall time, Unix milliseconds.
+  uint64_t written_ms = 0;
+  bool operator==(const CheckpointHead&) const = default;
+};
+
+Bytes encode(const CheckpointHead& head);
+// Untrusted as decode_checkpoint is: none for bytes that are not one.
+std::optional<CheckpointHead> decode_checkpoint_head(std::span<const uint8_t> bytes);
+
+// The register's key: the node's id in hex, a slash, the shard in decimal.
+std::string checkpoint_key(const dannan::identity::NodeId& node, dannan::agree::Slot shard);
+// The node and shard a key names; none for a key not of that form, or a shard
+// past Dannan's table.
+std::optional<std::pair<dannan::identity::NodeId, dannan::agree::Slot>> parse_checkpoint_key(const std::string& key);
 
 }  // namespace mimir::cluster

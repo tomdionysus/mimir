@@ -31,6 +31,10 @@ option(MIMIR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # try another release of the same minor without editing this file.
 set(MIMIR_DANNAN_VERSION "0.14.1" CACHE STRING "The Dannan release Mimir is built against")
 find_package(dannan ${MIMIR_DANNAN_VERSION} CONFIG REQUIRED)
+# Dagda, the store, installed as Dannan is (libdagda-dev): what Mimir persists
+# lives there (the stack's rule 2), its checkpoints above all.
+set(MIMIR_DAGDA_VERSION "0.8.2" CACHE STRING "The Dagda release Mimir is built against")
+find_package(dagda ${MIMIR_DAGDA_VERSION} CONFIG REQUIRED)
 # Boost is the one Dannan was built with, exactly (1.92.0, from
 # dannan-boost1.92-dev): its types cross Dannan's interface. Dannan's config
 # has found it already; this names it for Mimir's own use of Asio.
