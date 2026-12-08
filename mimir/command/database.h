@@ -91,6 +91,10 @@ struct DatabaseSettings {
   // ruling 40). Called under the database's lock: it must only read. None:
   // the list is empty.
   std::function<std::vector<NodeAddress>()> nodes;
+  // The checkpoints' figures, as INFO's Persistence section lists them after
+  // Valkey's own: name and value, in order. Called under the database's lock:
+  // it must only read. None: the node does not persist, and lists none.
+  std::function<std::vector<std::pair<std::string, std::string>>()> persistence;
 };
 
 // A parked command's wake: given its reply once a write has served it. Called

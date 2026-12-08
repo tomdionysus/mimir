@@ -115,8 +115,16 @@ Each node writes only its own keys, and only from a ready state.
   - `persist.limit`: the pool's size, default 1 GiB.
   - `persist.interval`, as above.
 - The storage key is derived from the cluster key, as Dagda's guide shows.
-- The package sets `persist.data` to `/var/lib/mimir/dagda`, owned by the
-  service user.
+- The package sets `persist.data` to `/var/lib/mimir/data`, owned by the
+  service user (not `dagda`: Dagda's own state is `<cluster.state>/dagda`).
+  The settings file is a conffile, so a node whose file was edited takes
+  the `persist` block by hand at the upgrade.
+- The store is Mimir's own Dagda domain, "mimir", its id and key derived
+  from the cluster key under `mimir/domain/v1` and `mimir/storage/v1`
+  (`mimir/cluster/store_domain.h`), as Lugh's is.
+- With persistence on, the root sets Dannan's retained-memory budget (384
+  MiB) and Dagda's admission (64 MiB in flight, 16 MiB foreground reserve)
+  and ledger cache (16 MiB) explicitly, under the 1 GiB cap.
 - The Checkpointer writes through a port, `CheckpointStore`
   (`mimir/cluster/checkpoint_store.h`): a Dagda adapter in production, a
   fake in tests. It takes the Space's store, the Space's changed shards, the

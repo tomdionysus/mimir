@@ -67,18 +67,24 @@
 #include <thread>
 #include <vector>
 
+#include "dagda/context.h"
+#include "dagda/node.h"
 #include "dannan/config/config.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/durable_file.h"
+#include "dannan/identity/key_custody.h"
 #include "dannan/identity/node_identity.h"
 #include "dannan/listen/listener.h"
 #include "dannan/node.h"
 #include "dannan/status/log.h"
 #include "dannan/storage/file_system.h"
 #include "mimir/cluster/agreements.h"
+#include "mimir/cluster/checkpointer.h"
+#include "mimir/cluster/dagda_checkpoint_store.h"
 #include "mimir/cluster/fanout.h"
 #include "mimir/cluster/space.h"
+#include "mimir/cluster/store_domain.h"
 #include "mimir/command/database.h"
 #include "mimir/server/server.h"
 #include "mimir/version.h"
@@ -117,6 +123,10 @@ dannan::config::Reader reader() {
       Setting{"cluster.shards", Setting::Kind::value, "--shards", "MIMIR_SHARDS", "the shard count, 1 to 8192, fixed for the cluster's life"},
       Setting{"cluster.name", Setting::Kind::value, "--cluster-name", "MIMIR_CLUSTER_NAME", "this node's name"},
       Setting{"cluster.domain", Setting::Kind::value, "--cluster-domain", "MIMIR_CLUSTER_DOMAIN", "this node's failure domain"},
+      Setting{"persist.data", Setting::Kind::value, "--persist-data", "MIMIR_PERSIST_DATA", "the checkpoints' directory; unset, nothing persists"},
+      Setting{"persist.limit", Setting::Kind::value, "--persist-limit", "MIMIR_PERSIST_LIMIT", "the checkpoints' directory's size in bytes, 64 MiB up"},
+      Setting{"persist.interval", Setting::Kind::value, "--persist-interval", "MIMIR_PERSIST_INTERVAL", "milliseconds between checkpoints, 100 to 60000"},
+      Setting{"persist.credential", Setting::Kind::value, "--persist-credential", "MIMIR_PERSIST_CREDENTIAL", "the systemd credential custody is sealed under"},
       Setting{"seconds", Setting::Kind::value, "--seconds", "", "seconds to run, 0 for ever"},
       Setting{"log.level", Setting::Kind::value, "--log-level", "MIMIR_LOG_LEVEL", "ALL, DEBUG, INFO, WARN or ERROR"},
       Setting{"log.format", Setting::Kind::value, "--log-format", "MIMIR_LOG_FORMAT", "text or json"},
@@ -280,6 +290,30 @@ int main(int argc, char** argv) {
     // without its acceptor state, and does not vote until it has caught up.
     if (!fresh) logger.info("this node restarted without its acceptor state: it catches up before it votes");
 
+    // Persistence (TODO/2026-12-08-checkpoints.md): every changed shard
+    // checkpointed to Dagda. Dagda needs the node's key custody, sealed by the
+    // package as a systemd credential and adopted here on the first start.
+    const auto persist_data = settings.path_of("persist.data");
+    if (persist_data && temporary) throw dannan::config::ConfigError("persist.data needs cluster.state");
+    const uint64_t persist_limit = settings.number("persist.limit", 64ull << 20, 1ull << 50).value_or(1ull << 30);
+    mimir::cluster::CheckpointerSettings checkpointer_settings;
+    checkpointer_settings.interval = std::chrono::milliseconds(settings.number("persist.interval", 100, 60000).value_or(1000));
+    if (persist_data) {
+      const auto source = dannan::identity::KeySource::systemd_credential(settings.text("persist.credential").value_or("mimir-custody"));
+      if (!dannan::identity::KeyCustody::exists(node_config.state_path)) {
+        dannan::identity::KeyCustody::adopt(node_config.state_path, source);
+        logger.info("adopted key custody from the systemd credential");
+      }
+      node_config.custody = source;
+      // Set here, not left to the defaults: the service runs under a 1 GiB
+      // cap, with Dagda and the keyspace beside it.
+      node_config.memory_bytes = 384ull << 20;
+      node_config.control_reserve_bytes = 32ull << 20;
+      node_config.foreground_reserve_bytes = 96ull << 20;
+      node_config.loader_reserve_bytes = 32ull << 20;
+      node_config.reassembly_reserve_bytes = 16ull << 20;
+    }
+
     signal(SIGPIPE, SIG_IGN);
     asio::io_context io;
     IoThreads threads(io, 2);
@@ -288,8 +322,36 @@ int main(int argc, char** argv) {
     std::optional<dannan::Node> node;
     node.emplace(io, node_config);
     mimir::cluster::Agreements::register_types(node->context());
+    // Dagda's node, prepared before the Dannan node starts (its message types)
+    // and opened once it has, on this thread: opening waits on the disk.
+    std::unique_ptr<dagda::Node> store;
+    if (persist_data) {
+      std::filesystem::create_directories(*persist_data);
+      dagda::NodeOptions options;
+      options.state = node_config.state_path / "dagda";
+      options.domain = mimir::cluster::store_domain();
+      options.key = mimir::cluster::store_key(node_config.key);
+      options.pool.backends.push_back({*persist_data, persist_limit, 0});
+      options.heads = true;
+      dagda::AdmissionOptions admission;
+      admission.data_inflight_bytes = 64ull << 20;
+      admission.foreground_reserve_bytes = 16ull << 20;
+      options.admission = admission;
+      options.ledger_cache_bytes = 16ull << 20;
+      store = std::make_unique<dagda::Node>(node->context(), std::move(options), dagda::Node::OpenLater{});
+    }
     node->start();
+    if (store) store->open_store();
     auto space = std::make_unique<mimir::cluster::Space>(node->context(), fresh);
+    std::unique_ptr<mimir::cluster::DagdaCheckpointStore> checkpoints;
+    std::unique_ptr<mimir::cluster::Checkpointer> checkpointer;
+    if (store) {
+      checkpoints = std::make_unique<mimir::cluster::DagdaCheckpointStore>(store->context(), self, node->context().time());
+      checkpointer = std::make_unique<mimir::cluster::Checkpointer>(
+          space->store(), [&space] { return space->take_changed(); }, *checkpoints, node->context().time(), logger.child("checkpoint"), checkpointer_settings);
+      checkpointer->start();
+      logger.info("checkpointing to " + *persist_data + " every " + std::to_string(checkpointer_settings.interval.count()) + " ms");
+    }
     if (founder)
       space->found(10s, [](dannan::agree::Outcome outcome) {
         say(std::string("{\"event\":\"founded\",\"committed\":") + (outcome.committed ? "true" : "false") + "}");
@@ -311,6 +373,18 @@ int main(int argc, char** argv) {
     database_settings.agreements = agreements;
     // MIMIR NODES (ruling 40): every node's client address, read from the roster.
     database_settings.nodes = [&space] { return space->client_addresses(); };
+    if (checkpointer)
+      database_settings.persistence = [&checkpointer] {
+        const auto status = checkpointer->status();
+        return std::vector<std::pair<std::string, std::string>>{
+            {"mimir_checkpoint_writes", std::to_string(status.writes)},
+            {"mimir_checkpoint_failures", std::to_string(status.failures)},
+            {"mimir_checkpoint_checkpoints", std::to_string(status.checkpoints)},
+            {"mimir_checkpoint_dirty_shards", std::to_string(status.dirty)},
+            {"mimir_checkpoint_last_written_ms", status.last_written_ms ? std::to_string(*status.last_written_ms) : "-1"},
+            {"mimir_checkpoint_last_error", status.last_error},
+        };
+      };
     std::unique_ptr<mimir::command::Database> made;
     try {
       made = std::make_unique<mimir::command::Database>(dannan::contract::system_wall_clock(), database_settings);
@@ -417,12 +491,18 @@ int main(int argc, char** argv) {
     // and its agreements, which hold the space by reference, then the space,
     // then the node. A store completion that runs after them reaches nothing
     // of them (Dannan 0.10.0).
+    // Checkpoints stop first, and Dagda before the Dannan node it runs on.
     fanout.reset();
+    if (checkpointer) checkpointer->stop();
+    if (store) store->stop();
     node->stop();
     made.reset();
     database_settings = {};
+    checkpointer.reset();
+    checkpoints.reset();
     agreements.reset();
     space.reset();
+    store.reset();
     node.reset();
     threads.join();
     say("{\"event\":\"stopped\"}");

@@ -25,6 +25,11 @@ cluster:
   state: /var/lib/mimir
   listen: 127.0.0.1
   port: 16379
+# Every changed shard checkpointed to Dagda once a second, kept in a pool of
+# at most 1 GiB; remove this to keep the data in memory only.
+persist:
+  data: /var/lib/mimir/data
+  limit: 1073741824
 log:
   level: INFO
   format: json

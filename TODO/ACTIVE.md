@@ -16,27 +16,22 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   answer). Next, in order:
   1. Done: the codec (`mimir/cluster/checkpoint.h/.cpp`, 10 tests, the
      fuzz target `checkpoint_decode`), 206aa6d.
-  2. The Checkpointer. Done (committed): Space marks a
-     shard on every keep (`Space::take_changed`), the port
-     `CheckpointStore`, and `Checkpointer` (`mimir/cluster/checkpointer.*`,
-     8 tests, all 20 checkpoint and sim tests pass on node-a; formatted).
-     In progress (uncommitted, builds green): the head and key codec
-     (`CheckpointHead`, `checkpoint_key`, 3 more tests) and the Dagda
-     adapter (`dagda_checkpoint_store.*`: each object `replicated` and met,
-     then one register commit in `mimir.checkpoints`, keys
-     `<nodeid>/<shard>`), Mimir now linking Dagda 0.8.2 and the dev image
-     carrying `libdagda-dev` 0.8.2. Its SimStore test: a write is named and
-     read on another node (passes); the no-DATA-backend case fails on
-     reopening the space, being diagnosed. Next, in order: the
-     root (settings `persist.data`, `persist.limit` 1 GiB,
-     `persist.interval`; custody adopt; `dagda::Node` with `OpenLater`,
-     `open_store()` after start, stopped before Dannan; explicit admission
-     under the cap; INFO `persistence`); the package (postinst sealing,
-     `LoadCredentialEncrypted`, `persist.data /var/lib/mimir/dagda`,
-     README; the maintainer told of Dagda's 16 MiB largest object, the
-     bound on one shard's checkpoint). Dagda's `SimStore`
-     (`dagda/test/fixtures/sim_nodes.h:317-378`) and Lugh's root
-     (`tools/lugh_node.cpp:806-841`) are the patterns.
+  2. The Checkpointer and the root. Done: Space marks a shard on every
+     keep, the port `CheckpointStore`, `Checkpointer` (8 tests), the head
+     and key codec, the Dagda adapter (85599da, 25 tests on node-a), then
+     the root and package (this commit, 37 checkpoint, adapter and server
+     tests pass on node-a): `persist.data`, `persist.limit` (1 GiB),
+     `persist.interval`, `persist.credential`; custody adopted from the
+     credential; Mimir's own Dagda domain (`store_domain.*`); `dagda::Node`
+     with `OpenLater`, `open_store()` after start, stopped before Dannan;
+     memory and admission set explicitly; INFO's Persistence lines. A
+     single node smoke test in the dev image adopted custody, opened Dagda
+     and wrote 257 checkpoints with no failure. The package: postinst seals
+     `mimir-custody`, the unit loads it, `config.yaml` sets `persist.data
+     /var/lib/mimir/data`, the man page documents it. Still to do here:
+     measure memory under the 1 GiB cap before the install; tell the
+     maintainer of Dagda's 16 MiB largest object, the bound on one shard's
+     checkpoint.
   3. The restore path, as Dannan answered: only when every genesis member
      answers not ready (none silent), merged per name, one floor, whole
      values by `keep()`, then `set_ready()`.
@@ -71,7 +66,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **Stopped otherwise** (the maintainer, 2026-12-07: "Sync, update your
   dependencies, then stop"): nothing under "Stopped work" starts without the
   maintainer's word; persistence is the one exception. `develop` builds on
-  Dannan 0.14.1 from its debs and Boost 1.92.0; Dagda is not linked yet.
+  Dannan 0.14.1 from its debs and Boost 1.92.0; `feature/checkpoints`
+  also links Dagda 0.8.2.
   The last release is 0.2.0.
 - Settled (the coordinating session, 2026-12-07): the registrar's nodes are
   three clusters of one, none naming node-d, so nothing was retired; "not
@@ -88,6 +84,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   mimir-node adopts it (`KeyCustody::adopt`) on the first start that finds
   no custody. Why: the live nodes upgrade with the package alone, with no
   hand step, and the root is never kept in clear.
+
+- **Mimir's checkpoints live in its own Dagda domain, under
+  `/var/lib/mimir/data` (2026-12-08).** The domain "mimir" takes its id and
+  storage key from the cluster key under `mimir/domain/v1` and
+  `mimir/storage/v1`, as Lugh's does, not Dagda's shared domain v1 key; the
+  pool is `/var/lib/mimir/data` because Dagda's own state is
+  `<cluster.state>/dagda`. Why: a hosted system's data is readable only
+  with its own key, and the two directories must not collide.
 
 - **A shard is marked on every keep, and the sweep is dropped
   (2026-12-08).** Space serves the agreement a store that marks a shard

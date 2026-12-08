@@ -185,8 +185,10 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
 
 ## Limits
 
-- **Everything is in memory.** A cluster keeps what a majority of its nodes hold; a
-  cluster of one starts empty after a restart. Persistence will be in Dagda.
+- **Data is served from memory.** A cluster keeps what a majority of its nodes hold.
+  With `persist.data` set (the package sets it), each node checkpoints every changed
+  shard to Dagda once a second; restoring from those checkpoints after every node is
+  lost lands in 0.3.0. One shard's checkpoint is at most 16 MiB, Dagda's largest object.
 - **A write naming more than one key is refused**, with an error saying so: `MSET`,
   `RENAME`, `LMOVE`, `SMOVE`, the `STORE` commands, `FLUSHALL` and `FLUSHDB`, and
   transactions and scripts that write several keys. They wait for Dannan's atomic commit
