@@ -23,8 +23,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      (`NodeConfig::custody`), since its ledgers are sealed under a
      node-local key derived from custody's seal root, and checkpoints as
      Objects need a DATA backend (`NodeOptions::pool.backends`). Mimir 0.2.0
-     has no custody. How a daemon gets it (a systemd credential, as Lugh's
-     install seals one) is with the maintainer. Lugh's root
+     has no custody; the package seals it (Decisions). Lugh's root
      (`tools/lugh_node.cpp:806-841`) and Dagda's `SimStore`
      (`dagda/test/fixtures/sim_nodes.h:317-378`) are the patterns.
   3. The restore path, as Dannan answered: only when every genesis member
@@ -68,6 +67,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   one cluster" is recorded by the coordinating session as a later finding.
 
 ## Decisions
+
+- **Key custody is sealed by the package (the maintainer, 2026-12-08:
+  "postinst seals it").** Dagda refuses a node without Dannan key custody.
+  The postinst makes a random 32-byte root, if none is sealed yet, and
+  seals it with `systemd-creds encrypt` (the host key, or the TPM where
+  there is one) into `/etc/credstore.encrypted/mimir-custody`, never on
+  disk in clear. The unit loads it with `LoadCredentialEncrypted`, and
+  mimir-node adopts it (`KeyCustody::adopt`) on the first start that finds
+  no custody. Why: the live nodes upgrade with the package alone, with no
+  hand step, and the root is never kept in clear.
 
 - **Restore needs every member (Dannan's answer, 2026-12-08).** A node
   restores from checkpoints only when every genesis member answers not
