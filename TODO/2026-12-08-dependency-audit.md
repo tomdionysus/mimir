@@ -113,5 +113,20 @@ Agreement stays the only path for a command that must have one winner.
      in. That also settles the `steady_clock::now()` owed in
      `cluster/fanout.cpp` under "Mimir keeps".
 
+8. `Nodes::partition()` counts votes at 0.15.0 (Dannan 237b3f2, relayed by
+   the coordinating session, 2026-12-08).
+   - A member that drained, stopped cleanly, was stood down or passed
+     `silent_vote_timeout` gives up its vote, so a clean stop of one peer
+     reads whole, not minority.
+   - `majority` keeps its meaning. The new fields are reading, voting,
+     departed and draining. Dannan's guide is `docs/guide/membership.md`,
+     "Votes" and "Partitions".
+   - Mimir calls no `partition()` and reads no `majority` (checked
+     2026-12-08). Its writes and strict reads rest on agreement's own
+     majorities. The only partition in its tests is the simulator's network
+     cut (`cluster_sim_test.cpp`), which is not Dannan's view. If a
+     "minority side" signal is added (for READONLY-style refusals or
+     Readiness), read `voting`, not a count of members.
+
 The removals above wait for that repin (the maintainer, 2026-12-08: "With
 Dannan 0.15.0"), so the settings and the root break once.
