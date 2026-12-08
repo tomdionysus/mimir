@@ -7,6 +7,7 @@
 
 add_executable(mimir_tests
   cluster_checkpoint_test.cpp
+  cluster_checkpointer_test.cpp
   cluster_register_test.cpp
   cluster_sim_test.cpp
   cluster_space_test.cpp

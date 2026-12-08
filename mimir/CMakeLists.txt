@@ -12,6 +12,7 @@
 add_library(mimir STATIC
   cluster/agreements.cpp
   cluster/checkpoint.cpp
+  cluster/checkpointer.cpp
   cluster/fanout.cpp
   cluster/register.cpp
   cluster/space.cpp

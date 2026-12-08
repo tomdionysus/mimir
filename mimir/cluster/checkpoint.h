@@ -34,8 +34,8 @@ Bytes encode(const Checkpoint& checkpoint);
 // allocated, and anything left unread refuses the whole.
 std::optional<Checkpoint> decode_checkpoint(std::span<const uint8_t> bytes);
 
-// The highest ballot accepted for any name in `held`: zero for none. A restore
-// takes, per shard, the checkpoint whose highest accepted ballot is greatest.
+// The highest ballot accepted for any name in `held`: zero for none. Recorded
+// beside each checkpoint, for INFO and the operator.
 dannan::agree::Ballot highest_accepted(const dannan::agree::Held& held);
 
 }  // namespace mimir::cluster
