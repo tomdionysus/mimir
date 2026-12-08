@@ -25,9 +25,12 @@ it fits the stack and what comes next: [docs/overview.md](docs/overview.md).
 
 Mimir is packaged for Debian 13 (trixie) on arm64 as `mimir`, which depends on
 Dannan's `libdannan` package and Debian's Lua libraries
-([docs/packaging.md](docs/packaging.md)). From the stack's apt repository:
+([docs/packaging.md](docs/packaging.md)). Add the stack's apt repository once, then
+install:
 
 ```
+sudo curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
+sudo apt update
 sudo apt install mimir
 ```
 
@@ -183,7 +186,7 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
 ## Limits
 
 - **Everything is in memory.** A cluster keeps what a majority of its nodes hold; a
-  cluster of one starts empty after a restart. Persistence in Dagda is next.
+  cluster of one starts empty after a restart. Persistence will be in Dagda.
 - **A write naming more than one key is refused**, with an error saying so: `MSET`,
   `RENAME`, `LMOVE`, `SMOVE`, the `STORE` commands, `FLUSHALL` and `FLUSHDB`, and
   transactions and scripts that write several keys. They wait for Dannan's atomic commit

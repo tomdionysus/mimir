@@ -162,10 +162,12 @@ case "$step" in
     ;;
   fuzz)
     # Each libFuzzer target for MIMIR_FUZZ_SECONDS (300 by default), with
-    # Dannan built from source under ASan and UBSan like the targets.
+    # Dannan built from source under ASan and UBSan like the targets. CC too:
+    # Dannan has C sources, and GCC-built ones pull in GCC's ASan runtime,
+    # which clang's refuses to share a process with.
     flags="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
-    CXX=clang++ dannan_from_source fuzz address "$flags"
-    CXX=clang++ configure fuzz -DCMAKE_PREFIX_PATH="$out/fuzz-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_FUZZING=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
+    CC=clang CXX=clang++ dannan_from_source fuzz address "$flags"
+    CC=clang CXX=clang++ configure fuzz -DCMAKE_PREFIX_PATH="$out/fuzz-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_FUZZING=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
       -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
     instrumented fuzz __asan_
     for target in resp_request resp_reply rdb_restore; do
