@@ -35,7 +35,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   function is in 0.16.0. Dannan is still paused on the coordinating
   session's order. Its API shape for atomic commit comes to Mimir before it
   is built. Mimir takes `transact()` at the 0.15.0 repin, with the audit's
-  removals.
+  removals. The site's session is to be told then: it runs with a setting
+  that sends a batch as single-key writes in order, with no MULTI or
+  scripts, and removes it when Mimir takes atomic commit.
 - The dependency audit is done (`TODO/2026-12-08-dependency-audit.md`); its
   removals wait for Dannan 0.15.0 (Decisions).
 - **Stopped otherwise** (the maintainer, 2026-12-07: "Sync, update your
