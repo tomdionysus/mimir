@@ -63,10 +63,21 @@ class Agreements final : public command::Agreements {
   // catch_up), then this node's view is filled from them, and its acceptors
   // vote again. A shard that cannot be caught up yet is tried again a second
   // later. `done` is posted once every shard is.
-  void recover(std::function<void()> done);
+  //
+  // With `restore` (a node that persists checkpoints), every other genesis
+  // member is asked first: when every one answers that it is not ready
+  // either, none silent, the whole cluster lost its state, and `restore`
+  // installs every node's checkpoints instead (TODO/2026-12-08-checkpoints.md,
+  // "When a node restores"), calling what it is given once it has; a member
+  // that is ready is caught up from as above, and a silent one is asked again
+  // a second later. A genesis set of this node alone restores at once.
+  using Restore = std::function<void(std::function<void()> restored)>;
+  void recover(std::function<void()> done, Restore restore = {});
 
  private:
   struct Recovery;
+  void probe(std::shared_ptr<Recovery> recovery);
+  void restore(std::shared_ptr<Recovery> recovery);
   void recover_shard(std::shared_ptr<Recovery> recovery);
   void gather_names(std::shared_ptr<Recovery> recovery, size_t peer);
   void finish_recovery(const std::shared_ptr<Recovery>& recovery);

@@ -126,6 +126,56 @@ TEST(ClusterDagdaCheckpointStore, AWriteIsNamedAndReadOnAnotherNode) {
   }
 }
 
+// Nodes 0 and 1 checkpoint shard 3; node 2 converges with both others and
+// reads each node's checkpoint of it, and nothing of a shard none wrote.
+TEST(ClusterDagdaCheckpointStore, AConvergedViewReadsEveryNodesCheckpointOfAShard) {
+  World world(33);
+  NetworkFaults faults;
+  faults.max_delay_ms = 10;
+  SimNodes nodes(world, 3, faults, 0, 0, false);
+  dagda::test::SimStoreOptions options;
+  options.keeps_backend = true;
+  dagda::test::SimStore stores(nodes, options);
+  nodes.start_all();
+  ASSERT_TRUE(dagda::test::run_paced(world, [&] { return everyone_knows_everyone(nodes); }));
+
+  for (size_t i = 0; i < 2; ++i) {
+    DagdaCheckpointStore writer(stores.api(i), nodes.id(i), nodes.node(i).context().time());
+    const auto value = "from " + std::to_string(i);
+    const auto written = call<CheckpointsWritten>(
+        world, [&](auto executor, auto done) { writer.write({checkpoint(3, "a", value, ballot(7 + i, nodes.id(i)))}, deadline, executor, done); });
+    ASSERT_TRUE(written && written->written) << (written ? written->why : "never answered");
+  }
+
+  DagdaCheckpointStore reader(stores.api(2), nodes.id(2), nodes.node(2).context().time());
+  // Before a converge there is no view to read from.
+  const auto early = call<ShardCheckpoints>(world, [&](auto executor, auto done) { reader.read_shard(3, deadline, executor, done); });
+  ASSERT_TRUE(early);
+  EXPECT_FALSE(early->read);
+
+  std::optional<ShardCheckpoints> read;
+  for (int attempt = 0; attempt < 100 && !(read && read->read && read->checkpoints.size() == 2); ++attempt) {
+    const auto converged = call<CheckpointsConverged>(world, [&](auto executor, auto done) { reader.converge(2, deadline, executor, done); });
+    ASSERT_TRUE(converged) << "never answered";
+    if (!converged->converged) continue;
+    read = call<ShardCheckpoints>(world, [&](auto executor, auto done) { reader.read_shard(3, deadline, executor, done); });
+  }
+  ASSERT_TRUE(read && read->read) << (read ? read->why : "never converged");
+  ASSERT_EQ(read->checkpoints.size(), 2u);
+  for (const auto& from : read->checkpoints) {
+    const size_t i = from.node == nodes.id(0) ? 0 : 1;
+    EXPECT_EQ(from.node, nodes.id(i));
+    EXPECT_EQ(from.checkpoint.shard, 3u);
+    const auto value = "from " + std::to_string(i);
+    ASSERT_EQ(from.checkpoint.held.states.size(), 1u);
+    EXPECT_EQ(from.checkpoint.held.states[0].value, Bytes(value.begin(), value.end()));
+  }
+
+  const auto none = call<ShardCheckpoints>(world, [&](auto executor, auto done) { reader.read_shard(9, deadline, executor, done); });
+  ASSERT_TRUE(none && none->read) << (none ? none->why : "never answered");
+  EXPECT_TRUE(none->checkpoints.empty());
+}
+
 // No node keeps a DATA backend, so no object can be kept: nothing is named.
 TEST(ClusterDagdaCheckpointStore, AWriteWhoseObjectsAreNotKeptNamesNothing) {
   World world(32);

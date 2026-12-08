@@ -2,6 +2,31 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-08: checkpoints to Dagda, and the restore from them (feature/checkpoints, in progress)
+
+For 0.3.0, on the maintainer's "It needs done, now" (design
+`TODO/2026-12-08-checkpoints.md`). On the branch so far:
+
+- The codec, `checkpoint_decode` fuzz target (206aa6d); the Checkpointer
+  and the `CheckpointStore` port; the Dagda adapter (85599da); the root and
+  the package (850cb0d): `persist.*`, custody sealed by postinst and loaded
+  by the unit, Mimir's own Dagda domain, INFO's Persistence lines. 37 tests
+  on node-a; a one-node smoke wrote 257 checkpoints, no failure.
+- The restore (this session): the port's `converge()` and `read_shard()`,
+  with the adapter (Dagda's fresh `caught_up` with a majority of the
+  genesis set's peers compared, then `list_at` at that head);
+  `merge_checkpoints` and `Restorer`; `Agreements::recover(done, restore)`,
+  which probes every other genesis member with `shard_names` and restores
+  only when every one refuses `not_ready`; the root wiring; shared fakes in
+  `mimir/test/checkpoint_fakes.h`. Gate on node-a, run once:
+  `ClusterCheckpoint*:ClusterDagda*:ClusterRestor*:ClusterSim*:ClusterSpace*`,
+  40 tests pass (10 new Restorer, 1 new adapter). A one-node smoke: five
+  strings and a hash written, the node stopped and started, every value
+  read back after "restored 7 names from checkpoints".
+- Left: design tests 1 and 3 to 8 on SimNodes (the probe in `recover()` is
+  covered only by them and the smoke), memory under the 1 GiB cap, the
+  release and the upgrade of live-a to live-c (ACTIVE.md).
+
 ## 2026-12-08: the 0.2.0 gate, the dependency audit, and a cluster on live-a to live-c
 
 - Released 0.2.0 (feature/release-0.2.0, squashed as f376aa3; main fast

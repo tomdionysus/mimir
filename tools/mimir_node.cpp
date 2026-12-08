@@ -83,6 +83,7 @@
 #include "mimir/cluster/checkpointer.h"
 #include "mimir/cluster/dagda_checkpoint_store.h"
 #include "mimir/cluster/fanout.h"
+#include "mimir/cluster/restorer.h"
 #include "mimir/cluster/space.h"
 #include "mimir/cluster/store_domain.h"
 #include "mimir/command/database.h"
@@ -345,11 +346,16 @@ int main(int argc, char** argv) {
     auto space = std::make_unique<mimir::cluster::Space>(node->context(), fresh);
     std::unique_ptr<mimir::cluster::DagdaCheckpointStore> checkpoints;
     std::unique_ptr<mimir::cluster::Checkpointer> checkpointer;
+    std::unique_ptr<mimir::cluster::Restorer> restorer;
     if (store) {
       checkpoints = std::make_unique<mimir::cluster::DagdaCheckpointStore>(store->context(), self, node->context().time());
       checkpointer = std::make_unique<mimir::cluster::Checkpointer>(
           space->store(), [&space] { return space->take_changed(); }, *checkpoints, node->context().time(), logger.child("checkpoint"), checkpointer_settings);
       checkpointer->start();
+      // A restore converges with a majority of the genesis set, this node
+      // counted, before it reads.
+      restorer =
+          std::make_unique<mimir::cluster::Restorer>(space->store(), shards, *checkpoints, genesis.size() / 2, node->context().time(), logger.child("restore"));
       logger.info("checkpointing to " + *persist_data + " every " + std::to_string(checkpointer_settings.interval.count()) + " ms");
     }
     if (founder)
@@ -394,11 +400,17 @@ int main(int argc, char** argv) {
     mimir::command::Database& database = *made;
     // A member that restarted without its acceptor state catches up before
     // it votes (the restart rule); its view fills as it does.
+    // With checkpoints, a cluster whose every member lost its state restores
+    // from them instead (TODO/2026-12-08-checkpoints.md).
+    mimir::cluster::Agreements::Restore restore;
+    if (restorer) restore = [&restorer](std::function<void()> restored) { restorer->run(std::move(restored)); };
     if (!space->store().ready())
-      agreements->recover([&logger] {
-        say("{\"event\":\"caught_up\"}");
-        logger.info("caught up with the cluster: this node's acceptors vote again");
-      });
+      agreements->recover(
+          [&logger] {
+            say("{\"event\":\"caught_up\"}");
+            logger.info("caught up with the cluster: this node's acceptors vote again");
+          },
+          std::move(restore));
     // PUBLISH and keyspace notifications reach every node's subscribers.
     auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub());
     auto server = std::make_shared<mimir::server::Server>(io, database, logger.child("server"));
@@ -493,11 +505,13 @@ int main(int argc, char** argv) {
     // of them (Dannan 0.10.0).
     // Checkpoints stop first, and Dagda before the Dannan node it runs on.
     fanout.reset();
+    if (restorer) restorer->stop();
     if (checkpointer) checkpointer->stop();
     if (store) store->stop();
     node->stop();
     made.reset();
     database_settings = {};
+    restorer.reset();
     checkpointer.reset();
     checkpoints.reset();
     agreements.reset();

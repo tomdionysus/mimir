@@ -34,7 +34,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      checkpoint.
   3. The restore path, as Dannan answered: only when every genesis member
      answers not ready (none silent), merged per name, one floor, whole
-     values by `keep()`, then `set_ready()`.
+     values by `keep()`, then `set_ready()`. Done (40 tests on node-a, and
+     a one-node restart smoke that read every value back): the port's `converge()` and `read_shard()`, with their
+     Dagda adapter (fresh `caught_up` with a majority of peers compared,
+     then `list_at` at that head); `merge_checkpoints` and `Restorer`
+     (`mimir/cluster/restorer.*`, retries every second, never gives up);
+     `Agreements::recover(done, restore)` probing every genesis member with
+     `shard_names` first; the root wiring (peers = genesis/2, stopped before
+     the Checkpointer); shared fakes in `mimir/test/checkpoint_fakes.h`.
+     `recover()`'s probe of the other members is tested only by step 4's
+     design tests.
   4. Design tests 1 and 3 to 8 on SimStore; the gate; sanitizers once;
      squash; release 0.3.0 (the maintainer publishes the debs); upgrade
      live-a to live-c one at a time; prove a whole-cluster restart keeps
