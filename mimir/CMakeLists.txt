@@ -11,6 +11,7 @@
 # library of its own, so it has no ABI to keep.
 add_library(mimir STATIC
   cluster/agreements.cpp
+  cluster/checkpoint.cpp
   cluster/fanout.cpp
   cluster/register.cpp
   cluster/space.cpp
