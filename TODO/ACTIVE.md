@@ -9,9 +9,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 ## Resume here
 
 - **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
-  maintainer, and runs on live-a, live-b and live-c (COMPLETED.md). Nothing
-  is in progress. Development is otherwise stopped until the maintainer
-  says, or Dannan 0.15.0 arrives.
+  maintainer, and runs on live-a, live-b and live-c (COMPLETED.md).
+- **Next: persistence (the maintainer, 2026-12-08, "It needs done, now").**
+  0.2.0 is memory only: two nodes down at once loses data. Rule 2 puts it
+  in Dagda. Dagda 0.8.2 has replicated Objects and registers now; its
+  DurableStore (lossless acceptor state) is 0.11.0, behind Dannan 0.15.0.
+  Ruled: checkpoints to Dagda Objects now, as 0.3.0 on Dagda 0.8.2 (see
+  Decisions), on `feature/checkpoints`. Next: the design note
+  (`TODO/2026-12-08-checkpoints.md`), tests first, then the code. Nothing is lost yet: the
+  hosted site's system of record is still its own Redis, it will not move
+  to the nodes until Mimir persists, and it is to be told when that lands.
 - Settled (the coordinating session, 2026-12-08): another session's
   install moved dannan-tools on all three nodes from 0.12.4 to 0.14.1. Mimir
   does nothing about it; the coordinating session takes it up with that
@@ -40,6 +47,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   one cluster" is recorded by the coordinating session as a later finding.
 
 ## Decisions
+
+- **Persistence now, by checkpoints to Dagda (the maintainer, 2026-12-08:
+  "It needs done, now"; then "Checkpoints now").** Mimir 0.3.0 links Dagda
+  0.8.2. Each node checkpoints its shards to Dagda Objects at `replicated`,
+  with the head in a Dagda register, within about a second of a change.
+  After a whole-cluster loss it restores the newest checkpoints, losing at
+  most the last second. DurableStore (Dagda 0.11.0) makes it lossless later,
+  as ruling 43's stage 5. Why: 0.2.0 loses everything when two nodes go down
+  together, and DurableStore is weeks away. The development stop is lifted
+  for this work only.
 
 The maintainer's standing orders, relayed by the coordinating session on
 2026-12-07, binding on every later session:
