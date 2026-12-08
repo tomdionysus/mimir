@@ -12,11 +12,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   maintainer, and runs on live-a, live-b and live-c (COMPLETED.md). Nothing
   is in progress. Development is otherwise stopped until the maintainer
   says, or Dannan 0.15.0 arrives.
-- **Waiting on the coordinating session:** another session's install moved
-  dannan-tools on all three nodes from 0.12.4 to 0.14.1 (15:35Z, with
-  manannan 0.5.2). That breaks the coordinating session's install condition,
-  but Mimir did not do it. It has been reported, and is not undone without
-  a ruling.
+- Settled (the coordinating session, 2026-12-08): another session's
+  install moved dannan-tools on all three nodes from 0.12.4 to 0.14.1. Mimir
+  does nothing about it; the coordinating session takes it up with that
+  session. The coordinating session has accepted the install.
 - **Multi-key writes (the maintainer, 2026-12-08, "Both"):** a hosted site's
   sign-in, a MULTI writing two keys, met ruling 35's refusal on the cluster.
   The site moves to single-key writes now, and Dannan resumes atomic commit
