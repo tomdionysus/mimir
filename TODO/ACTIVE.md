@@ -10,15 +10,26 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 - **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
   maintainer, and runs on live-a, live-b and live-c (COMPLETED.md).
-- **Next: persistence (the maintainer, 2026-12-08, "It needs done, now").**
-  0.2.0 is memory only: two nodes down at once loses data. Rule 2 puts it
-  in Dagda. Dagda 0.8.2 has replicated Objects and registers now; its
-  DurableStore (lossless acceptor state) is 0.11.0, behind Dannan 0.15.0.
-  Ruled: checkpoints to Dagda Objects now, as 0.3.0 on Dagda 0.8.2 (see
-  Decisions), on `feature/checkpoints`. Next: the design note
-  (`TODO/2026-12-08-checkpoints.md`), tests first, then the code. Nothing is lost yet: the
-  hosted site's system of record is still its own Redis, it will not move
-  to the nodes until Mimir persists, and it is to be told when that lands.
+- **In progress: persistence, 0.3.0 (the maintainer, 2026-12-08, "It needs
+  done, now", then "Checkpoints now").** On `feature/checkpoints`; the
+  design is `TODO/2026-12-08-checkpoints.md` (committed, with Dagda's
+  answer). Next, in order:
+  1. Done: the codec (`mimir/cluster/checkpoint.h/.cpp`, 10 tests, the
+     fuzz target `checkpoint_decode`), 206aa6d.
+  2. The Checkpointer (Dagda opened in the root, one register commit per
+     node per second after the object is `replicated`), settings, INFO.
+  3. The restore path, as Dannan answered: only when every genesis member
+     answers not ready (none silent), merged per name, one floor, whole
+     values by `keep()`, then `set_ready()`.
+  4. Design tests 1 and 3 to 8 on SimStore; the gate; sanitizers once;
+     squash; release 0.3.0 (the maintainer publishes the debs); upgrade
+     live-a to live-c one at a time; prove a whole-cluster restart keeps
+     the 122 keys; tell the hosted site and the coordinating session.
+  - The estimate given the maintainer: evening of 2026-12-09 at the
+    earliest, more likely 2026-12-10, on Dannan's answer, Dagda's memory
+    under the 1 GiB cap and free cores.
+  - Nothing is lost yet: the hosted site's system of record is still its
+    own Redis, and it moves to the nodes only once Mimir persists.
 - Settled (the coordinating session, 2026-12-08): another session's
   install moved dannan-tools on all three nodes from 0.12.4 to 0.14.1. Mimir
   does nothing about it; the coordinating session takes it up with that
@@ -40,13 +51,22 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   removals wait for Dannan 0.15.0 (Decisions).
 - **Stopped otherwise** (the maintainer, 2026-12-07: "Sync, update your
   dependencies, then stop"): nothing under "Stopped work" starts without the
-  maintainer's word. `develop` builds on Dannan 0.14.1 from its debs and
-  Boost 1.92.0; Dagda is not linked yet. The last release is 0.1.1.
+  maintainer's word; persistence is the one exception. `develop` builds on
+  Dannan 0.14.1 from its debs and Boost 1.92.0; Dagda is not linked yet.
+  The last release is 0.2.0.
 - Settled (the coordinating session, 2026-12-07): the registrar's nodes are
   three clusters of one, none naming node-d, so nothing was retired; "not
   one cluster" is recorded by the coordinating session as a later finding.
 
 ## Decisions
+
+- **Restore needs every member (Dannan's answer, 2026-12-08).** A node
+  restores from checkpoints only when every genesis member answers not
+  ready. With a silent member that kept its state, a restored cluster could
+  later lose a newer write to that member's older one. A silent member
+  therefore blocks the restore until the operator retires it and wipes
+  it. Writes acknowledged after a shard's newest checkpoint are lost, the
+  interim's recovery point.
 
 - **Persistence now, by checkpoints to Dagda (the maintainer, 2026-12-08:
   "It needs done, now"; then "Checkpoints now").** Mimir 0.3.0 links Dagda
