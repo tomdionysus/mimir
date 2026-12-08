@@ -51,30 +51,56 @@ does not vote until it has caught up. Catch-up from a ready peer stays the
 first choice, since a peer holds everything committed and a checkpoint can
 be up to a second old.
 
-Restore from checkpoints happens only when catch-up is impossible: a
-majority of the genesis set answers "not ready", this node included, and no
-member answers ready. Every acceptor in that majority lost its state, so
-nothing can commit without it. No live majority can have moved on past a
-restored state, and a restore cannot fork one.
+Restore from checkpoints happens only when catch-up is impossible and no
+member can hold anything newer: every member of the genesis set answers
+"not ready", this node included. None answers ready and none is silent.
+(Dannan, 2026-12-08: with a silent member that kept its state, a restored
+proposer bids above only the rolled-back ballots, commits below that
+member's, and the member's older write later wins over the newer one. No
+restoring node can fence it.) A silent member blocks the restore until the
+operator retires it and wipes its state. After a whole-cluster restart all
+three answer, so this is the normal case.
 
-1. Each not-ready node waits for its Dagda space to converge (a converged
-   read of `mimir.checkpoints`), then lists every `<node>/<shard>`.
-2. For each shard it takes the checkpoint with the highest accepted ballot
-   among the genesis set's. Ties go to the higher node id.
-3. It reads the object and `keep()`s the `Held` into its MemoryStore, then
-   fills its view as catch-up does (`finish_recovery`'s walk) and votes.
-4. Nodes that restore from different checkpoints (if Dagda had not
-   converged everywhere) hold different but ordered acceptor states. That
-   is the ordinary state of lagging acceptors, which agreement tolerates.
+1. Each not-ready node waits for its Dagda space to converge (the caught-up
+   read below, with every genesis member compared), then lists every
+   `<node>/<shard>`.
+2. It merges per name, not per shard: for each name it takes the state with
+   the highest accepted ballot in any genesis member's checkpoint of that
+   shard, with that state's value, changed_at and ancestry. Taking one
+   shard whole from one node could drop a name another node holds newer.
+   Ties go to the higher node id.
+   - Each name's promised is carried as checkpointed, raised to its
+     accepted if ever lower (Dannan keeps promised >= accepted, so this
+     should never change anything).
+   - Every shard's `Held` gets the same floor, the highest any checkpoint
+     holds: `keep()` sets the store-wide floor from each `Held`, and the
+     last one wins.
+   - The slot's record (served, pending_from, its promised) is taken from
+     the checkpoint with the highest slot promised, then the highest
+     served version.
+3. It `keep()`s each shard's `Held` into its MemoryStore with whole values
+   (value set, no delta). On a store that is not ready, `keep()` overwrites
+   and checks no ballot. It waits for every keep's completion with `kept`
+   true, then fills its view as catch-up does (`finish_recovery`'s walk),
+   then `set_ready()`. `Agreement::recover()` is the catch-up path, not
+   this one.
+4. No write can land while every member is not ready, so the restoring
+   nodes read one stable set of checkpoints. If two pick differently, each
+   name's highest accepted ballot still decides the same way.
 
-A minority that answers "ready" while a majority is not ready (a node that
-stayed up through a double failure) is a peer to catch up from, so step 1
-never runs. The restored majority then reads that node's newer values
-through ordinary agreement, since its ballots are higher.
+Ballots are never reused: a ballot is (counter, node id, durability
+epoch), and the epoch is fresh on every start. A restarted proposer bids
+above every ballot it reads. With every acceptor restored, the promises made
+after the checkpoints are lost safely: the cluster rolls back consistently
+to what the checkpoints hold.
 
-What is lost: commits whose accepts reached only nodes that went down before
-their next checkpoint (at most `persist.interval`, plus Dagda's write
+The recovery point, per shard: every write acknowledged after that shard's
+newest checkpoint is lost (at most `persist.interval`, plus Dagda's write
 time).
+
+A node that restarted empty writes no checkpoint until it has restored or
+caught up, so it never overwrites its last good checkpoint with nothing.
+Each node writes only its own keys, and only from a ready state.
 
 ## Placing Dagda in the node
 
@@ -108,8 +134,11 @@ On `dagda::test::SimStore` over Mimir's existing `SimNodes` clusters:
 4. One node loses state and restarts while two stay ready: it catches up
    from a peer and never reads a checkpoint.
 5. Two nodes lose state, one stays ready: they catch up from the ready
-   node, so no write it committed is lost.
-6. A lagging node's older checkpoint never wins a restore over a newer one.
+   node, so no write it committed is lost. Two lose state and the third is
+   silent: no restore happens.
+6. A lagging node's older checkpoint never wins a restore over a newer one,
+   name by name: a name newer in one node's checkpoint and another name
+   newer in another's both come back at their newest.
 7. A Dagda write that fails leaves the shard dirty, and INFO counts it.
 8. With `persist.data` unset, the behaviour is 0.2.0's.
 
@@ -145,7 +174,5 @@ squash (the rule), and 0.3.0's release.
 ## Asked of others before relying on it
 
 - Dagda: answered above.
-- Dannan: confirm that restoring a checkpointed `Held` by `keep()` into a
-  not-ready MemoryStore, when a majority of the set lost its state, is
-  safe. In particular, check the lost promises against Dannan's ballot
-  choice after a restart.
+- Dannan: answered (2026-12-08), and taken into "When a node restores":
+  safe only when every member restores; `keep()` is the install path.
