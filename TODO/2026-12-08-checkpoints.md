@@ -116,13 +116,36 @@ On `dagda::test::SimStore` over Mimir's existing `SimNodes` clusters:
 Then the differential gate, the full suite, sanitizers once before the
 squash (the rule), and 0.3.0's release.
 
+## Dagda's answer (2026-12-08): sound, with these changes
+
+- The order is: put the object at `replicated`, wait for its evidence, and
+  only then commit the register that names it.
+- Each turn writes one register commit per node, holding every dirty
+  shard's op, never one commit per shard.
+- The converged read is `Context::Heads::caught_up(space, Freshness::fresh,
+  deadline)`, then `list_at`, `get_at` and the object reads at the head it
+  names.
+  - It must also check `peers_compared`. After a whole-cluster restart, a
+    node whose peers have not yet opened the space answers caught up with
+    no peers compared.
+  - So restore waits until a majority of the genesis set have been
+    compared (watch_caught_up), with a generous deadline. Dagda 0.8.2 can
+    take minutes to converge after a split longer than about 30 s; 0.8.3
+    fixes that.
+- `NodeOptions::admission` is set explicitly under the 1 GiB cap, as is the
+  retained-memory budget the root hands Dannan. The defaults are the risk,
+  not Mimir's load.
+- An object put but never named stays: 0.8.2 neither frees it nor protects
+  it. Freeing a replaced object follows the collector's grace, not at once.
+- Tests: SimNodes unstarted, then the SimStore over it, then start. Turn
+  `maintenance` on for the restore tests and step with `run_paced`.
+  `restart(i, Wipe::store)` models a lost disk; a plain restart models
+  the whole-cluster loss with disks kept.
+
 ## Asked of others before relying on it
 
+- Dagda: answered above.
 - Dannan: confirm that restoring a checkpointed `Held` by `keep()` into a
   not-ready MemoryStore, when a majority of the set lost its state, is
   safe. In particular, check the lost promises against Dannan's ballot
   choice after a restart.
-- Dagda: confirm that 0.8.2's Objects and registers are fit for a hosted
-  system in the same process as its own Dannan node, with no DATA backend
-  beyond `persist.data`, alongside Macha's separate Dagda on the same
-  hosts.
