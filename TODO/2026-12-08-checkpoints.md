@@ -31,13 +31,15 @@ and Mimir writes no durable file of its own.
 
 ## When a node checkpoints
 
-- A shard is dirty when this node commits in it, or takes a commit notice
-  for it. A checkpointer on the node's io writes each dirty shard at most
-  once a second (`persist.interval`, default 1 s).
-- A sweep every minute (`persist.sweep`) compares each shard's highest
-  accepted ballot with its last checkpoint. That catches what no notice
-  told this node, such as an accept for a proposal another node committed
-  whose notice was lost.
+- A shard is dirty when this node's acceptor keeps anything in it: Space
+  serves the agreement a store that marks the shard on every keep, before
+  the keep's completion runs. A checkpointer on the node's time writes the
+  dirty shards at most once a second (`persist.interval`, default 1 s), in
+  one write per turn.
+- No sweep: the design first marked a shard on a commit or a commit notice
+  and swept every minute for accepts no notice told this node of. Marking
+  every keep leaves the sweep nothing to find, so it was dropped
+  (2026-12-08).
 - A write that fails leaves the shard dirty for the next turn. Failures are
   logged and counted in INFO (a `persistence` section: last success, dirty
   shards, failures).
@@ -111,13 +113,23 @@ Each node writes only its own keys, and only from a ready state.
   - `persist.data`: the Dagda pool's directory. Unset means no persistence,
     which gives the 0.2.0 behaviour and tests' clusters of one.
   - `persist.limit`: the pool's size, default 1 GiB.
-  - `persist.interval` and `persist.sweep`, as above.
+  - `persist.interval`, as above.
 - The storage key is derived from the cluster key, as Dagda's guide shows.
 - The package sets `persist.data` to `/var/lib/mimir/dagda`, owned by the
   service user.
-- The Checkpointer takes Dagda's `Context`, the Space's store, a time
-  source and an executor. It names no clock, file or socket (the IoC
+- The Checkpointer writes through a port, `CheckpointStore`
+  (`mimir/cluster/checkpoint_store.h`): a Dagda adapter in production, a
+  fake in tests. It takes the Space's store, the Space's changed shards, the
+  port and Dannan's `Time`, and names no clock, file or socket (the IoC
   rule).
+- Dagda refuses a node without Dannan key custody. The package seals a
+  random 32-byte root with `systemd-creds` in postinst when none is sealed,
+  the unit loads it with `LoadCredentialEncrypted=mimir-custody`, and the
+  root adopts it into `<cluster.state>` on first start (Decisions in
+  `ACTIVE.md`). A cluster of one with no `cluster.state` has no persistence
+  and needs no custody.
+- Checkpoints as Objects need a DATA backend: `persist.data` and
+  `persist.limit` give the pool's one backend.
 - Memory: the drop-in on live nodes caps the service at 1 GiB. Dagda's
   footprint with no DATA traffic but this is measured before the install.
 

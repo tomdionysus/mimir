@@ -16,16 +16,21 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   answer). Next, in order:
   1. Done: the codec (`mimir/cluster/checkpoint.h/.cpp`, 10 tests, the
      fuzz target `checkpoint_decode`), 206aa6d.
-  2. The Checkpointer (Dagda opened in the root, one register commit per
-     node per second after the object is `replicated`), settings, INFO.
-     Found while reading Dagda 0.8.2 (`dagda/` unchanged since the tag):
-     a Dagda node is refused without Dannan key custody
-     (`NodeConfig::custody`), since its ledgers are sealed under a
-     node-local key derived from custody's seal root, and checkpoints as
-     Objects need a DATA backend (`NodeOptions::pool.backends`). Mimir 0.2.0
-     has no custody; the package seals it (Decisions). Lugh's root
-     (`tools/lugh_node.cpp:806-841`) and Dagda's `SimStore`
-     (`dagda/test/fixtures/sim_nodes.h:317-378`) are the patterns.
+  2. The Checkpointer. Done (committed): Space marks a
+     shard on every keep (`Space::take_changed`), the port
+     `CheckpointStore`, and `Checkpointer` (`mimir/cluster/checkpointer.*`,
+     8 tests, all 20 checkpoint and sim tests pass on node-a; formatted).
+     Next, in order: the Dagda adapter
+     (`dagda_checkpoint_store.*`: each object `replicated` and met, then one
+     register commit in `mimir.checkpoints`, keys `<nodeid>/<shard>`); the
+     root (settings `persist.data`, `persist.limit` 1 GiB,
+     `persist.interval`; custody adopt; `dagda::Node` with `OpenLater`,
+     `open_store()` after start, stopped before Dannan; explicit admission
+     under the cap; INFO `persistence`); the package (postinst sealing,
+     `LoadCredentialEncrypted`, `persist.data /var/lib/mimir/dagda`,
+     README); the dev image needs `libdagda-dev` 0.8.2. Dagda's `SimStore`
+     (`dagda/test/fixtures/sim_nodes.h:317-378`) and Lugh's root
+     (`tools/lugh_node.cpp:806-841`) are the patterns.
   3. The restore path, as Dannan answered: only when every genesis member
      answers not ready (none silent), merged per name, one floor, whole
      values by `keep()`, then `set_ready()`.
@@ -77,6 +82,20 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   mimir-node adopts it (`KeyCustody::adopt`) on the first start that finds
   no custody. Why: the live nodes upgrade with the package alone, with no
   hand step, and the root is never kept in clear.
+
+- **A shard is marked on every keep, and the sweep is dropped
+  (2026-12-08).** Space serves the agreement a store that marks a shard
+  changed whenever the acceptor keeps anything in it, so every accept this
+  node makes is checkpointed, whoever proposed it. Why: the design's
+  marking on commits and notices missed accepts whose notice was lost and
+  needed a minute's sweep to find them; marking at the keep misses nothing
+  and costs one set insert.
+
+- **The Checkpointer writes through a port (2026-12-08).** `CheckpointStore`
+  stands between the Checkpointer and Dagda, with a Dagda adapter and a
+  test fake, rather than the Checkpointer taking Dagda's `Context`. Why: the
+  IoC rule (ports for everything outside the process), and the
+  Checkpointer's tests then need no Dagda cluster.
 
 - **Restore needs every member (Dannan's answer, 2026-12-08).** A node
   restores from checkpoints only when every genesis member answers not
