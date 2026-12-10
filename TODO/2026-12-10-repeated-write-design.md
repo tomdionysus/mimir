@@ -1,6 +1,7 @@
 # 0.2.2: a write is applied once, or its outcome is told as unknown
 
-Draft for the coordinating session, 2026-12-10. From reading Mimir 0.2.1 and
+Agreed by the coordinating session, 2026-12-10, but for rule 4 as now written,
+which closes the gap it found ("A bar far ahead"). From reading Mimir 0.2.1 and
 Dannan 0.14.1; nothing here has been built or run.
 
 ## The fault
@@ -24,9 +25,15 @@ store its bytes, so they cannot differ by it), in this order:
 2. This node's clock is out of bounds against its peers: refused.
 3. The operation was issued more than 15 s ago, or more than 5 s in the
    future, by this node's wall clock: refused.
-4. It was issued no later than the bar, the newest issue time the record has
-   dropped: refused.
-5. Otherwise it is applied, and whatever that drops raises the bar.
+4. It has been tried before, the record has dropped something since its first
+   try, and it was issued no later than the bar, the newest issue time the
+   record has dropped: refused.
+5. Otherwise it is applied. A write that drops anything raises the bar to the
+   newest it drops, and adds one to the record's count of drops.
+
+For 4 the proposal keeps, in memory, the lowest count of drops it has been
+given. An operation's tries all come from the process that issued it, so
+nothing more is stored for this.
 
 A refusal changes nothing. On a first try, 2 also stops the write before
 anything is sent, and the client is told nothing was written. Any other refusal
@@ -42,6 +49,35 @@ has a higher one, so the late accept is refused.
 Why the bar as well: a paused virtual machine can wake with its wall clock
 still in the past, where 3 sees nothing wrong. The bar does not depend on this
 node's clock. It also covers a peer whose fast clock went unnoticed.
+
+## A bar far ahead
+
+A node an hour fast, unnoticed for over 120 s, drops its own earlier writes, and
+the bar goes an hour ahead. Were the bar alone asked, every other node's new
+write to the key would be refused for that hour.
+
+Not chosen: to ignore a bar past this node's clock. The node cannot tell a fast
+peer's bar from its own clock standing in the past. A virtual machine paused for
+over 240 s can wake to a bar that is right and ahead of its clock, and would
+apply its write twice.
+
+Chosen: the count of drops. It uses no clock:
+
+- A first try has never been sent, so it cannot have been applied. The bar is
+  not asked, and new writes always go on.
+- A later try that finds no id, with no drop since its first, was not applied:
+  had it been, it would still be there. It goes on.
+- With a drop since, and issued after the bar, it is not what was dropped. It
+  goes on.
+- With a drop since, and issued at or before the bar, it may have been dropped.
+  It is refused as unknown.
+
+It holds because any value built on the operation is built on the record its
+try was given, so dropping the operation leaves a higher count than that one.
+
+What remains: while the bar is ahead, a write that has to be tried again on a
+key that is dropping entries is told unknown, where it may not have been
+applied. No key is blocked, and nothing is applied twice.
 
 ## The clock: where this differs from Dannan's rule
 
@@ -62,11 +98,13 @@ A new field or flag is out: 0.2.1 refuses a record with a flag it does not
 know, so the key would fail on that node.
 
 Chosen: the bar is one more entry in the record's list of operations, with a
-reserved id, the bar in its reply, and the issue time 2^64 - 1 - 120000. The
+reserved id, the bar and the count of drops in its reply, and the issue time 2^64 - 1 - 120000. The
 format stays 1. A 0.2.1 node reads it as an operation nobody asks for, and
 never drops it: its test, issue time + 120000 >= the new write's, is always
 true. It counts as one of the 1,024 entries, so 0.2.2 keeps 1,023 others beside
-it. It is written once something has been dropped.
+it. It is written once something has been dropped. A full 0.2.1 record takes a
+write once enough of its entries have aged for the new one and the reserved one
+to fit; until then the write is refused, as today.
 
 One exception: the records that share a script's body get no bar. A 0.2.1 node
 takes the newest issue time there as when the script was last loaded
@@ -86,8 +124,8 @@ Loading the same body twice does no harm.
   late try, unless that node's clock is also wrong.
 - A node proposing with a wrong clock, unnoticed for over 120 s. Fast: it drops
   the others' operations, the bar rises to those, and their tries are refused,
-  while their new writes go on. Slow: its own writes at or before the bar are
-  refused. Neither applies a write twice.
+  while their new writes go on ("A bar far ahead"). Slow: its new writes go on,
+  and a later try of one that has been dropped is refused. Neither applies a write twice.
 
 ## What changes for users
 
@@ -109,12 +147,26 @@ On the simulated network, with each node's clock set by the test:
 3. Clocks apart past the window.
 4. One node far ahead: the others' writes still succeed, and it is refused once
    it has noticed.
+   Then the same with the fast node unnoticed long enough to drop its own
+   writes: the others' new writes go on, and a late try of a dropped one is not
+   applied twice, on a node whose clock is right and on one paused past 240 s
+   whose clock stands in the past.
 5. An attempt that wakes past its 15 s, by the wall clock alone and by the
    steady clock alone, applies nothing.
 6. Records: 0.2.1's decode and `note_applied`, kept in the test as a fixture,
    read a 0.2.2 record, keep the bar, and stay within 1,024 entries; a script's
-   record has no bar.
+   record has no bar; a 0.2.1 record with 1,024 live entries is read and
+   written by 0.2.2.
 7. Several keys: an operation dropped from the second record only.
+
+## Separate work: the limit of writes to one key
+
+A record keeps at most 1,024 operations of the last 120 s, so one key takes
+about 8.5 a second sustained. Nothing batches them but a client's own `MULTI`
+or script. Commands that change nothing count too: a refused `SET NX`, so
+clients polling one lock spend it. Read, not measured. Once every node is on
+0.2.2, dropping earlier is safe by rule 4: the cost is a later try told unknown
+where more than 1,023 operations came between.
 
 ## To confirm before the code
 
