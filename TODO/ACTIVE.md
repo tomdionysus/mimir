@@ -38,7 +38,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      (copy the script and Dannan's tar to another server). Started once on
      node-b at 217556a: check passed, release stopped at configure on a
      missing space in the version line (fixed in 081ed13, not yet built), so
-     nothing was compiled. Waiting in the claim board's queue for two cores.
+     nothing was compiled. Started again on node-a at e280e6e, 2026-12-10
+     20:26Z: check and release, lane a, container `mimir-gate-a`.
      `LLMS.yaml` is done for this release and cleared by the coordinating
      session; read it once more before the tag. Then squash, tag, build the
      package from the tag, stage the debs, sha256s to the coordinating
@@ -131,8 +132,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      limit. Dannan's `AppliedWindow` has the same two bounds, so adopting it
      does not lift the first; its notices may lift the second. 0.2.1's README
      names both as known limits. To do after 0.2.1's gate (the coordinating
-     session, 2026-12-10): one test of each, then the design, shown to Dannan
-     before any code. Proposed: a node drops its own answered
+     session, 2026-12-10): one test of each (drafted, not built or run:
+     `build/limits/cluster_limits_tests.inc`), then the design, shown to
+     Dannan before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
