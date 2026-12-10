@@ -39,7 +39,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
   3. On Dagda 0.8.3: the gate, sanitizers and fuzzing once, squash onto
-     develop, release 0.3.0 (the maintainer publishes the debs).
+     develop, release 0.3.0 (the maintainer publishes the debs). Never
+     install 0.8.3 on a build server's host until the coordinating session
+     lifts its hold (Lugh's and Ilmarinen's builds need 0.8.2 there); unpack
+     its debs under `/root/mimir-work` or inside the throwaway container.
   4. Export the site's keys again, then upgrade live-a to live-c one at a
      time; prove a whole-cluster restart keeps the keys; tell the hosted site
      and the coordinating session.
