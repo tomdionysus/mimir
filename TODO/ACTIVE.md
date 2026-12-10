@@ -49,7 +49,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      throwaway cluster with writes running.
   6. After it is staged: GitHub CI on develop and main, which must pass (the
      maintainer, through the coordinating session, 2026-12-10). The
-     repository has no workflows today. The order is the coordinating
+     only workflow today is the amd64 package build, started by hand. The order is the coordinating
      session's `build/github-ci-order.md`. Drafted, not run:
      `build/github-ci/ci.yml`. Run its commands in a debian:trixie container
      on a claimed build server before pushing it, and change the comment in
