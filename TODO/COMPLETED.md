@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-10: DurableStore brought forward to Dagda; checkpoints kept as the stopgap
+
+- The maintainer: "You need to implement the Dagda based store, not just
+  silly checkpoints, ASAP"; asked how, "Dagda builds it next" and "Ship 0.3.0
+  as the stopgap". Dagda was asked and starts once 0.8.3 is staged, the API
+  shape to Mimir first. Mimir answered its questions: one name is one key held
+  whole, capped at 256 MiB by the ruling of 2026-12-08, which is above the
+  design's 16 MiB frame (Dagda to propose a route); live load well under 100
+  keeps a second; one store per space beside Mimir's own Dagda Node; Dannan
+  0.14.1.
+- The build servers rebooted at about 15:48Z; mimir.service came back on
+  node-a to node-c. The fifth build server has no mimir.service; the
+  coordinating session was told.
+- The hosted site's export: approved, not yet taken (root over ssh to live-a
+  refuses this machine's key).
+- No builds or gates ran this session; the counts stand as below.
+
 ## 2026-12-08: checkpoints to Dagda, and the restore from them (feature/checkpoints, in progress)
 
 For 0.3.0, on the maintainer's "It needs done, now" (design
