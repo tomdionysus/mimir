@@ -34,8 +34,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      check, release, the differential on one node and on three, clang, TSan
      and ASan over the whole suite, fuzzing, the real-client tests.
      `build/gate-0.2.1.sh` runs the steps and clones from the remote; its
-     work directory on node-a is `/root/mimir-work/gate-0.2.1`. Waiting in
-     the claim board's queue for two cores. Then squash, tag, build the
+     work directory, `/root/mimir-work/gate-0.2.1`, is on node-a and node-b
+     (copy the script and Dannan's tar to another server). Started once on
+     node-b at 217556a: check passed, release stopped at configure on a
+     missing space in the version line (fixed in 081ed13, not yet built), so
+     nothing was compiled. Waiting in the claim board's queue for two cores.
+     `LLMS.yaml` is done for this release and sent to the coordinating
+     session; read it once more before the tag. Then squash, tag, build the
      package from the tag, stage the debs, sha256s to the coordinating
      session. Nothing of 0.3.0 in it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
@@ -144,10 +149,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      tree, not committed, and describe checkpoints: rewrite their persistence
      parts for the durable store, and name the stack the Tir stack (the
      maintainer, through Dannan's session, 2026-12-10).
-  4. `LLMS.yaml`, committed with 0.3.0 and linked from README, following the
-     coordinating session's `build/llms-yaml-order.md` (checked on the Mac
-     only; it refers and does not contain). The coordinating session gets its
-     path before the tag; three short answers go to the format's own session.
+  4. `LLMS.yaml` for 0.3.0. The first is committed for 0.2.1 (51b597b), made
+     from the uncommitted draft in this tree, which still describes
+     checkpoints. At 0.3.0, start from 0.2.1's and add DurableStore, Dagda
+     and docs/compatibility.md. Schema check and path check:
+     `build/llms/`. The format's own session is still owed its path and
+     three short answers.
   5. With DurableStore in: Dannan's agreement suite, the cluster suite and the
      persistence tests against it; the gate, sanitizers and fuzzing once;
      squash onto develop; release (the maintainer publishes the debs). Never
@@ -362,6 +369,8 @@ The maintainer's standing orders, relayed by the coordinating session on
   upgraded one node at a time; a version on 0.15.0 restarts all three
   together, which would lose every key not already in the durable store. So
   DurableStore is needed in a Dagda release that links Dannan 0.14.x.
+  Agreed by the coordinating session the same day: it comes in its own Dagda
+  release on 0.14.x, right after 0.8.4.
 - **The update's gate** (the coordinating session, 2026-12-07): one cold
   release build and suite on a build server, no sanitizers; the mimir.service
   deployment left as it is. Why: the mission is the repin only.
