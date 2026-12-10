@@ -178,13 +178,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      shows it. Asked of Dannan (2026-12-10): whether 0.15.0 checks the deadline
      before an accept and on a clock that counts a suspend, and whether a
      change function may decline a late attempt with its outcome unknown.
-     **The design is drafted: `2026-12-10-repeated-write-design.md`**, from
-     reading, sent to the coordinating session, whose word is needed before
-     any code. It takes Dannan's bar (the newest issue time dropped), adds a
-     refusal of anything issued over 15 s ago, keeps the stored format
-     readable by 0.2.1, and differs from Dannan's rule on one point: the wall
-     clock, not the hybrid stamp, which never goes back after a fast clock is
-     corrected.
+     **The design is agreed (the coordinating session, 2026-12-10), wall clock
+     included: `2026-12-10-repeated-write-design.md`.** Its rule 4 now also
+     keeps a count of drops, so that a bar left far ahead by a fast node blocks
+     no key; that part is sent back, and nothing waits on it. Now: the tests,
+     in their own worktree (`build/wt-0.2.2`, `feature/applied-once`), without
+     cores until 0.2.1 is staged. The changelog says that a node over 2 s off
+     refuses writes, and the install notes to check the clocks first. Separate
+     and later: the limit of about 8.5 operations a second on one key.
      **Two clock defects; (a) is fixed in 0.2.2, (b) only if the design does it
      at no extra cost** (read 2026-12-10, not
      run; 0.2.1's README documents them as limits, which is not the fix):
@@ -305,8 +306,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   objects, so it could delete them. The maintainer's ruling on the limit
   stands; only its release is later. The coordinating session is telling the
   maintainer, who may change the order.
+- **0.2.2 counts drops as well as keeping the bar (2026-12-10).** Why: a node
+  cannot tell a bar left by a fast peer from its own clock standing in the
+  past, and the count needs no clock.
+- **0.2.2 keeps the wall clock for issue times (the coordinating session,
+  2026-12-10).** Why: a hybrid stamp never goes back after a fast clock is
+  corrected.
 - **0.2.2 stores the bar as a reserved entry in the record's list of
-  operations (2026-12-10, proposed).** Why: 0.2.1 refuses a record with an
+  operations (the coordinating session, 2026-12-10).** Why: 0.2.1 refuses a record with an
   unknown flag, and the live nodes are upgraded one at a time.
 - **0.2.1 is tagged without the repeated-write fix, which is 0.2.2 (the
   coordinating session, 2026-12-10).** Why: 0.2.0, on the live nodes, has the
