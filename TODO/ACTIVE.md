@@ -28,7 +28,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. Next: the rest of the gate, once, at 51b597b (the version, two
+  4. Next: the rest of the gate, once, at e280e6e (the version, three
      known limits and a warning on suspended nodes in the README, and
      `LLMS.yaml`):
      check, release, the differential on one node and on three, clang, TSan
@@ -39,7 +39,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      node-b at 217556a: check passed, release stopped at configure on a
      missing space in the version line (fixed in 081ed13, not yet built), so
      nothing was compiled. Waiting in the claim board's queue for two cores.
-     `LLMS.yaml` is done for this release and sent to the coordinating
+     `LLMS.yaml` is done for this release and cleared by the coordinating
      session; read it once more before the tag. Then squash, tag, build the
      package from the tag, stage the debs, sha256s to the coordinating
      session. Nothing of 0.3.0 in it; Dannan 0.14.1.
@@ -218,6 +218,19 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   and validated; the release report says so, and the coordinating session is
   sent its path before the tag. It names another project only when that
   project's repository is public. Documentation: no gate is rerun for it.
+
+- "ALL commits that exist on github.com must be backed up on
+  git.tomcully.com (forge). But also, they should clean out branches that are
+  completely merged and removed from both git servers" (the maintainer,
+  2026-12-10, through the coordinating session; its steps are its
+  `build/branches-order.md`). Part of every merge: compare the two servers,
+  push what the forge lacks, never forced; delete by name, on both, a branch
+  whose tip is an ancestor of develop or main, its name and tip recorded
+  first. Compared 2026-12-10: every branch and tag is at the same commit on
+  both, and nothing is completely merged. Squashed, so kept until the
+  maintainer answers: `feature/dannan-0.14.1` (3f328f9, squashed as 88f2449)
+  and `feature/release-0.2.0` (c9923be, squashed as f376aa3, with later plan
+  commits).
 
 ## Decisions
 
