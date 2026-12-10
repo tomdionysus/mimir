@@ -58,11 +58,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      is 256 MiB. First a test that writes a value just over the limit. Then
      the cap is the maintainer's to change (AskUserQuestion): the
      coordinating session recommends lowering it, with a clear refusal.
-     Report the largest live value to it, by size only, from the export in
-     `build/export/`.
+     No live value is near it: the largest of the 125 exported entries is
+     under 34 KB, every field counted.
   1b. `LLMS.yaml` in the repository root, committed with 0.3.0 (Standing
-     orders). The rules and steps are the coordinating session's
-     `build/llms-yaml-order.md`, not read yet.
+     orders), following the coordinating session's
+     `build/llms-yaml-order.md`: linked from README.md, checked against the
+     released schema on the Mac only, never in CMake, the suite or the
+     package; then three short answers to the format's own session.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
