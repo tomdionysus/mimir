@@ -16,8 +16,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   is asked to restart no more than one node at a time. A read-only export of
   the site's keys (SCAN and a read of each, into a file under `build/`, never
   uploaded) is approved by the maintainer, now and again just before the
-  upgrade. Not yet taken: root over ssh to live-a refuses this machine's key;
-  the access route is to be found.
+  upgrade. Taken 2026-12-10 from live-a, read-only (SCAN, TYPE, PTTL,
+  DUMP and a read by type, run on the node against loopback 6390): 125
+  keys, 73 strings, 34 sets, 18 sorted sets, in `build/export/` (ignored by
+  git, mode 600) with its reader `build/export/read_store.py`.
 - **Next: Dagda's DurableStore, built by Dagda next (the maintainer,
   2026-12-10).** Dagda is asked to bring `dagda::agree::DurableStore` ahead of
   0.9.0 and the v20 cut, on its current line; Mimir adopts it the day it

@@ -15,8 +15,8 @@ The record, newest first. Each entry says what landed, with its gate counts.
 - The build servers rebooted at about 15:48Z; mimir.service came back on
   node-a to node-c. The fifth build server has no mimir.service; the
   coordinating session was told.
-- The hosted site's export: approved, not yet taken (root over ssh to live-a
-  refuses this machine's key).
+- The hosted site's export, read-only from live-a: 125 keys (73 strings, 34
+  sets, 18 sorted sets), each with DUMP and PTTL, kept in `build/export/`.
 - No builds or gates ran this session; the counts stand as below.
 
 ## 2026-12-08: checkpoints to Dagda, and the restore from them (feature/checkpoints, in progress)
