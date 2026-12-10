@@ -35,9 +35,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      and exits 0: the comparison is the gate, not the exit code). Passed on
      node-c the same day, 448 passed and 34 skipped each: clang, no warnings;
      ASan, no reports, 56 minutes; TSan, no reports, 31 minutes; fuzzing,
-     three targets for 300 s each, 27.9 million runs, no crash. Left, each
-     under its own claim: the client tests (waiting in the queue for two
-     cores), then the same with every node under ASan. `build/gate-0.2.1.sh` runs
+     three targets for 300 s each, 27.9 million runs, no crash. The client
+     tests on node-a, 9 passed. Left: the same with every node under ASan and
+     UBSan (running on node-a since 23:57Z). `build/gate-0.2.1.sh` runs
      the steps and clones from the remote; it and Dannan's tar are in that
      directory on node-a, node-b and node-c.
      Done after it, documents only, so no gate is run again: `LLMS.yaml` at
@@ -59,7 +59,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      2026-12-10), so nothing there holds the tag.
      `CHANGELOG.md` is new, with 0.2.1's fix and its known limits; give the
      tag's message the same.
-     Then, once the client tests pass too, tag it as it is (the
+     Then, once that passes, tag it as it is (the
      coordinating session, 2026-12-10, told of the repeated write below):
      squash, tag, build the package from the tag, stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
      it; Dannan 0.14.1.
