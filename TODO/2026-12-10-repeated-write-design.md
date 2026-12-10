@@ -24,7 +24,8 @@ store its bytes, so they cannot differ by it), in this order:
 1. The record holds the operation: its first reply, as now.
 2. This node's clock is out of bounds against its peers: refused.
 3. The operation was issued more than 15 s ago, or more than 5 s in the
-   future, by this node's wall clock: refused.
+   future, by this node's wall clock, or began more than 15 s ago by its
+   steady clock: refused.
 4. It has been tried before, the record has dropped something since its first
    try, and it was issued no later than the bar, the newest issue time the
    record has dropped: refused.
@@ -38,7 +39,8 @@ nothing more is stored for this.
 A refusal changes nothing. On a first try, 2 also stops the write before
 anything is sent, and the client is told nothing was written. Any other refusal
 says the outcome is unknown. Every record of a change of several keys is
-checked, not only the first as now.
+checked, not only the first as now: an operation found in any of them was
+applied to all, and is answered with its first reply.
 
 Why 3 is enough while clocks are right: to be applied twice the operation must
 have been dropped, so a write issued 120 s after it has committed, while this
