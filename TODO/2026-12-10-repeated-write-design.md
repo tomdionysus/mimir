@@ -211,4 +211,9 @@ entry at all.
 ## To confirm before the code
 
 - That Dannan's node and Mimir's database are given the same wall clock.
-- The wording of the two replies, beside today's `-CLUSTERDOWN`.
+
+## The two replies
+
+- `-CLUSTERDOWN whether this write was applied is not known`
+- `-CLUSTERDOWN this node's clock does not agree with the cluster's; nothing
+  was written`
