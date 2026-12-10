@@ -16,51 +16,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   names, so a write that stands on the restarting node and one peer is
   forgotten when the other peer is asked, and the node then votes: a lost
   write, a lock given twice. 0.2.0 keeps its acceptors in memory, so every
-  restart takes this path. In progress in the worktree `build/wt-0.2.1`,
-  branch `feature/recovery-0.2.1` from the 0.2.0 tag; no code changed yet:
-  1. The test on 0.2.0 itself: port
-     `ClusterPersistence.AWriteAPeerMissedIsStillHeldAfterTheNodeThatTookItRestarts`
-     (this branch, `mimir/test/cluster_persistence_test.cpp`, not committed)
-     with its `Cluster` and `Host` less the checkpoint and Dagda parts, into
-     a new `cluster_recovery_test.cpp`; `run_paced` is Dagda's, so use
-     `world.run_until`. See it fail there.
-  2. The second case, by reading Dannan 0.14.1 (no test yet). A name that a
-     peer has only promised, or never seen, is not listed (`each_held` gives
-     only names with a value), so `catch_up` protects nothing for it. The
-     restarted node accepted a write and forgot it; it recovers, and it and
-     one peer choose another value; the first proposer's late accept then
-     reaches the other peer, which takes it, and the proposer counts the
-     forgotten accept with it: two values chosen for one name. It needs the
-     restart, the recovery and the second commit all inside one proposer's
-     deadline (5 s by default), so the live nodes' restarts of over 30 s are
-     unlikely to meet it. Dannan's session agrees, by reading. Write the test.
-  3. The fix. (a) Names from as many peers as meet every majority (n - q + 1
-     of the others: both, of three), paged from each, their union read at a
-     majority. Until they answer, the node does not vote, and says so in its
-     log and status. (b) A peer lists every name it holds any state for,
-     promises and tombstones included (the store's `load` with every name, not
-     `each_held`), so the read passes a late accept's ballot. (c) No names
-     are gathered until longer than the longest proposer's deadline after
-     this node's start: a 0.2.0 peer still sends the short list during a
-     rolling upgrade, and a promise given before the restart can be counted
-     by a proposer still preparing, which (a) and (b) do not cover.
-     How it is built (2026-12-10): a shard's peers are asked one after the
-     other, not together, so the gathering needs no lock; a failed peer starts
-     the shard again a second later from the next one. The names handler
-     becomes a deferred one over the store's asynchronous `load`. The wait is
-     12 s: the longest proposer is a catch-up's own read (10 s), and 2 s of
-     margin. Plain reads on a restarted node therefore answer from an empty
-     view for those 12 s more: say so in the docs. INFO's Persistence section
-     gains `mimir_catching_up`; `loading` stays 0, since clients hold back
-     all commands on it and a node catching up still proposes through the
-     others. With three nodes the promise-only case cannot come from a ready
-     proposer (it accepts its own write first); with five it can.
-     The tests (`cluster_recovery_test.cpp`): a write a peer missed; a name a
-     peer has only promised is caught up; no vote before the wait ends.
-  4. Gate: the new tests seen to fail on 0.2.0; then the release suite, TSan
-     and ASan over the whole suite, the package. Tag, stage the debs, sha256s
-     to the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
-     Dannan is fixing its own `recover()` in a 0.14.2; Mimir does not call it.
+  restart takes this path. Written and
+  committed in the worktree `build/wt-0.2.1`, branch `feature/recovery-0.2.1`
+  from the 0.2.0 tag, not pushed until its suite passes:
+  1. Done: the tests (f8ead7b, `cluster_recovery_test.cpp`), all three seen
+     to fail on 0.2.0's own code (COMPLETED.md).
+  2. Done: the fix (73550b4; how it works is in COMPLETED.md), its README and
+     overview text, and `mimir_catching_up` in `INFO persistence`. No test
+     shows the late accept itself reaching a peer; the test is of the name
+     being read above its promise, which refuses that accept.
+  3. Running since 2026-12-10 19:05Z on node-a under Mimir's claim: the whole
+     release suite with the fix (`logs/recovery-0.2.1-green.log` there;
+     `build/stage-0.2.1/run.sh` stages and starts a leg). Release the claim
+     when it ends. The first build of the fix stopped on GCC 14's false
+     -Wstringop-overread; it now sorts with Dannan's `agree::name_before`.
+  4. Then: version 0.2.1 (`CMakeLists.txt`, `docs/overview.md`), push the
+     branch, and the rest of the gate once: the differential on one node and
+     on three, TSan and ASan over the whole suite, fuzzing, the package
+     (`build/gate-0.2.0.sh` is the pattern). Tag, stage the debs, sha256s to
+     the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
      recovery waited for, the exports compared again. Rehearsed first on a

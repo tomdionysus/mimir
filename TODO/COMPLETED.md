@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-10: 0.2.1's recovery tests fail on 0.2.0, and the fix is written
+
+- node-a, once, 0.2.0's code with only the tests added (f8ead7b), Release,
+  Dannan 0.14.1: 3 tests run, 3 failed, each for its reason. A write one peer
+  missed was forgotten by the restarted node: a second `SET NX` answered OK
+  and a strict GET read the second value. A name a peer had only promised was
+  unknown to the restarted node. It voted 1.3 s after its restart.
+- The fix (73550b4), the suite not yet passed with it. A restarted node waits
+  12 s (the longest proposer is a catch-up's own read at 10 s, and a margin),
+  then for each shard asks n - n/2 of the other genesis nodes, one after the
+  other so the gathering needs no lock, for every name they have voted on,
+  promises and deletions included (the store's `load`, through a deferred
+  handler). It reads the union at a majority with `catch_up`, and only then
+  votes. A peer that fails starts the shard again a second later from the
+  next one. `loading` stays 0 in INFO, since clients hold back all commands
+  on it and the node still serves them through the others.
+- With three nodes the promise-only case cannot come from a ready proposer,
+  which accepts its own write first; with five it can.
+
 ## The recovery defect proven (2026-12-10, feature/checkpoints)
 
 One run on node-a (Release, Dannan 0.14.1) of one new test, three simulated
