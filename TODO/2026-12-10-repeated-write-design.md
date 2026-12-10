@@ -75,6 +75,40 @@ Chosen: the count of drops. It uses no clock:
 It holds because any value built on the operation is built on the record its
 try was given, so dropping the operation leaves a higher count than that one.
 
+With a 0.2.1 node in the cluster "no drop since" proves nothing, since that
+node drops without counting. Until the last node is on 0.2.2, only rule 3
+stands there.
+
+Dannan's 0.15.0 keeps up to eight spans of dropped issue times in place of one
+bar. Not taken here: it asks them of first tries too, so a new write whose
+issue time falls inside a span is refused, when its node's clock is a little
+behind or when real time reaches a span an hour ahead. Applying nothing twice,
+both are safe.
+
+### The count never starts over
+
+It would if a key's record were removed and made again while a proposal still
+remembered the old count. Read in 0.2.1, nothing does that:
+
+- `DEL`, an expiry, a key moved away, `FLUSHDB` and `FLUSHALL` commit a record
+  with no value, which keeps its operations. Mimir never calls Dannan's
+  `forget()`, the one thing that purges a record.
+- `RESTORE`, and so an import, is a write onto the record there is.
+- A cluster's replicas are its founding nodes, so no shard moves.
+- A restarted node has no records and does not vote until it has read them
+  whole from enough peers to meet every majority. With two of three restarted
+  and the third suspended, neither votes, as each waits for the other.
+- With every node restarted the records are gone, and so is every proposal.
+- Only a node whose state directory is new votes at once, and it has a new id,
+  so it is not one of the founding nodes of the old cluster.
+
+So there is no tag for each life of a record. Whatever first removes records
+(collecting deleted ones, moving a shard) must add one, or keep the count.
+
+The danger is in the code instead: seven places build the next record and copy
+only its operations. Each must carry the bar and the count too, through one
+function that makes a record's successor.
+
 What remains: while the bar is ahead, a write that has to be tried again on a
 key that is dropping entries is told unknown, where it may not have been
 applied. No key is blocked, and nothing is applied twice.
@@ -157,16 +191,20 @@ On the simulated network, with each node's clock set by the test:
    read a 0.2.2 record, keep the bar, and stay within 1,024 entries; a script's
    record has no bar; a 0.2.1 record with 1,024 live entries is read and
    written by 0.2.2.
-7. Several keys: an operation dropped from the second record only.
+7. The bar and the count outlive a delete, an expiry, a flush, a key moved
+   away and a node's restart; a late try after each is not applied again.
+8. Several keys: an operation dropped from the second record only.
 
-## Separate work: the limit of writes to one key
+## 0.2.3: the limit of writes to one key
 
 A record keeps at most 1,024 operations of the last 120 s, so one key takes
 about 8.5 a second sustained. Nothing batches them but a client's own `MULTI`
 or script. Commands that change nothing count too: a refused `SET NX`, so
 clients polling one lock spend it. Read, not measured. Once every node is on
 0.2.2, dropping earlier is safe by rule 4: the cost is a later try told unknown
-where more than 1,023 operations came between.
+where more than 1,023 operations came between. To be measured on 0.2.1's code
+first, then designed, with whether a command that changes nothing needs an
+entry at all.
 
 ## To confirm before the code
 
