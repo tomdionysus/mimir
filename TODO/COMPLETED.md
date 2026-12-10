@@ -2,6 +2,19 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## One large shard no longer stops a node's checkpoints (2026-12-10, feature/checkpoints)
+
+Proven first: with one shard over 16 MiB, Dagda 0.8.2 refused the object
+("DATA object exceeds configured extent size"), nothing of the turn was named,
+and the shard stayed marked, so every later turn would fail too. Now that
+shard is left out and counted, and the rest are kept. SAVE, BGSAVE,
+BGREWRITEAOF and SHUTDOWN SAVE say that Mimir has no RDB or AOF and
+checkpoints by itself. Development runs on node-a, Release, Dannan 0.14.1: the
+two new tests failed without the fix; with it, ClusterCheckpointer 9 of 9,
+ClusterDagdaCheckpointStore 5 of 5, CommandIntrospection 19 of 19 and
+CommandServer 13 of 13. No full gate and no sanitizers yet: they come once,
+before the squash.
+
 ## 2026-12-10: DurableStore brought forward to Dagda; checkpoints kept as the stopgap
 
 - The maintainer: "You need to implement the Dagda based store, not just

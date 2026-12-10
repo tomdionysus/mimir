@@ -83,53 +83,52 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      changed and refused against Valkey 8.1.1. Write
      `docs/compatibility.md` from the command table and the rulings, and
      point the manifest and the README's Limits at it.
-  1c. SAVE, BGSAVE and BGREWRITEAOF, README Limits and `docs/overview.md`
-     are reworded in the tree (2026-12-10); the code is neither built nor
-     tested, and nothing of it is committed. README Limits is to follow 1d
-     to 1f.
+  1c. README Limits and `docs/overview.md` are reworded in the tree, not
+     committed: Limits is to follow 1d to 1g (the operator step for two lost
+     nodes; a shard over 16 MiB is skipped and counted, the rest kept).
   1d. **Two of three nodes losing their memory while the third runs leaves
-     the cluster stuck** (proven by the test above: not caught up after
-     60 s). Dannan's answer (2026-12-10, from reading, not tested): merging
-     the checkpoints with the ready node's state is unsafe while that node
-     runs, because promises made after the last checkpoints are lost and an
-     old accept could overwrite a committed value. The right step for 0.3.0
-     is to stop the third node cleanly and start it again, so that all three
-     restore; the restore rule stays. Its conditions: every old proposer is
-     gone before any member votes (met, every member having restarted);
-     the third node's last checkpoint is taken after it stops voting (not
-     met, 1e); no member votes until all three have merged (the rule gives
-     it); the merge takes the highest accepted and promised ballot per name,
-     the highest floor and the slot records (the restore does, by reading).
-     Mimir never calls `Agreement::forget`, whose purged names a restore
-     would bring back; tell Dannan before it ever does. Work: rewrite the
-     test to show the operator step recovers every key the third node held,
-     and document the step. For the maintainer: a write committed on the two
-     lost nodes alone, after their last checkpoints, is lost though it was
-     acknowledged, even with one node healthy throughout.
-  1e. **A clean stop takes no final checkpoint** (found by reading
-     2026-12-10: `Checkpointer::stop` only closes), so a node stopped
-     cleanly loses up to an interval of writes it could have kept. On stop:
-     the clients gone and the node no longer voting, one last turn, within a
-     deadline, while Dagda and Dannan still run, then Dagda stops. The order
-     is in `tools/mimir_node.cpp`'s stop. Dannan's way (2026-12-10, from
-     reading 0.14.1, the same in 0.15.0): wrap the store Mimir gives the
-     agreement. Closing it, under one mutex, makes `keep()` answer not kept
-     with `need_whole` empty, posted and never inline, and `ready()` false;
-     `caught_up()` passes through only while open. Then wait for the keeps
-     already admitted to finish, take the checkpoint from the inner store,
-     wait until Dagda has it durably, stop Dagda, then Dannan. A failed or
-     late last checkpoint is logged as a stop that was not clean. Not
-     `Agreement::unserve`: it does not say when the last keep ended. Test
-     first.
-  1f. **One shard over 16 MiB stops all of a node's checkpoints** (found by
-     reading 2026-12-10, not yet proven): `DagdaCheckpointStore::put` ends
-     the turn when Dagda refuses the size, before anything is named, and the
-     shard stays marked, so every later turn fails the same way. Fix: the
-     port says which shards were refused as too large, the rest are written
-     and named, the refused shard waits until it changes again, and INFO
-     counts it. The tests and the port's new field are in the tree
-     (`cluster_checkpointer_test.cpp`, `cluster_dagda_checkpoint_store_test.cpp`),
-     neither built nor run; the fix itself is next.
+     the cluster stuck** (proven: not caught up after 60 s). By reading
+     (2026-12-10), restarting the third does not free the other two either:
+     once `Agreements::recover` has seen a ready peer, its `retry` goes back
+     to `recover_shard` and never to `probe`. Fix: with a restore given,
+     `retry` probes again. Dannan's answer (from reading, not tested): a
+     merge beside the running third node is unsafe, so the operator stops it
+     cleanly and starts it again, and all three restore. Test first: rewrite
+     `TwoNodesCatchUpFromTheOneStillReady` so that the two wait, then the
+     third restarts and every key it held is on all three. Document the step.
+     For the maintainer: a write committed on the two lost nodes alone, after
+     their last checkpoints, is lost though it was acknowledged.
+  1e. **A clean stop takes no final checkpoint** (found by reading). Design,
+     Dannan's order (2026-12-10, from reading 0.14.1, the same in 0.15.0):
+     - `Space::close(done)`: in `Space::Marked`, under one mutex, keeps are
+       refused from now on (`Kept{}`, `need_whole` empty, posted, never
+       inline), `ready()` is false and `caught_up()` goes no further; `done`
+       is posted once every keep already admitted has ended. The inner store
+       stays ready, so the `shard_names` answer still says ready and no other
+       node restores before this one's last checkpoint: keep it so.
+     - `Checkpointer::finish(done)`: after any turn in flight, one last turn,
+       then closed; `done` gets a `CheckpointsWritten`.
+     - `tools/mimir_node.cpp` and the persistence fixture's `down()`: the
+       restorer stopped, the space closed, the last turn, within a bound;
+       then Dagda, then Dannan. A failed or late last turn is logged as an
+       error: this stop was not clean.
+     The last node of a whole-cluster stop cannot keep its checkpoint on a
+     majority; no committed write depends on it, the others having kept
+     theirs after they stopped voting.
+  1g. **A restored node votes before the others have merged** (found by
+     reading 2026-12-10, not yet proven): `finish_recovery` calls
+     `set_ready()` as soon as its own restore ends, against Dannan's
+     condition. A node that has not yet asked then sees it ready, tries to
+     catch up from it alone, and is stuck as in 1d. Fix: a node whose merge is
+     kept answers `restored` instead of `not_ready`, and votes once every
+     other member answers `restored` or any answers ready (a ready one saw
+     all of them restored). `restored` counts as not ready for the choice to
+     restore. A silent member is waited for. Test first: node 2's checkpoint
+     reads held back, and nodes 0 and 1 must not become ready. Tell Dannan
+     the rule and ask for a check of it.
+  Next, in order: 1g and 1d together (one change to `agreements.cpp`), then
+  1e, all tests first in `mimir/test/cluster_persistence_test.cpp` (needs two
+  cores; the warm tree is on node-a), then 1a's probe.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
@@ -181,6 +180,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **An oversized shard is skipped, not fatal (2026-12-10).** A shard whose
+  checkpoint is past Dagda's largest object is left out of the turn, logged
+  once and counted in INFO (`mimir_checkpoint_too_large_shards`), and tried
+  again when it next changes. Why: refusing the turn stopped every other
+  shard's checkpoints for good. The size is compared before the write, so any
+  other refusal still fails the turn.
 - **The restore rule stays: every member not ready (Dannan, 2026-12-10).**
   With a majority lost and one node still ready, the operator restarts that
   node too. Why: the lost promises cannot be rebuilt while a proposer from
