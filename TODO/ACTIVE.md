@@ -28,7 +28,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. Next: the rest of the gate, once, at 217556a (the version, two
+  4. Next: the rest of the gate, once, at 081ed13 (the version, two
      known limits and a warning on suspended nodes in the README):
      check, release, the differential on one node and on three, clang, TSan
      and ASan over the whole suite, fuzzing, the real-client tests.
