@@ -38,22 +38,26 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   waits for Dagda's next debs: 0.8.3's package build failed the test of its
   own fix (convergence after a long split), cause unknown, and the fixed
   version may be 0.8.4. Nothing is built against the 0.8.3 tag; the
-  coordinating session says when debs are staged (2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
-  root and package (custody sealed by postinst), and the restore path (40
-  tests on node-a and a one-node restart smoke). Next, in order:
-  1. Design tests 1 and 3 to 8: written 2026-12-10 in
-     `mimir/test/cluster_persistence_test.cpp` (and its line in
-     `mimir/test/CMakeLists.txt`), not yet compiled or run, so not
-     committed. The first build runs on node-b, detached in container
-     `mimir-persist`, log `/root/mimir-work/dev/persist.log`
-     (`build/dev-run.sh`, filter `ClusterPersistence.*:ClusterValueSize.*`). Expected to fail:
-     `TwoNodesCatchUpFromTheOneStillReady`. By reading, not yet proven:
-     Dannan's `catch_up` commits at a majority of the set, a node not ready
-     does not vote, so with two of three lost only one vote is left, and the
-     ready node also stops the restore; both would retry for ever. If the
-     run proves it, take it to Dannan and the maintainer before changing
-     the restore rule (a ready node's state must be merged with the
-     checkpoints, never passed over).
+  coordinating session says when debs are staged (2026-12-10). Done: the codec, the
+  Checkpointer and its Dagda adapter, the root and package (custody sealed
+  by postinst), and the restore path (40 tests on node-a and a one-node
+  restart smoke). Next, in order:
+  1. Design tests 1 and 3 to 8, in `mimir/test/cluster_persistence_test.cpp`
+     (and its line in `mimir/test/CMakeLists.txt`), compiled and partly run
+     2026-12-10 on node-b against Dagda 0.8.2 and Dannan 0.14.1; not yet
+     committed. Passed: a commit checkpointed within an interval, every key
+     after a whole-cluster restart, one node catching up from its peers,
+     nothing restored while a member is silent. Failed: two nodes catching
+     up from the one still ready (1d). The run was stopped in
+     `TheNewestOfEachNameWinsAcrossCheckpoints`, because the claim on the
+     cores had ended; that test, the three after it and both
+     `ClusterValueSize` tests have no result. Log on node-b:
+     `/root/mimir-work/dev/persist-1.log`. The rest runs when the queue
+     gives two cores on node-a or node-b (`build/dev-run.sh`, filter
+     `ClusterPersistence.TheNewest*:ClusterPersistence.AFailed*:ClusterPersistence.Without*:ClusterValueSize.*`).
+     To explain: `OneNodeCatchesUpFromItsPeersAndReadsNoCheckpoint` passed
+     but took 242 s of real time. The fixture's wait for checkpoint calls to
+     end is now checked, so the next run says whether one never ends.
   1a. The value cap (the coordinating session, 2026-12-10: settle it in
      0.3.0). The code accepts 512 MiB (`mimir/cluster/register.cpp`) and the
      ruling is 256 MiB, but Dannan reports, from reading its develop code and
@@ -92,6 +96,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      (`no_persistence`, `mimir/command/server_commands.cpp`), which 0.3.0
      makes untrue: reword it. The README's Limits and `docs/overview.md`
      ("Where it stands") need the same for the release.
+  1d. **Two of three nodes losing their memory while the third runs leaves
+     the cluster stuck** (proven by `TwoNodesCatchUpFromTheOneStillReady`,
+     2026-12-10: not caught up after 60 s). Dannan's `catch_up` commits at a
+     majority of the set and a node not ready does not vote, so one vote is
+     left; the ready node also stops the restore. By reading, not tried:
+     restarting the third node too, once it has checkpointed, lets all three
+     restore. A ready node's state must be merged with the checkpoints, never
+     passed over: the two lost nodes may have committed a write it never saw.
+     The restore rule is Dannan's answer (Decisions), so the change goes to
+     Dannan first, then to the maintainer with a recommendation.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
