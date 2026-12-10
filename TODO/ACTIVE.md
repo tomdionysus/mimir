@@ -18,25 +18,24 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   write, a lock given twice. 0.2.0 keeps its acceptors in memory, so every
   restart takes this path. Written and
   committed in the worktree `build/wt-0.2.1`, branch `feature/recovery-0.2.1`
-  from the 0.2.0 tag, not pushed until its suite passes:
+  from the 0.2.0 tag:
   1. Done: the tests (f8ead7b, `cluster_recovery_test.cpp`), all three seen
      to fail on 0.2.0's own code (COMPLETED.md).
   2. Done: the fix (73550b4; how it works is in COMPLETED.md), its README and
      overview text, and `mimir_catching_up` in `INFO persistence`. No test
      shows the late accept itself reaching a peer; the test is of the name
      being read above its promise, which refuses that accept.
-  3. Running since 2026-12-10 19:05Z on node-a under Mimir's claim: the whole
-     release suite with the fix (`logs/recovery-0.2.1-green.log` there;
-     `build/stage-0.2.1/run.sh` stages and starts a leg). Release the claim
-     when it ends. The first build of the fix stopped on GCC 14's false
-     -Wstringop-overread; it now sorts with Dannan's `agree::name_before`.
-  4. Done, not built: the version, 0.2.1 (9391712). Then push the branch and
-     run the rest of the gate once, at that commit: the differential on one
-     node and on three, TSan and ASan over the whole suite, fuzzing, the
-     package. `build/gate-0.2.1.sh` runs the steps; it clones from the
-     remote, so push first, and it needs `build/dannan-0.14.1.tar` copied
-     afresh (the copy on node-a is empty). Tag, stage the debs, sha256s to
-     the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
+  3. Done: the whole release suite with the fix, run once on node-a at
+     73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
+     444 and the four new tests. The branch is pushed to both remotes.
+  4. Next: the rest of the gate, once, at 9391712, which sets the version:
+     check, release, the differential on one node and on three, clang, TSan
+     and ASan over the whole suite, fuzzing, the real-client tests.
+     `build/gate-0.2.1.sh` runs the steps and clones from the remote; its
+     work directory on node-a is `/root/mimir-work/gate-0.2.1`. Waiting in
+     the claim board's queue for two cores. Then squash, tag, build the
+     package from the tag, stage the debs, sha256s to the coordinating
+     session. Nothing of 0.3.0 in it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
      recovery waited for, the exports compared again. Rehearsed first on a
@@ -103,8 +102,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      is an option there, 16 MiB by default.
   3. `docs/compatibility.md`, against Valkey 8.1.1: written 2026-12-10 from
      the command table, the refusals and the rulings, not committed. Left:
-     its size section once the limit is measured, and `LLMS.yaml` pointing
-     at it (README's Limits does). Found on the way: `KEYS`, `SCAN`,
+     its size section once the limit is measured (README's
+     Limits and `LLMS.yaml` point at it). Found on the way: `KEYS`, `SCAN`,
      `DBSIZE` and `RANDOMKEY` read the answering node's keyspace only
      (`generic.cpp`), so ruling 33, cluster-wide, is not met. The document
      says so; the work is not scheduled. README, `docs/overview.md` and `LLMS.yaml` are changed in the
