@@ -178,24 +178,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      shows it. Asked of Dannan (2026-12-10): whether 0.15.0 checks the deadline
      before an accept and on a clock that counts a suspend, and whether a
      change function may decline a late attempt with its outcome unknown.
-     **The rule to start the design from** (Dannan's, on its
-     `feature/admission`, written and not built or run; the coordinating
-     session, 2026-12-10, in place of its first rule, "newest held less
-     120 s"):
-     - The bar is the newest issue time the record has actually dropped. An
-       operation not held, issued no later than the bar, is refused, not
-       applied, and the client is told the outcome is unknown. One far-ahead
-       time then cannot move the bar past everybody.
-     - An issue time more than 5 s past the proposing node's hybrid stamp is
-       refused. The change function runs only on the proposer and the replicas
-       store its bytes, so they cannot differ by it.
-     - A retry keeps its first issue time; both times are from the hybrid
-       clock; a node whose clock is out of bounds does not propose.
-     - The bar has to be stored. The design says which form is chosen, and what
-       a 0.2.1 node does with a record a 0.2.2 node wrote.
-     - Check for Mimir the two limits Dannan names: an operation that an old
-       far-ahead record dropped less than 120 s before the upgrade, and a node
-       proposing with a wrong clock for over 120 s unnoticed by its peers.
+     **The design is drafted: `2026-12-10-repeated-write-design.md`**, from
+     reading, sent to the coordinating session, whose word is needed before
+     any code. It takes Dannan's bar (the newest issue time dropped), adds a
+     refusal of anything issued over 15 s ago, keeps the stored format
+     readable by 0.2.1, and differs from Dannan's rule on one point: the wall
+     clock, not the hybrid stamp, which never goes back after a fast clock is
+     corrected.
      **Two clock defects; (a) is fixed in 0.2.2, (b) only if the design does it
      at no extra cost** (read 2026-12-10, not
      run; 0.2.1's README documents them as limits, which is not the fix):
@@ -316,6 +305,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   objects, so it could delete them. The maintainer's ruling on the limit
   stands; only its release is later. The coordinating session is telling the
   maintainer, who may change the order.
+- **0.2.2 stores the bar as a reserved entry in the record's list of
+  operations (2026-12-10, proposed).** Why: 0.2.1 refuses a record with an
+  unknown flag, and the live nodes are upgraded one at a time.
 - **0.2.1 is tagged without the repeated-write fix, which is 0.2.2 (the
   coordinating session, 2026-12-10).** Why: 0.2.0, on the live nodes, has the
   same code, so 0.2.1 makes nothing worse, and it fixes what an ordinary

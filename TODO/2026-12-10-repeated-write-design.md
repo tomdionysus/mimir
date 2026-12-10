@@ -1,0 +1,122 @@
+# 0.2.2: a write is applied once, or its outcome is told as unknown
+
+Draft for the coordinating session, 2026-12-10. From reading Mimir 0.2.1 and
+Dannan 0.14.1; nothing here has been built or run.
+
+## The fault
+
+A key's record remembers the operations applied to it for 120 s, measured from
+a later write's issue time. A try of an operation the record has dropped finds
+no id, and is applied again. It happens two ways:
+
+- Clocks together: a node's write is accepted but the answers are missed, the
+  node is suspended or frozen past 120 s, another node writes the key, and the
+  first node tries again.
+- Clocks more than about 105 s apart: another node's write drops the id while
+  the 15 s of tries are still running.
+
+## The rule
+
+Inside the change function, which runs on the proposing node only (the others
+store its bytes, so they cannot differ by it), in this order:
+
+1. The record holds the operation: its first reply, as now.
+2. This node's clock is out of bounds against its peers: refused.
+3. The operation was issued more than 15 s ago, or more than 5 s in the
+   future, by this node's wall clock: refused.
+4. It was issued no later than the bar, the newest issue time the record has
+   dropped: refused.
+5. Otherwise it is applied, and whatever that drops raises the bar.
+
+A refusal changes nothing. On a first try, 2 also stops the write before
+anything is sent, and the client is told nothing was written. Any other refusal
+says the outcome is unknown. Every record of a change of several keys is
+checked, not only the first as now.
+
+Why 3 is enough while clocks are right: to be applied twice the operation must
+have been dropped, so a write issued 120 s after it has committed, while this
+node's clock says at most 15 s have passed. Freezing after the check is
+harmless: the accept carries its ballot, and another node's write in between
+has a higher one, so the late accept is refused.
+
+Why the bar as well: a paused virtual machine can wake with its wall clock
+still in the past, where 3 sees nothing wrong. The bar does not depend on this
+node's clock. It also covers a peer whose fast clock went unnoticed.
+
+## The clock: where this differs from Dannan's rule
+
+Dannan's takes both times from the hybrid clock. Mimir would keep the wall
+clock and use the hybrid clock only to ask whether this node is in bounds.
+
+A hybrid stamp never goes back, and its ceiling survives a restart
+(`HybridClock::now`, and its constructor, in 0.14.1). A node whose clock was
+once an hour fast goes on stamping an hour ahead after the clock is put right,
+and is judged in bounds, since the judgement compares wall clocks
+(`Node::judge_clock`). "5 s past the node's own stamp" does not see it. Its
+writes would drop every other operation in the record, and its expiries would
+be judged an hour early. Dannan is told.
+
+## The stored form
+
+A new field or flag is out: 0.2.1 refuses a record with a flag it does not
+know, so the key would fail on that node.
+
+Chosen: the bar is one more entry in the record's list of operations, with a
+reserved id, the bar in its reply, and the issue time 2^64 - 1 - 120000. The
+format stays 1. A 0.2.1 node reads it as an operation nobody asks for, and
+never drops it: its test, issue time + 120000 >= the new write's, is always
+true. It counts as one of the 1,024 entries, so 0.2.2 keeps 1,023 others beside
+it. It is written once something has been dropped.
+
+One exception: the records that share a script's body get no bar. A 0.2.1 node
+takes the newest issue time there as when the script was last loaded
+(`Database::find_script`), so a reserved entry would undo its `SCRIPT FLUSH`.
+Loading the same body twice does no harm.
+
+## 0.2.1 and 0.2.2 together
+
+- Each reads the other's records, and going back to 0.2.1 needs no conversion.
+- A 0.2.1 node keeps today's fault for its own writes, and drops operations
+  without raising the bar. So the full promise starts when the last node is on
+  0.2.2. Until then a 0.2.2 node still has rule 3.
+
+## Dannan's two limits, for Mimir
+
+- An operation dropped before the upgrade has no bar. Rule 3 still refuses its
+  late try, unless that node's clock is also wrong.
+- A node proposing with a wrong clock, unnoticed for over 120 s. Fast: it drops
+  the others' operations, the bar rises to those, and their tries are refused,
+  while their new writes go on. Slow: its own writes at or before the bar are
+  refused. Neither applies a write twice.
+
+## What changes for users
+
+- A node whose clock is more than 2 s off more than half the cluster refuses
+  writes; today it takes them. Check the live nodes' clocks before installing.
+- Timed locks: that same refusal limits how early a fast node can end one, to
+  about 2 s once the node has noticed (it checks every heartbeat). This costs
+  nothing extra. Plain reads still judge expiry by the answering node's clock.
+- A write that takes over 15 s is answered as unknown where it might have
+  succeeded.
+
+## Tests, each seen failing first
+
+On the simulated network, with each node's clock set by the test:
+
+1. Clocks together: accept taken, answers lost, the node stopped past 120 s,
+   another node's write between. INCR counts once; the client is told unknown.
+2. The same with the woken node's wall clock left in the past: the bar's test.
+3. Clocks apart past the window.
+4. One node far ahead: the others' writes still succeed, and it is refused once
+   it has noticed.
+5. An attempt that wakes past its 15 s, by the wall clock alone and by the
+   steady clock alone, applies nothing.
+6. Records: 0.2.1's decode and `note_applied`, kept in the test as a fixture,
+   read a 0.2.2 record, keep the bar, and stay within 1,024 entries; a script's
+   record has no bar.
+7. Several keys: an operation dropped from the second record only.
+
+## To confirm before the code
+
+- That Dannan's node and Mimir's database are given the same wall clock.
+- The wording of the two replies, beside today's `-CLUSTERDOWN`.
