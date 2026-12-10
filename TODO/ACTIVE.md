@@ -28,7 +28,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. Next: the rest of the gate, once, at 9391712, which sets the version:
+  4. Next: the rest of the gate, once, at 71ac5b5 (the version, and two
+     known limits in the README):
      check, release, the differential on one node and on three, clang, TSan
      and ASan over the whole suite, fuzzing, the real-client tests.
      `build/gate-0.2.1.sh` runs the steps and clones from the remote; its
@@ -110,8 +111,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      earlier document says so; and a record over 64 KiB is not carried by the
      commit notice, so other nodes' plain reads stay stale with no time
      limit. Dannan's `AppliedWindow` has the same two bounds, so adopting it
-     does not lift the first; its notices may lift the second. To do: one
-     test of each, then a design. Proposed: a node drops its own answered
+     does not lift the first; its notices may lift the second. 0.2.1's README
+     names both as known limits. To do after 0.2.1's gate (the coordinating
+     session, 2026-12-10): one test of each, then the design, shown to Dannan
+     before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
