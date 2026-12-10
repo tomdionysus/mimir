@@ -154,6 +154,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      Dannan before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
+     **A write applied twice with the clocks together** (read 2026-12-10, not
+     run; in 0.2.0 too, the same code). Nothing refuses a try of an operation
+     older than the record's 120 s: if its first try was accepted but not
+     heard, its node was then suspended or frozen for over 120 s, and another
+     node wrote the key meanwhile and so dropped its id, the next try finds no
+     id and applies it again. The 15 s limit is checked between attempts only
+     (`Database::decided`, `decided_keys`); within one, Dannan's `Run::begin`
+     checks the steady clock, which a suspend does not advance, so the window
+     there is the rest of the attempt. For a frozen process it is only the gap
+     between a check and the sends. A retry does carry its first issue time.
+     README states the limit. **Told to the coordinating session, whose word on
+     tagging 0.2.1 without the fix is awaited: do not tag before it.**
+     The rule for the fix (Dannan's for 0.15.0, the coordinating session,
+     2026-12-10): an operation not held, issued before the point the record
+     drops at, is refused, not applied, by the same bound that drops, and the
+     client is told the outcome is unknown; a retry keeps its first issue
+     time; an issue time far ahead is refused before it moves the bound, or
+     one bad clock stops the others' writes. The bound can be the newest issue
+     time held less 120 s, with no change of format.
      **Two clock defects, after 0.2.1 and not in it** (read 2026-12-10, not
      run; 0.2.1's README documents them as limits, which is not the fix):
      (a) a retried write can be applied twice when clocks are more than about
