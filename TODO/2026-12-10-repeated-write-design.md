@@ -210,7 +210,10 @@ entry at all.
 
 ## To confirm before the code
 
-- That Dannan's node and Mimir's database are given the same wall clock.
+- That Dannan's node and Mimir's database are given the same wall clock:
+  confirmed by reading (2026-12-10). `mimir_node.cpp` gives `Database` the
+  system's wall clock and leaves Dannan's `NodeConfig::wall` at its default,
+  which is the same one.
 
 ## The two replies
 
