@@ -451,6 +451,11 @@ The full table is in the audits; the corrections it makes:
   is refused at once; a cluster of one does not wait; an empty slot is caught
   up too. Whether the clock should count a suspend (CLOCK_BOOTTIME) is still
   open with Dannan.
+  Check then too (the coordinating session): the deadline Mimir passes where
+  `tools/mimir_node.cpp` starts the recovery, any start timeout in the systemd
+  unit, and the install document, whose next node restarts only once this one
+  votes (0.2.1 already waits 12 s, 0.2.0 not at all). The answer to
+  `agree.names` changes on the wire, one more reason all nodes move together.
 - Dannan 0.15.0 also brings the Suite (the root builds
   `crypto::openssl::StandardSuite` and hands it to the node), custody v2
   (Mimir uses a cluster key file, no custody), HKDF-SHA384 for `derive()`
