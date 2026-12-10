@@ -33,8 +33,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
   root and package (custody sealed by postinst), and the restore path (40
   tests on node-a and a one-node restart smoke). Next, in order:
+  0. After the session reopens on basemind 0.34.0 (tools now `code_grep`,
+     `code_symbols`, `code_refs`, `code_outline`, `code_read`, `git_log`,
+     `git_blame`, `git_diff`): if there is no index, wait, then `basemind
+     scan` once; then fix old basemind tool names in this project's CLAUDE
+     files and `.claude` permissions. Dagda 0.8.3 is tagged, its debs being
+     built; the coordinating session says when they are staged.
   1. Design tests 1 and 3 to 8 on SimStore, the probe in `recover()` among
-     them.
+     them. Start from `mimir/test/cluster_sim_test.cpp` (SimNodes) and
+     Dagda's `test/sim_store_test.cpp` (SimStore), with the design's Tests
+     section and Dagda's answer (SimNodes unstarted, SimStore over it, then
+     start; `restart(i, Wipe::store)` for a lost disk).
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
