@@ -30,10 +30,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `build/stage-0.2.1/run.sh` stages and starts a leg). Release the claim
      when it ends. The first build of the fix stopped on GCC 14's false
      -Wstringop-overread; it now sorts with Dannan's `agree::name_before`.
-  4. Then: version 0.2.1 (`CMakeLists.txt`, `docs/overview.md`), push the
-     branch, and the rest of the gate once: the differential on one node and
-     on three, TSan and ASan over the whole suite, fuzzing, the package
-     (`build/gate-0.2.0.sh` is the pattern). Tag, stage the debs, sha256s to
+  4. Done, not built: the version, 0.2.1 (9391712). Then push the branch and
+     run the rest of the gate once, at that commit: the differential on one
+     node and on three, TSan and ASan over the whole suite, fuzzing, the
+     package. `build/gate-0.2.1.sh` runs the steps; it clones from the
+     remote, so push first, and it needs `build/dannan-0.14.1.tar` copied
+     afresh (the copy on node-a is empty). Tag, stage the debs, sha256s to
      the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
@@ -42,7 +44,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   6. After it is staged: GitHub CI on develop and main, which must pass (the
      maintainer, through the coordinating session, 2026-12-10). The
      repository has no workflows today. The order is the coordinating
-     session's `build/github-ci-order.md`.
+     session's `build/github-ci-order.md`. Drafted, not run:
+     `build/github-ci/ci.yml`. Run its commands in a debian:trixie container
+     on a claimed build server before pushing it, and change the comment in
+     `tools/ci.sh` that says there is no hosted CI.
 - **No live node is restarted, not even one,** until the coordinating session
   lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
@@ -96,9 +101,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      against DurableStore's header, which Dagda has written and not merged
      (its branch `feature/durable-store`; it may still change). `max_value_bytes`
      is an option there, 16 MiB by default.
-  3. `docs/compatibility.md`, command by command against Valkey 8.1.1, from
-     the command table and the rulings; README's Limits and `LLMS.yaml` point
-     at it. README, `docs/overview.md` and `LLMS.yaml` are changed in the
+  3. `docs/compatibility.md`, against Valkey 8.1.1: written 2026-12-10 from
+     the command table, the refusals and the rulings, not committed. Left:
+     its size section once the limit is measured, and `LLMS.yaml` pointing
+     at it (README's Limits does). Found on the way: `KEYS`, `SCAN`,
+     `DBSIZE` and `RANDOMKEY` read the answering node's keyspace only
+     (`generic.cpp`), so ruling 33, cluster-wide, is not met. The document
+     says so; the work is not scheduled. README, `docs/overview.md` and `LLMS.yaml` are changed in the
      tree, not committed, and describe checkpoints: rewrite their persistence
      parts for the durable store, and name the stack the Tir stack (the
      maintainer, through Dannan's session, 2026-12-10).
