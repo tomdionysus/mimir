@@ -28,27 +28,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. Next: the rest of the gate, once, at e280e6e (the version, three
-     known limits and a warning on suspended nodes in the README, and
-     `LLMS.yaml`):
-     check, release, the differential on one node and on three, clang, TSan
-     and ASan over the whole suite, fuzzing, the real-client tests.
-     `build/gate-0.2.1.sh` runs the steps and clones from the remote; its
-     work directory, `/root/mimir-work/gate-0.2.1`, is on node-a and node-b
-     (copy the script and Dannan's tar to another server). Started once on
-     node-b at 217556a: check passed, release stopped at configure on a
-     missing space in the version line (fixed in 081ed13, not yet built), so
-     nothing was compiled. Passed at e280e6e on node-a, once,
-     2026-12-10: check; release, 448 passed and 34 skipped; the differential,
-     238 differing replies on one node and on three, compared reply by reply
-     with 0.2.0's run: the same, but for the known random `SPOP s` on one
-     node. (Its script prints FAILED for 34 cases and exits 0; the
-     comparison is the gate, not the exit code.) Left: clang, ASan, TSan,
-     fuzzing, the client tests; waiting in the queue for clang.
-     `LLMS.yaml` is done for this release and cleared by the coordinating
-     session; read it once more before the tag. Then squash, tag, build the
-     package from the tag, stage the debs, sha256s to the coordinating
-     session. Nothing of 0.3.0 in it; Dannan 0.14.1.
+  4. The gate, once, at e280e6e. Passed on node-a, 2026-12-10: check;
+     release, 448 passed and 34 skipped; the differential, 238 differing
+     replies on one node and on three, the same reply by reply as 0.2.0's run
+     but for the known random `SPOP s` (its script prints FAILED for 34 cases
+     and exits 0: the comparison is the gate, not the exit code). Running on
+     node-c: clang, container `mimir-gate-b`, results in
+     `/root/mimir-work/gate-0.2.1/results-b.txt`. Left, each under its own
+     claim: ASan, TSan, fuzzing, the client tests. `build/gate-0.2.1.sh` runs
+     the steps and clones from the remote; it and Dannan's tar are in that
+     directory on node-a, node-b and node-c.
+     Before the tag: `LLMS.yaml` taken to the format's 0.7.0 (no gate is run
+     again for it) and read once more against the release. What changes:
+     `project.manifest` and `checked_against`; the client protocol split in
+     two entries, plaintext and TLS, since `transports` is one stack of
+     layers; `manifest` on Lugh and Lir, whose files are on their default
+     branches (Dannan and Dagda had none there on 2026-12-10: 404); the
+     format's own checker. Then squash, tag, build the package from the tag,
+     stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
+     it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
      recovery waited for, the exports compared again. Rehearsed first on a
