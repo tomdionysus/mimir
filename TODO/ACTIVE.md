@@ -52,15 +52,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   session): amd64 packages of every version on apt and of each new release,**
   built on GitHub's runners. The order is the coordinating session's
   `build/intel-packages-order.md`. Mimir's are 0.2.0, then 0.2.1 after its
-  tag; it uses no build server cores. Written, not run:
-  `.github/workflows/deb.yml`, started by hand with a version, which runs
-  `tools/ci.sh package` on that tag. The maintainer agreed in the session
-  (2026-12-10) to push it and run it for both, the packages staying on the
-  public repository as the run's download for 7 days. Pushed to develop on
-  both remotes (db110d5). Running: 0.2.0, run 48629847500. Then: download
-  it with `gh run download`, check it, stage only `*_amd64.deb` in the apt
-  repository's `incoming/mimir/0.2.0/`, sha256s and the run's number to the
-  coordinating session. The same for 0.2.1 straight after its tag. Once they
+  tag; it uses no build server cores. `.github/workflows/deb.yml` on develop
+  (db110d5), started by hand with a version, runs `tools/ci.sh package` on
+  that tag. The maintainer agreed in the session (2026-12-10) to run it for
+  both, the packages staying on the public repository as the run's download
+  for 7 days. 0.2.0 is built and staged for the maintainer to publish.
+  The same for 0.2.1 straight after its tag. Once they
   are on apt, README's badge and install text and docs/packaging.md say
   amd64 as well.
 - **No live node is restarted, not even one,** until the coordinating session
