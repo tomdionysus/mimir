@@ -34,9 +34,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      but for the known random `SPOP s` (its script prints FAILED for 34 cases
      and exits 0: the comparison is the gate, not the exit code). Passed on
      node-c the same day, 448 passed and 34 skipped each: clang, no warnings;
-     ASan, no reports, 56 minutes. Left, each under its own claim: TSan
-     (running on node-c, container `mimir-gate-tsan`), fuzzing, the client
-     tests. `build/gate-0.2.1.sh` runs
+     ASan, no reports, 56 minutes; TSan, no reports, 31 minutes. Left, each
+     under its own claim: fuzzing (waiting in the queue for two cores), the
+     client tests. `build/gate-0.2.1.sh` runs
      the steps and clones from the remote; it and Dannan's tar are in that
      directory on node-a, node-b and node-c.
      Done after it, documents only, so no gate is run again: `LLMS.yaml` at
