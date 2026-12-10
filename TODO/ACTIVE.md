@@ -56,6 +56,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `build/github-ci/ci.yml`. Run its commands in a debian:trixie container
      on a claimed build server before pushing it, and change the comment in
      `tools/ci.sh` that says there is no hosted CI.
+     Model it on Lugh's `.github/workflows/ci.yml`, which passes on its main
+     and develop (2026-12-10), with the current major versions of the checkout
+     and setup actions (Lugh's warn about Node.js 20). arm64 only at first: an
+     x86-64 job waits for the amd64 packages Mimir builds against to be on
+     apt, which the coordinating session will announce.
 - **Intel packages (the maintainer, 2026-12-10, through the coordinating
   session): amd64 packages of every version on apt and of each new release,**
   built on GitHub's runners. The order is the coordinating session's
