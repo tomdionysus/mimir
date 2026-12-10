@@ -283,6 +283,9 @@ commit notices; replicas are the genesis set until placement moves slots.
 - `tools/ci.sh` steps: check, release, clang, asan, tsan, coverage, client,
   client-asan, fuzz, package, tidy. `tools/differential.sh <build dir>` runs
   the differential against Valkey 8.1.1.
+- Remote jobs run detached on the build server (`nohup` or `systemd-run`)
+  with a log file there, so a closed session never ends them; the plan
+  names the log.
 - Sanitizers once per completed feature, before its squash. A gate runs
   once; a result that changes between runs is a defect to investigate.
 - Features on `feature/<name>` off develop, squashed onto develop; documents
