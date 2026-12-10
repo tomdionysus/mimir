@@ -46,7 +46,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      development is paused dropped (2839cdb, the branch's tip: it differs
      from the gated e280e6e in `LLMS.yaml` and `docs/overview.md` only).
      Dannan's and Dagda's files still answered 404 that evening: look once
-     more at the tag and add `manifest` for them if they are there. Then squash, tag, build the package from the tag,
+     more at the tag and add `manifest` for them if they are there. Two
+     gaps the coordinating session found to close before the tag (it needs
+     the commit, no second reading): (1) say whether the nodes' clocks must
+     agree, how closely and what happens if not, taken from the code, in the
+     README and `LLMS.yaml`. Found so far: the agreement orders nothing by
+     clock; Mimir reads the wall clock for expiry (an absolute time), a
+     write's issue time and deadline, and the 120 s horizon in
+     `cluster::note_applied`. (2) name amd64 in `LLMS.yaml`, README and
+     `docs/packaging.md` if 0.2.1's amd64 package is released with it.
+     Then squash, tag, build the package from the tag,
      stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
      it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
