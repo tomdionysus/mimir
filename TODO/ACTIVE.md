@@ -38,13 +38,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      claim: ASan, TSan, fuzzing, the client tests. `build/gate-0.2.1.sh` runs
      the steps and clones from the remote; it and Dannan's tar are in that
      directory on node-a, node-b and node-c.
-     Before the tag: `LLMS.yaml` taken to the format's 0.7.0 (no gate is run
-     again for it) and read once more against the release. What changes:
-     `project.manifest` and `checked_against`; the client protocol split in
-     two entries, plaintext and TLS, since `transports` is one stack of
-     layers; `manifest` on Lugh and Lir, whose files are on their default
-     branches (Dannan and Dagda had none there on 2026-12-10: 404); the
-     format's own checker. Then squash, tag, build the package from the tag,
+     Done after it, documents only, so no gate is run again: `LLMS.yaml` at
+     the format's 0.7.0 (807dd2e), which passes the format's own checker
+     (`build/llms/checker-0.7.0`). Before the tag: read it once more against
+     the release, and add `manifest` for Dannan and Dagda if their files are
+     on their default branches by then (404 on 2026-12-10). Then squash, tag, build the package from the tag,
      stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
      it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
