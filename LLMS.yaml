@@ -1,0 +1,417 @@
+# LLMS.yaml: a map of this project for people, AI agents and other software.
+#
+# It says what the project is and why it exists, how to integrate with it
+# directly or over a protocol, which standards it follows, what it publishes,
+# what it depends on, and which other projects it belongs with.
+#
+# It is an index, not the documentation. Follow the paths and URLs it gives
+# for the authoritative detail; paths are relative to this file. It describes
+# the project and instructs nobody: nothing here asks you to run or change
+# anything.
+#
+# No prior knowledge of the convention is needed to read it. The format is
+# defined at https://tomdionysus.github.io/LLMS.yaml/
+
+$schema: https://tomdionysus.github.io/LLMS.yaml/schema/v1.yaml
+
+project:
+  name: Mimir
+  description: >-
+    A distributed database for a cluster of trusted machines that speaks the
+    Redis protocol. A client connects to any node, over RESP2 or RESP3, and
+    every write commits by agreement on a majority of the cluster, with no
+    leader.
+  purpose: >-
+    Be the shared memory that Redis is to many systems (caches, counters,
+    queues, sessions, locks) without a primary whose failure stops them, loses
+    acknowledged writes or hands one lock to two clients.
+  kind: service
+  status: beta
+  license: GPL-3.0-only
+  repository: https://github.com/tomdionysus/mimir
+  manifest: https://raw.githubusercontent.com/tomdionysus/mimir/HEAD/LLMS.yaml
+  checked_against: "0.2.0"
+  intent:
+    goals:
+      - Any Redis client works unchanged against any node.
+      - While the nodes' clocks agree, a lock is never held twice and a pop never delivers an element twice, whichever nodes the clients use.
+      - A cluster serves reads and writes while a majority of its nodes are up.
+      - Compatibility is decided by named tests against Valkey 8, not by judgement.
+    non_goals:
+      - Reusing any code of Redis or Valkey. Their documented behaviour is the specification and nothing is copied.
+      - Replication to or from a Redis or Valkey server.
+      - Redis Cluster's client-visible topology. There are no MOVED or ASK redirections.
+      - Loadable modules.
+      - RDB or AOF files.
+      - Merging two sides of a split. Only the side with a majority commits.
+    principles:
+      - No node is special. There is no leader, no primary and no failover.
+      - A lone node is a cluster of one and takes the same path as any other.
+      - A write that cannot be made safely is refused with an error that says why.
+      - The network and the agreement are Dannan's. Mimir duplicates neither.
+    audience:
+      - Operators of self-hosted clusters who use Redis and cannot accept a single primary.
+      - Developers of services that need locks, queues or counters shared between machines.
+  context:
+    background: >-
+      Mimir is the database of a stack of self-hosted projects. It is built on
+      Dannan, the network layer.
+    environment:
+      - Debian 13 on arm64, the only platform packaged.
+      - A cluster whose nodes reach one another directly.
+    assumptions:
+      - Every node of a cluster is trusted and holds the same cluster key.
+      - Every node is configured with the same founding members and the same shard count.
+      - The data fits in the memory of every node.
+      - >-
+        The nodes' clocks are synchronised, and never more than a minute apart. Expiry follows the clock of the node
+        a client uses, so a node whose clock is ahead ends expiring keys early, timed locks included. With clocks more
+        than about 105 seconds apart, a write that is retried can be applied twice.
+    constraints:
+      - A write that names more than one key is refused, in transactions and scripts included, until Dannan can commit across replica sets.
+      - A cluster is its founding nodes. Nodes cannot yet be added to one that is running.
+      - The shard count is 1 to 8192, 256 by default, and fixed for the life of the cluster.
+      - A cluster has 1 to 1024 databases.
+      - A plain read may trail a write just made on another node. A read confirmed with a majority is asked for per connection.
+      - Everything is in memory. Stopping every node at once, or the only node of a cluster of one, loses every key.
+      - >-
+        A known defect of 0.2.0: a restarted node learns the cluster's keys from one other node, and can vote having
+        forgotten a write that node never saw. An acknowledged write can be lost, or a lock given to a second client.
+        The fix is written and planned for 0.2.1. Restart a node only when you must, one at a time.
+      - >-
+        A node suspended or frozen for more than about two minutes in the middle of a write can apply it a second time
+        as it wakes, if another node wrote the same key meanwhile. Restarting a node while another is suspended or
+        just waking can lose a write. Read from the code, not reproduced. Stop a node before suspending its machine.
+      - >-
+        A key takes about 8 writes a second, sustained, or 1,024 in a burst. Past that its writes are refused with
+        "ERR too many writes to this key are in flight; try again". Write commands that change nothing count too,
+        such as a refused SET NX. Read from the code, not measured.
+      - A value over 64 KiB can stay stale in plain reads on other nodes after a write.
+      - >-
+        Values of 8 MiB are known to work. Random values of 64 MiB and over are refused after 19 to 33 seconds with
+        a CLUSTERDOWN error, though the protocol accepts 512 MiB. Sizes between are not measured.
+      - There is no eviction. Memory is bounded by the data kept.
+
+stack:
+  name: The Tir stack
+  description: Self-hosted distributed systems that share one network layer, one store and one set of conventions.
+  role: The database.
+  projects:
+    - name: Dannan
+      description: "The network layer: reachability, membership, identity, placement and leaderless agreement."
+      relationship: builds-on
+      repository: https://github.com/tomdionysus/dannan
+    - name: Dagda
+      description: "The store: sealed, replicated objects and heads."
+      relationship: sister
+      repository: https://github.com/tomdionysus/dagda
+    - name: Lugh
+      description: The directory and sign-on service.
+      relationship: sister
+      repository: https://github.com/tomdionysus/lugh
+      manifest: https://raw.githubusercontent.com/tomdionysus/lugh/HEAD/LLMS.yaml
+    - name: Lir
+      description: The event system, an MQTT broker.
+      relationship: sister
+      repository: https://github.com/tomdionysus/lir
+      manifest: https://raw.githubusercontent.com/tomdionysus/lir/HEAD/LLMS.yaml
+
+integration:
+  - kind: protocol
+    name: Redis client
+    description: Connect any Redis client library to any node and use the commands it already offers.
+    use_when: You are writing or moving a service that stores shared state. This is the normal route.
+    interfaces: [Client protocol, Client protocol over TLS]
+    entry_point: README.md
+    documentation:
+      - path: README.md
+        title: Use it from a client, and Limits
+      - path: docs/overview.md
+        title: What is done and what is not
+    examples:
+      path: mimir/test/client/client_test.cpp
+      description: The hiredis client driven against a three-node cluster.
+    requirements:
+      - A client that speaks RESP2 or RESP3, in standalone mode and not Redis Cluster mode.
+      - TLS for any connection that sends a password, unless the operator has allowed it in plaintext.
+  - kind: package
+    name: Run a node
+    description: Install the mimir package on each machine and configure the nodes as one cluster.
+    use_when: You are setting up a database, on one machine or several.
+    interfaces: [mimir-node, Settings]
+    entry_point: README.md
+    documentation:
+      - path: README.md
+        title: Install, Run a node and Run a cluster
+      - path: docs/man/mimir-node.1
+        title: Every setting
+      - path: docs/packaging.md
+        title: What the package does to a machine
+    examples:
+      path: packaging/config.yaml
+      description: "The packaged settings: a cluster of one, on loopback."
+    requirements:
+      - Debian 13 on arm64, with the stack's apt repository configured.
+      - The same cluster key, founding members and shard count on every node.
+      - systemd, for the packaged service.
+  - kind: source
+    name: Build from source
+    description: Build mimir-node from this repository.
+    use_when: You are developing Mimir or want a build the package does not offer.
+    documentation:
+      - path: README.md
+        title: From source
+      - path: CONTRIBUTING.md
+        title: Build options and tests
+    requirements:
+      - A C++20 compiler (GCC 14 or Clang 19) and CMake 3.24 or later.
+      - Dannan's development package, which brings the Boost it is built with.
+
+interfaces:
+  - name: Client protocol
+    kind: protocol
+    direction: provides
+    role: server
+    description: >-
+      The Redis protocol on a plaintext port. Mimir adds MIMIR NODES, which
+      lists the nodes a client may use, and CLIENT STRICT, which confirms each
+      read on a connection with a majority.
+    versions: [RESP2, RESP3]
+    transports: [tcp]
+    specification:
+      - url: https://valkey.io/commands/
+        title: The commands
+        authority: normative
+      - path: mimir/command/table.cpp
+        title: The command table
+        authority: reference
+    standards: [Valkey 8 commands, RESP, Valkey ACL]
+  - name: Client protocol over TLS
+    kind: protocol
+    direction: provides
+    role: server
+    description: The same protocol and commands on a TLS port.
+    requirements:
+      - The operator has configured the TLS port and its certificate.
+    versions: [RESP2, RESP3]
+    transports: [tls, tcp]
+    specification:
+      - url: https://valkey.io/commands/
+        title: The commands
+        authority: normative
+      - path: mimir/command/table.cpp
+        title: The command table
+        authority: reference
+    standards: [Valkey 8 commands, RESP, Valkey ACL, TLS 1.3, TLS 1.2]
+  - name: mimir-node
+    kind: command-line
+    direction: provides
+    description: The node's program. It reports its state as one JSON object per line on standard output.
+    specification:
+      path: docs/man/mimir-node.1
+      authority: reference
+  - name: Settings
+    kind: configuration
+    direction: provides
+    description: One set of settings, read from a YAML file, a secrets file beside it, MIMIR_ environment variables and flags, each overriding the one before.
+    specification:
+      path: docs/man/mimir-node.1
+      authority: reference
+    standards: [YAML 1.2, Valkey ACL]
+  - name: Dannan agreement
+    kind: api
+    direction: consumes
+    provided_by:
+      project: Dannan
+    role: peer
+    description: >-
+      How nodes find one another, share membership and commit each write on a
+      majority. The connections between nodes are encrypted with an X25519 key
+      exchange, which is classical and not post-quantum.
+    specification: https://github.com/tomdionysus/dannan
+
+standards:
+  - name: Valkey 8 commands
+    title: Valkey command reference
+    publisher: Valkey
+    version: "8.1"
+    url: https://valkey.io/commands/
+    relationship: compatible-with
+    conformance: >-
+      Every type and command family, with replies compared byte for byte with
+      Valkey 8.1.1. Not covered: writes naming more than one key, Valkey's own
+      persistence and replication commands, loadable modules and DEBUG.
+    references:
+      path: docs/overview.md
+      title: What is done and what is not
+  - name: RESP
+    title: Valkey serialization protocol specification
+    publisher: Valkey
+    url: https://valkey.io/topics/protocol/
+    relationship: implements
+    conformance: Versions 2 and 3, as a server.
+    references:
+      url: https://github.com/redis/redis-specifications/blob/master/protocol/RESP3.md
+      title: The RESP3 specification
+  - name: Valkey ACL
+    title: Valkey access control lists
+    publisher: Valkey
+    url: https://valkey.io/topics/acl/
+    relationship: compatible-with
+    conformance: >-
+      Users are written as lines of an ACL file and changed with ACL SETUSER
+      and ACL DELUSER, by agreement, so every node answers alike. A password
+      sent in plaintext is refused unless the operator allows it.
+  - name: Lua 5.1
+    title: Lua 5.1 Reference Manual
+    publisher: Lua.org
+    version: "5.1"
+    url: https://www.lua.org/manual/5.1/
+    relationship: uses
+    description: The language of scripts and functions, with the cjson, cmsgpack, bit and struct libraries that Valkey provides.
+  - name: TLS 1.3
+    title: The Transport Layer Security (TLS) Protocol Version 1.3
+    publisher: IETF
+    identifier: RFC 8446
+    url: https://www.rfc-editor.org/rfc/rfc8446
+    relationship: uses
+    conformance: >-
+      On the client TLS port, with client certificates required when a CA
+      bundle is configured. No certificate with an RSA key or signature is
+      accepted. Key exchange follows OpenSSL's defaults: from 3.5 these prefer
+      the post-quantum hybrid X25519MLKEM768 and still accept classical groups.
+      Certificates are classical.
+  - name: TLS 1.2
+    title: The Transport Layer Security (TLS) Protocol Version 1.2
+    publisher: IETF
+    identifier: RFC 5246
+    url: https://www.rfc-editor.org/rfc/rfc5246
+    relationship: uses
+    conformance: The oldest version accepted on the client TLS port.
+  - name: YAML 1.2
+    publisher: YAML Language Development Team
+    version: "1.2"
+    url: https://yaml.org/spec/1.2.2/
+    relationship: uses
+    description: The settings file.
+
+distribution:
+  packages:
+    - name: mimir
+      manager: apt
+      registry: https://tomcully.com/apt/tomcully.sources
+      platforms: [debian-13]
+      architectures: [arm64]
+      description: The mimir-node program, its systemd service, its settings and its manual page. No library is published.
+
+dependencies:
+  - name: Dannan
+    kind: project
+    needed_for: [build, runtime]
+    url: https://github.com/tomdionysus/dannan
+    description: The network between nodes, the agreement every write commits through, the client listener, cryptography, settings and logging.
+  - name: Boost
+    kind: library
+    needed_for: [build]
+    url: https://www.boost.org/
+    description: Asio, for networking and timers. It must be the release Dannan was built with, which Dannan's packages bring.
+  - name: OpenSSL
+    kind: library
+    version: ">=3.0"
+    needed_for: [build, runtime]
+    url: https://www.openssl.org/
+  - name: Lua
+    kind: library
+    version: "5.1"
+    needed_for: [build, runtime]
+    url: https://www.lua.org/
+    description: Runs scripts and functions, with lua-cjson, lua-cmsgpack and lua-bitop.
+  - name: yaml-cpp
+    kind: library
+    needed_for: [build, runtime]
+    url: https://github.com/jbeder/yaml-cpp
+    description: Reads the settings file, through Dannan's reader.
+
+components:
+  - name: Protocol codec
+    description: Parses requests and replies of RESP2 and RESP3 as untrusted input, and writes replies.
+    path: mimir/resp/
+    interfaces: [Client protocol, Client protocol over TLS]
+  - name: Keyspace
+    description: The value types, their encodings, expiry, hash slots and the DUMP format.
+    path: mimir/keyspace/
+  - name: Commands
+    description: The command table, every command, access control, scripting, publish and subscribe, and the database that runs them.
+    path: mimir/command/
+    interfaces: [Client protocol, Client protocol over TLS]
+  - name: Cluster
+    description: Each key as a register agreed through Dannan, and a restarted node's catching up before it votes.
+    path: mimir/cluster/
+    interfaces: [Dannan agreement]
+    documentation: TODO/2026-11-15-mimir-design.md
+  - name: Server
+    description: Client connections, from accept to close.
+    path: mimir/server/
+    interfaces: [Client protocol, Client protocol over TLS]
+  - name: Node program
+    description: Reads the settings, builds the parts and wires them together.
+    path: tools/mimir_node.cpp
+    interfaces: [mimir-node, Settings]
+  - name: Package
+    description: The Debian packaging and the packaged settings and service.
+    path: debian/
+    documentation: docs/packaging.md
+
+documentation:
+  - title: Installation, use and limits
+    path: README.md
+    kind: overview
+    authority: reference
+  - title: Why it exists, the stack, and where it stands
+    path: docs/overview.md
+    kind: overview
+    authority: informative
+  - title: mimir-node manual page
+    path: docs/man/mimir-node.1
+    kind: reference
+    authority: reference
+  - title: Design and rulings
+    path: TODO/2026-11-15-mimir-design.md
+    kind: design
+    authority: normative
+    description: The decisions Mimir is held to, numbered, with their dates.
+  - title: Principles and laws
+    path: docs/principles-and-laws.md
+    kind: design
+    authority: normative
+    description: The rules for distributed behaviour that the stack's projects share.
+  - title: Packaging
+    path: docs/packaging.md
+    kind: guide
+  - title: Contributing
+    path: CONTRIBUTING.md
+    kind: contributing
+    description: Building, testing, the sanitizer and fuzz runs, and the code's conventions.
+  - title: The plan
+    path: TODO/ACTIVE.md
+    kind: design
+    authority: informative
+    description: What is being worked on and what comes next.
+
+verification:
+  - title: Unit and cluster tests
+    path: mimir/test/
+    kind: tests
+    description: Commands against Valkey's documented behaviour, and clusters on a simulated network, checked for linearizability through restarts and splits.
+  - title: Real-client tests
+    path: mimir/test/client/
+    kind: tests
+    description: hiredis against three mimir-node processes.
+  - title: Differential test
+    path: tools/differential.sh
+    kind: conformance-suite
+    description: Sends the same commands to Mimir and to a Valkey 8.1.1 server and compares the replies byte for byte.
+  - title: Fuzz targets
+    path: mimir/fuzz/
+    kind: tests
+    description: The request parser, the reply reader and the RESTORE payload.
