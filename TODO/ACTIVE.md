@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-08. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-10. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 44), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -10,49 +10,37 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 - **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
   maintainer, and runs on live-a, live-b and live-c (COMPLETED.md).
-- **In progress: persistence, 0.3.0 (the maintainer, 2026-12-08, "It needs
-  done, now", then "Checkpoints now").** On `feature/checkpoints`; the
-  design is `TODO/2026-12-08-checkpoints.md` (committed, with Dagda's
-  answer). Next, in order:
-  1. Done: the codec (`mimir/cluster/checkpoint.h/.cpp`, 10 tests, the
-     fuzz target `checkpoint_decode`), 206aa6d.
-  2. The Checkpointer and the root. Done: Space marks a shard on every
-     keep, the port `CheckpointStore`, `Checkpointer` (8 tests), the head
-     and key codec, the Dagda adapter (85599da, 25 tests on node-a), then
-     the root and package (this commit, 37 checkpoint, adapter and server
-     tests pass on node-a): `persist.data`, `persist.limit` (1 GiB),
-     `persist.interval`, `persist.credential`; custody adopted from the
-     credential; Mimir's own Dagda domain (`store_domain.*`); `dagda::Node`
-     with `OpenLater`, `open_store()` after start, stopped before Dannan;
-     memory and admission set explicitly; INFO's Persistence lines. A
-     single node smoke test in the dev image adopted custody, opened Dagda
-     and wrote 257 checkpoints with no failure. The package: postinst seals
-     `mimir-custody`, the unit loads it, `config.yaml` sets `persist.data
-     /var/lib/mimir/data`, the man page documents it. Still to do here:
-     measure memory under the 1 GiB cap before the install; tell the
-     maintainer of Dagda's 16 MiB largest object, the bound on one shard's
-     checkpoint.
-  3. The restore path, as Dannan answered: only when every genesis member
-     answers not ready (none silent), merged per name, one floor, whole
-     values by `keep()`, then `set_ready()`. Done (40 tests on node-a, and
-     a one-node restart smoke that read every value back): the port's `converge()` and `read_shard()`, with their
-     Dagda adapter (fresh `caught_up` with a majority of peers compared,
-     then `list_at` at that head); `merge_checkpoints` and `Restorer`
-     (`mimir/cluster/restorer.*`, retries every second, never gives up);
-     `Agreements::recover(done, restore)` probing every genesis member with
-     `shard_names` first; the root wiring (peers = genesis/2, stopped before
-     the Checkpointer); shared fakes in `mimir/test/checkpoint_fakes.h`.
-     `recover()`'s probe of the other members is tested only by step 4's
-     design tests.
-  4. Design tests 1 and 3 to 8 on SimStore; the gate; sanitizers once;
-     squash; release 0.3.0 (the maintainer publishes the debs); upgrade
-     live-a to live-c one at a time; prove a whole-cluster restart keeps
-     the 122 keys; tell the hosted site and the coordinating session.
-  - The estimate given the maintainer: evening of 2026-12-09 at the
-    earliest, more likely 2026-12-10, on Dannan's answer, Dagda's memory
-    under the 1 GiB cap and free cores.
-  - Nothing is lost yet: the hosted site's system of record is still its
-    own Redis, and it moves to the nodes only once Mimir persists.
+- **The hosted site's only copy is on the live nodes (2026-12-10).** Its DNS
+  has moved; tomcully.com's store is in memory on live-a to live-c, and the
+  last copy on disk is the site's own dump of 2026-12-08. The site's session
+  is asked to restart no more than one node at a time. A read-only export of
+  the site's keys (SCAN and a read of each, into a file under `build/`, never
+  uploaded) is approved by the maintainer, now and again just before the
+  upgrade. Not yet taken: root over ssh to live-a refuses this machine's key;
+  the access route is to be found.
+- **Next: Dagda's DurableStore, built by Dagda next (the maintainer,
+  2026-12-10).** Dagda is asked to bring `dagda::agree::DurableStore` ahead of
+  0.9.0 and the v20 cut, on its current line; Mimir adopts it the day it
+  lands, in place of checkpoints, with Dannan's agreement suite and Mimir's
+  cluster suite run against it. Waiting on Dagda's answer.
+- **In progress: checkpoints, 0.3.0, the stopgap (the maintainer, 2026-12-08,
+  "Checkpoints now"; kept on 2026-12-10 until DurableStore lands).** On
+  `feature/checkpoints` at a21b02b; the design is
+  `TODO/2026-12-08-checkpoints.md`. Develop on Dagda 0.8.2; the final gate
+  runs once on Dagda 0.8.3, being gated now (the coordinating session,
+  2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
+  root and package (custody sealed by postinst), and the restore path (40
+  tests on node-a and a one-node restart smoke). Next, in order:
+  1. Design tests 1 and 3 to 8 on SimStore, the probe in `recover()` among
+     them.
+  2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
+     16 MiB largest object, the bound on one shard's checkpoint (told
+     2026-12-09).
+  3. On Dagda 0.8.3: the gate, sanitizers and fuzzing once, squash onto
+     develop, release 0.3.0 (the maintainer publishes the debs).
+  4. Export the site's keys again, then upgrade live-a to live-c one at a
+     time; prove a whole-cluster restart keeps the keys; tell the hosted site
+     and the coordinating session.
 - Settled (the coordinating session, 2026-12-08): another session's
   install moved dannan-tools on all three nodes from 0.12.4 to 0.14.1. Mimir
   does nothing about it; the coordinating session takes it up with that
@@ -83,6 +71,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   one cluster" is recorded by the coordinating session as a later finding.
 
 ## Decisions
+
+- **The durable store is Dagda's, built next (the maintainer, 2026-12-10:
+  "You need to implement the Dagda based store, not just silly checkpoints,
+  ASAP"; then "Dagda builds it next" and "Ship 0.3.0 as the stopgap").**
+  Dagda builds `DurableStore` to its agreed design ahead of its other work;
+  Mimir neither writes it nor keeps a store of its own (the stack's rule 3),
+  and ships checkpoints in 0.3.0 meanwhile because the site's only copy is
+  in memory now. Why: ruling 43 puts persistence in Dagda, and checkpoints
+  lose the last second's writes.
 
 - **Key custody is sealed by the package (the maintainer, 2026-12-08:
   "postinst seals it").** Dagda refuses a node without Dannan key custody.
@@ -129,9 +126,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   0.8.2. Each node checkpoints its shards to Dagda Objects at `replicated`,
   with the head in a Dagda register, within about a second of a change.
   After a whole-cluster loss it restores the newest checkpoints, losing at
-  most the last second. DurableStore (Dagda 0.11.0) makes it lossless later,
-  as ruling 43's stage 5. Why: 0.2.0 loses everything when two nodes go down
-  together, and DurableStore is weeks away. The development stop is lifted
+  most the last second. DurableStore replaces it, as ruling 43's stage 5
+  (brought forward on 2026-12-10, above). Why: 0.2.0 loses everything when
+  two nodes go down together. The development stop is lifted
   for this work only.
 
 The maintainer's standing orders, relayed by the coordinating session on
@@ -217,7 +214,7 @@ The full table is in the audits; the corrections it makes:
 - Unscheduled in Dannan: placement by transfer with replica sets whole and a
   slot count that changes (its third minor), and the peer-witnessed
   high-water mark (stage 4).
-- Stage 5 waits on Dagda's DurableStore (0.11.0), whose design has dropped
+- Stage 5 waits on Dagda's DurableStore (brought forward 2026-12-10), whose design has dropped
   the value-less form agreed for Mimir (corrected 2026-12-08: D6 registers
   serve only the checkpoint heads; `TODO/2026-12-08-dependency-audit.md`).
 - Lugh: principal events and status after its P8.1, unscheduled. The
