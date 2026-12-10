@@ -48,6 +48,18 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `build/github-ci/ci.yml`. Run its commands in a debian:trixie container
      on a claimed build server before pushing it, and change the comment in
      `tools/ci.sh` that says there is no hosted CI.
+- **Intel packages (the maintainer, 2026-12-10, through the coordinating
+  session): amd64 packages of every version on apt and of each new release,**
+  built on GitHub's runners. The order is the coordinating session's
+  `build/intel-packages-order.md`. Mimir's are 0.2.0, then 0.2.1 after its
+  tag; it uses no build server cores. Written, not run:
+  `.github/workflows/deb.yml`, started by hand with a version, which runs
+  `tools/ci.sh package` on that tag. It is commit db110d5 on the local
+  develop (worktree `build/wt-develop`), not pushed: a run leaves the
+  packages downloadable from the public repository, so the maintainer is
+  asked first. Then: push develop, run 0.2.0, check, stage only
+  `*_amd64.deb`, sha256s to the coordinating session. Once they are on apt,
+  README's badge and install text and docs/packaging.md say amd64 as well.
 - **No live node is restarted, not even one,** until the coordinating session
   lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
@@ -369,6 +381,13 @@ The full table is in the audits; the corrections it makes:
 - Atomic commit across replica sets (`transact()`, Dannan item 26): in
   Dannan 0.15.0, after its crypto steps. Every multi-key write, the flushes
   and AthenaSIP's multi-key scripts wait on it (ruling 35).
+  Its shape came on 2026-12-10 and Mimir confirmed it: no Mimir name or
+  value can be taken for Dannan's record or intent, and every set holds the
+  proposer. Asked back: the size of one transaction, versions for the commit
+  notices, a retry after `unknown`, an intent in an unknown format, and the
+  register's version in a strict read. In Mimir: skip the reserved names
+  wherever held registers are walked. Open, for the maintainer: whether a
+  plain MGET may show half a transaction (rulings 22 and 32 differ).
 - Dannan 0.15.0 also brings the Suite (the root builds
   `crypto::openssl::StandardSuite` and hands it to the node), custody v2
   (Mimir uses a cluster key file, no custody), HKDF-SHA384 for `derive()`
