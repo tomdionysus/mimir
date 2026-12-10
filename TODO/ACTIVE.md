@@ -22,12 +22,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   git, mode 600) with its reader `build/export/read_store.py`.
 - **Next: Dagda's DurableStore, built by Dagda straight after 0.8.3 (the
   maintainer, 2026-12-10; order confirmed by the coordinating session).** It
-  takes MemoryStore's place in `Space`, and checkpoints go. Dagda's draft
-  API is answered (Decisions). Waiting on Dagda: the `fresh` option,
-  enumeration of held names, what follows a failed sync. Waiting on Dannan,
-  through Dagda: whether a value over 128 MiB crosses the network at the
-  default `SessionLimits`, which Mimir does not raise. If it does not, the
-  256 MiB cap goes back to the maintainer. Work for Mimir then: `Space` and
+  takes MemoryStore's place in `Space`, and checkpoints go. Dagda has
+  taken Mimir's additions (2026-12-10): `fresh`, default false; a slot's
+  names in pages, resumable, values within a byte bound; the small-value
+  bound as an option. After a failed sync it refuses every keep and is not
+  ready until reopened. Each keep costs one fsync for now, and a large keep
+  holds up small ones, because Dannan serves one request at a time per
+  space; Dagda has raised it there. Work for Mimir then: `Space` and
   `Agreements` off `MemoryStore::each_held`/`set_ready`, and Dannan's
   agreement suite and Mimir's cluster suite run against the new store.
 - **In progress: checkpoints, 0.3.0, the stopgap (the maintainer, 2026-12-08,
@@ -38,17 +39,30 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
   root and package (custody sealed by postinst), and the restore path (40
   tests on node-a and a one-node restart smoke). Next, in order:
-  1. Design tests 1 and 3 to 8 on SimStore, the probe in `recover()` among
-     them. Not started; what reading settled: a new file
-     `mimir/test/cluster_persistence_test.cpp`, its Host the one in
-     `cluster_sim_test.cpp` plus the adapter, Checkpointer and Restorer
-     wired as `tools/mimir_node.cpp` lines 344 to 413 do (peers = genesis/2).
-     `SimNodes(..., false)`, then `dagda::test::SimStore` with
-     `keeps_backend` over it, then `start_all()`; every step through
-     `run_paced`, never `world.run_until`. A plain restart loses Mimir's
-     memory and keeps Dagda's disk; `Wipe::store` loses both. The hosts'
-     parts go before the store closes, the Restorer before the
-     Checkpointer.
+  1. Design tests 1 and 3 to 8: written 2026-12-10 in
+     `mimir/test/cluster_persistence_test.cpp` (and its line in
+     `mimir/test/CMakeLists.txt`), not yet compiled or run, so not
+     committed. A `claim-board wait --any --cores 2` is queued for the build
+     (`build/dev-run.sh`, filter `ClusterPersistence.*`). Expected to fail:
+     `TwoNodesCatchUpFromTheOneStillReady`. By reading, not yet proven:
+     Dannan's `catch_up` commits at a majority of the set, a node not ready
+     does not vote, so with two of three lost only one vote is left, and the
+     ready node also stops the restore; both would retry for ever. If the
+     run proves it, take it to Dannan and the maintainer before changing
+     the restore rule (a ready node's state must be merged with the
+     checkpoints, never passed over).
+  1a. The value cap (the coordinating session, 2026-12-10: settle it in
+     0.3.0). Dannan reports, from reading, that an accept over 120 MiB cannot
+     be sent at its default limits; the code accepts 512 MiB
+     (`mimir/cluster/register.cpp`, `mimir/keyspace/limits.h`) and the ruling
+     is 256 MiB. First a test that writes a value just over the limit. Then
+     the cap is the maintainer's to change (AskUserQuestion): the
+     coordinating session recommends lowering it, with a clear refusal.
+     Report the largest live value to it, by size only, from the export in
+     `build/export/`.
+  1b. `LLMS.yaml` in the repository root, committed with 0.3.0 (Standing
+     orders). The rules and steps are the coordinating session's
+     `build/llms-yaml-order.md`, not read yet.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
@@ -88,6 +102,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - Settled (the coordinating session, 2026-12-07): the registrar's nodes are
   three clusters of one, none naming node-d, so nothing was retired; "not
   one cluster" is recorded by the coordinating session as a later finding.
+
+## Standing orders
+
+- Every project keeps an `LLMS.yaml` in its repository root, written from
+  its own session's knowledge and committed with its next release (the
+  maintainer, through the coordinating session, 2026-12-10).
 
 ## Decisions
 
