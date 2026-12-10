@@ -42,8 +42,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   1. Design tests 1 and 3 to 8: written 2026-12-10 in
      `mimir/test/cluster_persistence_test.cpp` (and its line in
      `mimir/test/CMakeLists.txt`), not yet compiled or run, so not
-     committed. A `claim-board wait --any --cores 2` is queued for the build
-     (`build/dev-run.sh`, filter `ClusterPersistence.*`). Expected to fail:
+     committed. The first build runs on node-b, detached in container
+     `mimir-persist`, log `/root/mimir-work/dev/persist.log`
+     (`build/dev-run.sh`, filter `ClusterPersistence.*:ClusterValueSize.*`). Expected to fail:
      `TwoNodesCatchUpFromTheOneStillReady`. By reading, not yet proven:
      Dannan's `catch_up` commits at a majority of the set, a node not ready
      does not vote, so with two of three lost only one vote is left, and the
