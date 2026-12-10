@@ -2,6 +2,29 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## Large values measured on a real network (2026-12-10)
+
+Three nodes on loopback in one container on node-a (two cores, 10 GB), a
+release binary of 2026-12-08, Dannan 0.14.1; `build/value-probe.sh`, `-2` and
+`-3`, one run each. Nothing was changed.
+
+- Random bytes: 8 MiB stored in 0.6 s. 64, 100, 121, 200, 257 and 512 MiB all
+  refused, "CLUSTERDOWN not committed within the deadline", after 19 to 33 s;
+  strict reads then found none of them. Nothing between 8 and 64 MiB was tried.
+- The writing node's peak memory grew to 1.3 GiB by the 64 MiB write, 2.1 GiB
+  by 121 MiB and 4.9 GiB by 512 MiB. The live nodes' cap is 1 GiB.
+- Small writes through another node went on during each large one: none
+  refused, the slowest 210 ms. Heartbeats were not measured.
+- One repeated byte: every size to 512 MiB was stored (12.4 s for 512), with
+  the peers' peak near 50 MiB, so it was presumably compressed on the way;
+  that run says nothing about large values in general.
+- The writer killed with -9 at once after the answer: every value it had
+  acknowledged, 1 KiB to 8 MiB, was read strictly from the other two.
+- A node restarted over a shard of sixteen 10 MiB values (one repeated byte)
+  caught up in 3 s.
+- Plain reads on another node miss a value over 64 KiB until a strict read or
+  a later commit, as `notice_record_limit` says by design.
+
 ## Checkpoints stopped, two restore defects proven (2026-12-10, feature/checkpoints)
 
 The maintainer holds 0.3.0 for Dagda's durable store, so checkpoints are not
