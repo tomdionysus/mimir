@@ -10,21 +10,53 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 - **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
   maintainer, and runs on live-a, live-b and live-c (COMPLETED.md).
-- **The hosted site's only copy is on the live nodes (2026-12-10).** Its DNS
-  has moved; tomcully.com's store is in memory on live-a to live-c, and the
-  last copy on disk is the site's own dump of 2026-12-08. The site's session
-  is asked to restart no more than one node at a time. A read-only export of
-  the site's keys (SCAN and a read of each, into a file under `build/`, never
-  uploaded) is approved by the maintainer, now and again just before the
-  upgrade. Taken 2026-12-10 from live-a, read-only (SCAN, TYPE, PTTL,
-  DUMP and a read by type, run on the node against loopback 6390): 125
-  keys, 73 strings, 34 sets, 18 sorted sets, in `build/export/` (ignored by
-  git, mode 600) with its reader `build/export/read_store.py`.
+- **First: 0.2.1, a recovery defect in 0.2.0 (2026-12-10; the coordinating
+  session puts it ahead of 0.3.0 and the 512 MiB work).** Found by reading,
+  not proven yet. `Agreements::gather_names` asks one peer for a shard's
+  names. A write committed on the restarting node and one peer, missed by the
+  peer that is asked, is not recovered, and the node then votes as if it was
+  never written: a lost write, or a lock given twice. 0.2.0 keeps its
+  acceptors in memory, so every restart takes this path. Steps:
+  1. Red: `ClusterPersistence.AWriteAPeerMissedIsStillHeldAfterTheNodeThatTookItRestarts`,
+     written, not built or run. It sits in `cluster_persistence_test.cpp`,
+     which needs the checkpoint code, so 0.2.1 needs it on a fixture of its
+     own (`cluster_sim_test.cpp` has the parts).
+  2. The second case, not settled: the restarted node has also forgotten its
+     promises and accepts. `catch_up` reads each name it is given at a
+     majority of the others, which raises their promises, so a late accept
+     for a known name is refused. A name neither peer has seen is not given
+     to it. Can a late accept for such a name still complete a first write
+     after the restarted node and the other peer chose another value? Ask
+     Dannan (does a prepare always precede an accept, and are names holding
+     only a promise listed?), then show what prevents it or write the test.
+  3. The fix: names from as many peers as meet every majority (both, of
+     three), their union read at a majority. Until they answer, the node does
+     not vote, and says so in its log and status.
+  4. Branch from the 0.2.0 tag with nothing of 0.3.0 in it, on Dannan 0.14.1.
+     Gate: the new tests seen to fail on 0.2.0; then the release suite, TSan
+     and ASan over the whole suite, the package. Tag, stage the debs, sha256s
+     to the coordinating session.
+  5. Installing is the maintainer's decision, asked when it is ready. One
+     node at a time: the three exports compared equal, one restart, its
+     recovery waited for, the exports compared again. Rehearsed first on a
+     throwaway cluster with writes running.
+- **No live node is restarted, not even one,** until the coordinating session
+  lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
+  compare that node's keys with the other two before any repair is written.
+  Owed to it: what started live-a at 11:25 GMT on 2026-12-10 (read its
+  journal, read only), and which writes were made before that start.
+- **The hosted site's only live copy is in memory on live-a to live-c.** Its
+  keys are exported read-only into `build/export/` (ignored by git, mode 600,
+  never uploaded), approved by the maintainer, and again before any work on
+  those nodes. Last taken 2026-12-10 18:34Z from all three: 125 keys on each
+  (73 strings, 34 sets, 18 sorted sets), every value equal on all three and
+  equal to the 15:58Z export. The reader, `build/export/read_store.py`, is
+  copied to a temporary directory on the node, run there and removed.
 - **0.3.0 is the durable store (the maintainer, 2026-12-10, through the
   question tool: "Hold 0.3.0 for the durable store").** Checkpoints are not
   released. The live nodes stay on 0.2.0, in memory only: restarting all
   three loses every key, and so may losing two. Until then the site's
-  protection is the export, and one node restarted at a time.
+  protection is the export, and no restart at all until 0.2.1.
 - **The durable store is Dagda's to build**, straight after its 0.8.3 fix.
   It takes MemoryStore's place in `Space`. Dagda has taken Mimir's additions
   (2026-12-10): `fresh`, default false; a slot's names in pages, resumable,
@@ -33,26 +65,35 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   keep costs one fsync for now, and a large keep holds up small ones, because
   Dannan serves one request at a time per space; Dagda has raised it there.
 - **Next for Mimir, in order:**
-  1. The value limit is Redis's, 512 MiB (Decisions). The code already
-     accepts that; what carries and keeps it does not, as far as reading
-     shows: Dannan says an accept over 120 MiB is never sent at default
-     `SessionLimits`, and DurableStore's agreed bound is 256 MiB. Both are
-     asked to say what 512 MiB needs. Mimir measures it: a real three-node
-     cluster on loopback in the dev container, made as
-     `tools/differential.sh` makes its own, 8, 64, 100, 121 and 512 MiB with
-     `valkey-cli -x`, then one node restarted over a shard past 120 MiB. The
-     simulated network does not apply the session limits, so
-     `ClusterValueSize` passing proves nothing here. Memory is measured in
-     the same run: the live nodes' 1 GiB cap may not hold such a value's
-     copies. The script is `build/value-probe.sh`, in place on node-a under
-     `/root/mimir-work/value-probe`, waiting for two cores (2026-12-10).
+  1. The value limit is Redis's, 512 MiB (Decisions), and it does not work
+     today. Measured 2026-12-10 (COMPLETED.md): random values of 64 MiB and
+     over are refused after about 20 s ("not committed within the
+     deadline"); 8 MiB works; nothing between was tried. Dannan advises
+     against one accept carrying the value (its cap is 256 MiB, a constant):
+     put a large value into Dagda in immutable pieces, durable on a majority
+     first, then commit a small record with its reference, length and digest;
+     `SET k v GET` keeps a reference, so the old value is not collected while
+     the reply can be asked for. The coordinating session agrees. Dagda
+     answers (2026-12-10) that it fits: objects of `extent_size`, 16 MiB by
+     default and the same on every node, written at `replicated` before the
+     record commits, 32 of them for 512 MiB. What keeps a committed record's
+     pieces from Dagda's collector is not settled; nothing is built on it
+     until Dagda answers, after its 0.8.4 and DurableStore's merge. Until
+     then values stay inline, and the record's format leaves room for a list
+     of references. To do: a safe inline size, measured between 8 and 64
+     MiB, and why 64 fails. No document promises 512 MiB until it works.
+     **Open, for the maintainer:** does 0.3.0 wait for values that large, or
+     ship with a lower stated limit? Ask with the 0.2.1 install question.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
-     against DurableStore's contract once Dagda gives its header.
+     against DurableStore's header, which Dagda has written and not merged
+     (its branch `feature/durable-store`; it may still change). `max_value_bytes`
+     is an option there, 16 MiB by default.
   3. `docs/compatibility.md`, command by command against Valkey 8.1.1, from
      the command table and the rulings; README's Limits and `LLMS.yaml` point
      at it. README, `docs/overview.md` and `LLMS.yaml` are changed in the
      tree, not committed, and describe checkpoints: rewrite their persistence
-     parts for the durable store.
+     parts for the durable store, and name the stack the Tir stack (the
+     maintainer, through Dannan's session, 2026-12-10).
   4. `LLMS.yaml`, committed with 0.3.0 and linked from README, following the
      coordinating session's `build/llms-yaml-order.md` (checked on the Mac
      only; it refers and does not contain). The coordinating session gets its
@@ -117,6 +158,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **0.2.1 comes before 0.3.0 (the coordinating session, 2026-12-10)**, from
+  the 0.2.0 tag, holding the recovery fix alone. Why: the defect is in the
+  version the live nodes run, and 0.3.0 waits on Dagda.
+- **A recovering node waits for both peers (2026-12-10).** With a second node
+  down it does not vote. Why: the other choice is losing a committed write.
+  `catch_up` already needs both, so no availability is given up.
 - **An oversized shard is skipped, not fatal (2026-12-10).** A shard whose
   checkpoint is past Dagda's largest object is left out of the turn, logged
   once and counted in INFO (`mimir_checkpoint_too_large_shards`), and tried
