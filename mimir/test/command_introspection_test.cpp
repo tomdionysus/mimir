@@ -297,7 +297,7 @@ TEST(CommandIntrospection, ClientPauseRefusesWhatValkeyRefuses) {
 TEST(CommandIntrospection, PersistenceAndReplicationTakeMimirsMeaning) {
   Bed bed;
   const std::string no_persistence =
-      "ERR persistence is not available: Mimir persists in Dagda, which this node does not use yet, and has no RDB or AOF of Valkey's kind";
+      "ERR Mimir has no RDB or AOF to write: with persist.data set, a node checkpoints its data to Dagda by itself (INFO persistence)";
   EXPECT_EQ(bed.run({"SAVE"}), error(no_persistence));
   EXPECT_EQ(bed.run({"BGSAVE"}), error(no_persistence));
   EXPECT_EQ(bed.run({"BGSAVE", "SCHEDULE"}), error(no_persistence));
@@ -344,7 +344,7 @@ TEST(CommandIntrospection, ShutdownStopsTheNode) {
   EXPECT_EQ(run({"SHUTDOWN", "BOGUS"}), error("ERR syntax error"));
   EXPECT_EQ(run({"SHUTDOWN", "NOW", "ABORT"}), error("ERR syntax error"));
   EXPECT_EQ(run({"SHUTDOWN", "SAVE", "NOSAVE"}), error("ERR syntax error"));
-  EXPECT_EQ(run({"SHUTDOWN", "SAVE"}).rfind("-ERR persistence is not available", 0), 0u);
+  EXPECT_EQ(run({"SHUTDOWN", "SAVE"}).rfind("-ERR Mimir has no RDB or AOF to write", 0), 0u);
   EXPECT_EQ(run({"MULTI"}), ok());
   EXPECT_EQ(run({"SHUTDOWN"}), error("ERR Command not allowed inside a transaction"));
   EXPECT_EQ(run({"EXEC"}), error("EXECABORT Transaction discarded because of previous errors."));
