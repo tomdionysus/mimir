@@ -35,14 +35,18 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      and exits 0: the comparison is the gate, not the exit code). Passed on
      node-c the same day, 448 passed and 34 skipped each: clang, no warnings;
      ASan, no reports, 56 minutes. Left, each under its own claim: TSan
-     (waiting in the queue for two cores), fuzzing, the client tests. `build/gate-0.2.1.sh` runs
+     (running on node-c, container `mimir-gate-tsan`), fuzzing, the client
+     tests. `build/gate-0.2.1.sh` runs
      the steps and clones from the remote; it and Dannan's tar are in that
      directory on node-a, node-b and node-c.
      Done after it, documents only, so no gate is run again: `LLMS.yaml` at
      the format's 0.7.0 (807dd2e), which passes the format's own checker
-     (`build/llms/checker-0.7.0`). Before the tag: read it once more against
-     the release, and add `manifest` for Dannan and Dagda if their files are
-     on their default branches by then (404 on 2026-12-10). Then squash, tag, build the package from the tag,
+     (`build/llms/checker-0.7.0`). Read against
+     the release's README on 2026-12-10, and the overview's stale line that
+     development is paused dropped (2839cdb, the branch's tip: it differs
+     from the gated e280e6e in `LLMS.yaml` and `docs/overview.md` only).
+     Dannan's and Dagda's files still answered 404 that evening: look once
+     more at the tag and add `manifest` for them if they are there. Then squash, tag, build the package from the tag,
      stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
      it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
