@@ -111,16 +111,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      cleanly loses up to an interval of writes it could have kept. On stop:
      the clients gone and the node no longer voting, one last turn, within a
      deadline, while Dagda and Dannan still run, then Dagda stops. The order
-     is in `tools/mimir_node.cpp`'s stop. Whether a node can stop voting
-     before Dannan's node stops is to be found out first. Test first.
+     is in `tools/mimir_node.cpp`'s stop. Dannan's way (2026-12-10, from
+     reading 0.14.1, the same in 0.15.0): wrap the store Mimir gives the
+     agreement. Closing it, under one mutex, makes `keep()` answer not kept
+     with `need_whole` empty, posted and never inline, and `ready()` false;
+     `caught_up()` passes through only while open. Then wait for the keeps
+     already admitted to finish, take the checkpoint from the inner store,
+     wait until Dagda has it durably, stop Dagda, then Dannan. A failed or
+     late last checkpoint is logged as a stop that was not clean. Not
+     `Agreement::unserve`: it does not say when the last keep ended. Test
+     first.
   1f. **One shard over 16 MiB stops all of a node's checkpoints** (found by
      reading 2026-12-10, not yet proven): `DagdaCheckpointStore::put` ends
      the turn when Dagda refuses the size, before anything is named, and the
      shard stays marked, so every later turn fails the same way. Fix: the
      port says which shards were refused as too large, the rest are written
      and named, the refused shard waits until it changes again, and INFO
-     counts it. Tests first, in `cluster_checkpointer_test.cpp` and
-     `cluster_dagda_checkpoint_store_test.cpp`.
+     counts it. The tests and the port's new field are in the tree
+     (`cluster_checkpointer_test.cpp`, `cluster_dagda_checkpoint_store_test.cpp`),
+     neither built nor run; the fix itself is next.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
