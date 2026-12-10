@@ -2,14 +2,17 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
-## 2026-12-10: 0.2.1's recovery tests fail on 0.2.0, and the fix is written
+## 2026-12-10: 0.2.1's recovery tests fail on 0.2.0 and pass with the fix
 
 - node-a, once, 0.2.0's code with only the tests added (f8ead7b), Release,
   Dannan 0.14.1: 3 tests run, 3 failed, each for its reason. A write one peer
   missed was forgotten by the restarted node: a second `SET NX` answered OK
   and a strict GET read the second value. A name a peer had only promised was
   unknown to the restarted node. It voted 1.3 s after its restart.
-- The fix (73550b4), the suite not yet passed with it. A restarted node waits
+- node-a, once, with the fix (73550b4), Release, the whole suite: 448 passed
+  (0.2.0's 444 and four new), 34 skipped, the differential's cases. The rest
+  of the gate has not run.
+- The fix (73550b4). A restarted node waits
   12 s (the longest proposer is a catch-up's own read at 10 s, and a margin),
   then for each shard asks n - n/2 of the other genesis nodes, one after the
   other so the gathering needs no lock, for every name they have voted on,
