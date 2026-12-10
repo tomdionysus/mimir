@@ -32,10 +32,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      release, 448 passed and 34 skipped; the differential, 238 differing
      replies on one node and on three, the same reply by reply as 0.2.0's run
      but for the known random `SPOP s` (its script prints FAILED for 34 cases
-     and exits 0: the comparison is the gate, not the exit code). Running on
-     node-c: clang, container `mimir-gate-b`, results in
-     `/root/mimir-work/gate-0.2.1/results-b.txt`. Left, each under its own
-     claim: ASan, TSan, fuzzing, the client tests. `build/gate-0.2.1.sh` runs
+     and exits 0: the comparison is the gate, not the exit code). Passed on
+     node-c the same day: clang, no warnings, 448 passed and 34 skipped. Left,
+     each under its own claim: ASan (waiting in the queue for two cores),
+     TSan, fuzzing, the client tests. `build/gate-0.2.1.sh` runs
      the steps and clones from the remote; it and Dannan's tar are in that
      directory on node-a, node-b and node-c.
      Done after it, documents only, so no gate is run again: `LLMS.yaml` at
