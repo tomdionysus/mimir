@@ -96,6 +96,24 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      SETRANGE, and the rest); say what a large set or sorted set does. The
      limit comes from the measurement with a margin for a slow link between
      sites, and is documented as a temporary difference from Redis.
+     Where the refusal goes (read 2026-12-10, nothing written): what is
+     committed is the whole record, the value's DUMP and the replies of its
+     remembered operations, so the check is on the encoded record, beside
+     `note_applied` in `Database::speculate_keys`, which already refuses and
+     leaves the record as it was; and an argument over the limit is refused
+     before any round. Two errors: the value itself is too large (names the
+     limit), or it fits and the remembered replies do not (try again later;
+     `SET k v GET` and GETDEL keep large ones). A delete must always pass.
+     **Found with it, read in the code and not run:** a key refuses writes
+     once 1,024 operations are inside the 120 s horizon
+     (`cluster::note_applied`), about 8.5 a second sustained, and no test or
+     earlier document says so; and a record over 64 KiB is not carried by the
+     commit notice, so other nodes' plain reads stay stale with no time
+     limit. Dannan's `AppliedWindow` has the same two bounds, so adopting it
+     does not lift the first; its notices may lift the second. To do: one
+     test of each, then a design. Proposed: a node drops its own answered
+     operations from the list when it next writes the key, since an answered
+     operation is never proposed again. Not in 0.2.1.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's header, which Dagda has written and not merged
      (its branch `feature/durable-store`; it may still change). `max_value_bytes`
