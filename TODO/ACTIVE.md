@@ -62,6 +62,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      digest agreed. First a test that writes a value just over 120 MiB. Then
      the cap is the maintainer's to change (AskUserQuestion): the
      coordinating session recommends lowering it, with a clear refusal.
+     Whatever the number, it bounds the encoded record, not the argument: a
+     record keeps its recent replies beside the value, so `SET k v GET` on a
+     large value nearly doubles it.
      No live value is near it: the largest of the 125 exported entries is
      under 34 KB, every field counted.
      The same report: a slot transfer carries up to 4096 names' values with
@@ -72,7 +75,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      orders), following the coordinating session's
      `build/llms-yaml-order.md`: linked from README.md, checked against the
      released schema on the Mac only, never in CMake, the suite or the
-     package; then three short answers to the format's own session.
+     package; then three short answers to the format's own session. It must be
+     detailed (the maintainer, 2026-12-10), and the coordinating session
+     reads it before the tag. Drafted 2026-12-10; before it is committed,
+     check its persistence claims against the tests and add the value cap
+     once ruled.
+  1c. SAVE, BGSAVE and BGREWRITEAOF still answer that Dagda is not used yet
+     (`no_persistence`, `mimir/command/server_commands.cpp`), which 0.3.0
+     makes untrue: reword it. The README's Limits and `docs/overview.md`
+     ("Where it stands") need the same for the release.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
