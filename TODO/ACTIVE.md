@@ -11,40 +11,56 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
   maintainer, and runs on live-a, live-b and live-c (COMPLETED.md).
 - **First: 0.2.1, a recovery defect in 0.2.0 (2026-12-10; the coordinating
-  session puts it ahead of 0.3.0 and the 512 MiB work).** Found by reading,
-  not proven yet. `Agreements::gather_names` asks one peer for a shard's
-  names. A write committed on the restarting node and one peer, missed by the
-  peer that is asked, is not recovered, and the node then votes as if it was
-  never written: a lost write, or a lock given twice. 0.2.0 keeps its
-  acceptors in memory, so every restart takes this path. Steps:
-  1. Red: `ClusterPersistence.AWriteAPeerMissedIsStillHeldAfterTheNodeThatTookItRestarts`,
-     written, not built or run. It sits in `cluster_persistence_test.cpp`,
-     which needs the checkpoint code, so 0.2.1 needs it on a fixture of its
-     own (`cluster_sim_test.cpp` has the parts).
-  2. The second case, not settled: the restarted node has also forgotten its
-     promises and accepts. `catch_up` reads each name it is given at a
-     majority of the others, which raises their promises, so a late accept
-     for a known name is refused. A name neither peer has seen is not given
-     to it. Can a late accept for such a name still complete a first write
-     after the restarted node and the other peer chose another value? Ask
-     Dannan (does a prepare always precede an accept, and are names holding
-     only a promise listed?), then show what prevents it or write the test.
-  3. The fix: names from as many peers as meet every majority (both, of
-     three), their union read at a majority. Until they answer, the node does
-     not vote, and says so in its log and status.
-  4. Branch from the 0.2.0 tag with nothing of 0.3.0 in it, on Dannan 0.14.1.
-     Gate: the new tests seen to fail on 0.2.0; then the release suite, TSan
+  session puts it ahead of 0.3.0 and the 512 MiB work).** Proven
+  (COMPLETED.md): `Agreements::gather_names` asks one peer for a shard's
+  names, so a write that stands on the restarting node and one peer is
+  forgotten when the other peer is asked, and the node then votes: a lost
+  write, a lock given twice. 0.2.0 keeps its acceptors in memory, so every
+  restart takes this path. In progress in the worktree `build/wt-0.2.1`,
+  branch `feature/recovery-0.2.1` from the 0.2.0 tag; no code changed yet:
+  1. The test on 0.2.0 itself: port
+     `ClusterPersistence.AWriteAPeerMissedIsStillHeldAfterTheNodeThatTookItRestarts`
+     (this branch, `mimir/test/cluster_persistence_test.cpp`, not committed)
+     with its `Cluster` and `Host` less the checkpoint and Dagda parts, into
+     a new `cluster_recovery_test.cpp`; `run_paced` is Dagda's, so use
+     `world.run_until`. See it fail there.
+  2. The second case, by reading Dannan 0.14.1 (no test yet). A name that a
+     peer has only promised, or never seen, is not listed (`each_held` gives
+     only names with a value), so `catch_up` protects nothing for it. The
+     restarted node accepted a write and forgot it; it recovers, and it and
+     one peer choose another value; the first proposer's late accept then
+     reaches the other peer, which takes it, and the proposer counts the
+     forgotten accept with it: two values chosen for one name. It needs the
+     restart, the recovery and the second commit all inside one proposer's
+     deadline (5 s by default), so the live nodes' restarts of over 30 s are
+     unlikely to meet it. Write the test. Dannan is asked the same for its
+     `recover()`; no answer yet.
+  3. The fix. (a) Names from as many peers as meet every majority (n - q + 1
+     of the others: both, of three), paged from each, their union read at a
+     majority. Until they answer, the node does not vote, and says so in its
+     log and status. (b) Proposed for the second case, to be checked with
+     Dannan: gather no names until longer than the longest proposer's
+     deadline has passed since this node's start, so every attempt that
+     counted a forgotten accept or promise has ended, and what it committed
+     is on a peer and listed.
+  4. Gate: the new tests seen to fail on 0.2.0; then the release suite, TSan
      and ASan over the whole suite, the package. Tag, stage the debs, sha256s
-     to the coordinating session.
+     to the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
+     Dannan is fixing its own `recover()` in a 0.14.2; Mimir does not call it.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
      recovery waited for, the exports compared again. Rehearsed first on a
      throwaway cluster with writes running.
+  6. After it is staged: GitHub CI on develop and main, which must pass (the
+     maintainer, through the coordinating session, 2026-12-10). The
+     repository has no workflows today. The order is the coordinating
+     session's `build/github-ci-order.md`.
 - **No live node is restarted, not even one,** until the coordinating session
   lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
-  Owed to it: what started live-a at 11:25 GMT on 2026-12-10 (read its
-  journal, read only), and which writes were made before that start.
+  A machine's reboot or upgrade restarts Mimir too: live-a's start at 11:25
+  GMT on 2026-12-10 was a reboot by hand after an upgrade of its packages.
+  Mimir logs no writes, so whether that restart lost one cannot be shown.
 - **The hosted site's only live copy is in memory on live-a to live-c.** Its
   keys are exported read-only into `build/export/` (ignored by git, mode 600,
   never uploaded), approved by the maintainer, and again before any work on
