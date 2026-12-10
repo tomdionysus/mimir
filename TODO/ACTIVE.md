@@ -52,14 +52,22 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      the restore rule (a ready node's state must be merged with the
      checkpoints, never passed over).
   1a. The value cap (the coordinating session, 2026-12-10: settle it in
-     0.3.0). Dannan reports, from reading, that an accept over 120 MiB cannot
-     be sent at its default limits; the code accepts 512 MiB
-     (`mimir/cluster/register.cpp`, `mimir/keyspace/limits.h`) and the ruling
-     is 256 MiB. First a test that writes a value just over the limit. Then
+     0.3.0). The code accepts 512 MiB (`mimir/cluster/register.cpp`) and the
+     ruling is 256 MiB, but Dannan reports, from reading its develop code and
+     not from a run, that at the default `SessionLimits`, which Mimir does
+     not raise, one accept over 120 MiB (all its names' values together) is
+     never sent: the change retries to its deadline and answers "not
+     committed within the deadline", with no clear refusal. Dannan advises
+     agreed values of about 8 MiB at most, larger bytes in Dagda with the
+     digest agreed. First a test that writes a value just over 120 MiB. Then
      the cap is the maintainer's to change (AskUserQuestion): the
      coordinating session recommends lowering it, with a clear refusal.
      No live value is near it: the largest of the 125 exported entries is
      under 34 KB, every field counted.
+     The same report: a slot transfer carries up to 4096 names' values with
+     no byte bound, so a slot whose page passes the limit could stop a
+     restarted node catching up, whatever the cap on one value. Unproven;
+     test it beside the first, and raise it with Dannan.
   1b. `LLMS.yaml` in the repository root, committed with 0.3.0 (Standing
      orders), following the coordinating session's
      `build/llms-yaml-order.md`: linked from README.md, checked against the
@@ -109,7 +117,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 - Every project keeps an `LLMS.yaml` in its repository root, written from
   its own session's knowledge and committed with its next release (the
-  maintainer, through the coordinating session, 2026-12-10).
+  maintainer, through the coordinating session, 2026-12-10). A schema
+  improvement found on the way goes to the format's own session with what it
+  is, a real example and who would use it; until the maintainer has reviewed
+  it, such a field begins with `x-`. No work waits for the answer.
 
 ## Decisions
 
