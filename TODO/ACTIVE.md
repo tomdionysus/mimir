@@ -33,16 +33,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      forgotten accept with it: two values chosen for one name. It needs the
      restart, the recovery and the second commit all inside one proposer's
      deadline (5 s by default), so the live nodes' restarts of over 30 s are
-     unlikely to meet it. Write the test. Dannan is asked the same for its
-     `recover()`; no answer yet.
+     unlikely to meet it. Dannan's session agrees, by reading. Write the test.
   3. The fix. (a) Names from as many peers as meet every majority (n - q + 1
      of the others: both, of three), paged from each, their union read at a
      majority. Until they answer, the node does not vote, and says so in its
-     log and status. (b) Proposed for the second case, to be checked with
-     Dannan: gather no names until longer than the longest proposer's
-     deadline has passed since this node's start, so every attempt that
-     counted a forgotten accept or promise has ended, and what it committed
-     is on a peer and listed.
+     log and status. (b) A peer lists every name it holds any state for,
+     promises and tombstones included (the store's `load` with every name, not
+     `each_held`), so the read passes a late accept's ballot. (c) No names
+     are gathered until longer than the longest proposer's deadline after
+     this node's start: a 0.2.0 peer still sends the short list during a
+     rolling upgrade, and a promise given before the restart can be counted
+     by a proposer still preparing, which (a) and (b) do not cover.
   4. Gate: the new tests seen to fail on 0.2.0; then the release suite, TSan
      and ASan over the whole suite, the package. Tag, stage the debs, sha256s
      to the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
