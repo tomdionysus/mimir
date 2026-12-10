@@ -44,7 +44,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      simulated network does not apply the session limits, so
      `ClusterValueSize` passing proves nothing here. Memory is measured in
      the same run: the live nodes' 1 GiB cap may not hold such a value's
-     copies.
+     copies. The script is `build/value-probe.sh`, in place on node-a under
+     `/root/mimir-work/value-probe`, waiting for two cores (2026-12-10).
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's contract once Dagda gives its header.
   3. `docs/compatibility.md`, command by command against Valkey 8.1.1, from
