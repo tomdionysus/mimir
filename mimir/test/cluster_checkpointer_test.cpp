@@ -167,6 +167,39 @@ TEST(ClusterCheckpointer, AFailedWriteKeepsItsShardsForTheNextTurn) {
   EXPECT_TRUE(status.last_error.empty());
 }
 
+// A shard past the store's largest object does not hold the others back, and
+// is not written again until it changes.
+TEST(ClusterCheckpointer, AShardTooLargeIsCountedAndWaitsForItsNextChange) {
+  Bed bed;
+  bed.put(3, "k", "v", 9);
+  bed.put(4, "big", "v", 9);
+  bed.checkpoints.too_large = {4};
+  bed.checkpointer.start();
+  bed.turn();
+  ASSERT_EQ(bed.checkpoints.writes.size(), 1u);
+  ASSERT_EQ(bed.checkpoints.writes[0].size(), 1u);
+  EXPECT_EQ(bed.checkpoints.writes[0][0].shard, 3u);
+  auto status = bed.checkpointer.status();
+  EXPECT_EQ(status.writes, 1u);
+  EXPECT_EQ(status.checkpoints, 1u);
+  EXPECT_EQ(status.dirty, 0u);
+  EXPECT_EQ(status.too_large, 1u);
+
+  bed.turn();
+  EXPECT_EQ(bed.checkpoints.writes.size(), 1u);
+
+  // It shrinks, and is kept.
+  bed.checkpoints.too_large.clear();
+  bed.put(4, "big", "", 10);
+  bed.turn();
+  ASSERT_EQ(bed.checkpoints.writes.size(), 2u);
+  ASSERT_EQ(bed.checkpoints.writes[1].size(), 1u);
+  EXPECT_EQ(bed.checkpoints.writes[1][0].shard, 4u);
+  status = bed.checkpointer.status();
+  EXPECT_EQ(status.checkpoints, 2u);
+  EXPECT_EQ(status.too_large, 0u);
+}
+
 TEST(ClusterCheckpointer, AStoreNotReadyWritesNothingAndLosesNoChange) {
   asio::io_context io;
   HeldTime time{io};

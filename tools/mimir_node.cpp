@@ -326,6 +326,7 @@ int main(int argc, char** argv) {
     // Dagda's node, prepared before the Dannan node starts (its message types)
     // and opened once it has, on this thread: opening waits on the disk.
     std::unique_ptr<dagda::Node> store;
+    size_t largest_object = 0;
     if (persist_data) {
       std::filesystem::create_directories(*persist_data);
       dagda::NodeOptions options;
@@ -339,6 +340,7 @@ int main(int argc, char** argv) {
       admission.foreground_reserve_bytes = 16ull << 20;
       options.admission = admission;
       options.ledger_cache_bytes = 16ull << 20;
+      largest_object = options.store.extent_size;
       store = std::make_unique<dagda::Node>(node->context(), std::move(options), dagda::Node::OpenLater{});
     }
     node->start();
@@ -348,7 +350,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<mimir::cluster::Checkpointer> checkpointer;
     std::unique_ptr<mimir::cluster::Restorer> restorer;
     if (store) {
-      checkpoints = std::make_unique<mimir::cluster::DagdaCheckpointStore>(store->context(), self, node->context().time());
+      checkpoints = std::make_unique<mimir::cluster::DagdaCheckpointStore>(store->context(), self, node->context().time(), largest_object);
       checkpointer = std::make_unique<mimir::cluster::Checkpointer>(
           space->store(), [&space] { return space->take_changed(); }, *checkpoints, node->context().time(), logger.child("checkpoint"), checkpointer_settings);
       checkpointer->start();
@@ -387,6 +389,7 @@ int main(int argc, char** argv) {
             {"mimir_checkpoint_failures", std::to_string(status.failures)},
             {"mimir_checkpoint_checkpoints", std::to_string(status.checkpoints)},
             {"mimir_checkpoint_dirty_shards", std::to_string(status.dirty)},
+            {"mimir_checkpoint_too_large_shards", std::to_string(status.too_large)},
             {"mimir_checkpoint_last_written_ms", status.last_written_ms ? std::to_string(*status.last_written_ms) : "-1"},
             {"mimir_checkpoint_last_error", status.last_error},
         };

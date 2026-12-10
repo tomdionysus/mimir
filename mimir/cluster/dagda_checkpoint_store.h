@@ -37,11 +37,12 @@ inline constexpr char checkpoint_space[] = "mimir.checkpoints";
 class DagdaCheckpointStore final : public CheckpointStore {
  public:
   // Writes through `store` as node `self`, timing its deadlines by `time`.
-  // Each outlives this.
-  DagdaCheckpointStore(dagda::Context& store, dannan::identity::NodeId self, dannan::Time& time);
+  // Each outlives this. `largest` is the most bytes `store` keeps as one
+  // object, its extent.
+  DagdaCheckpointStore(dagda::Context& store, dannan::identity::NodeId self, dannan::Time& time, size_t largest);
 
   // Fails, saying why, on the first object not kept on a majority of its
-  // copies, on bytes past Dagda's largest object, or on a commit refused; the
+  // copies, or on a commit refused; the
   // objects already written are then named by nothing, and Dagda's collector
   // frees them.
   void write(std::vector<CheckpointWrite> checkpoints, std::chrono::milliseconds deadline, boost::asio::any_io_executor executor, Written done) override;
@@ -67,6 +68,7 @@ class DagdaCheckpointStore final : public CheckpointStore {
   dagda::Context& _store;
   const dannan::identity::NodeId _self;
   dannan::Time& _time;
+  const size_t _largest;
   mutable dannan::contract::Mutex _mutex;
   std::optional<dagda::heads::SpaceId> _space DANNAN_GUARDED_BY(_mutex);
   // The names the last converge() fixed; none before one has.

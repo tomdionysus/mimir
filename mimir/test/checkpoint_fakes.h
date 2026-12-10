@@ -11,6 +11,7 @@
 #include <boost/asio/post.hpp>
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,7 +58,8 @@ class HeldTime final : public dannan::Time {
   StoodTime _source;
 };
 
-// Writes are kept, or refused with `refuse`; reads answer from `named`, the
+// Writes are kept, but for the shards in `too_large`, or all refused with
+// `refuse`; reads answer from `named`, the
 // newest checkpoints by shard, or are refused with `refuse_converge` and
 // `refuse_read`.
 class FakeCheckpoints final : public CheckpointStore {
@@ -67,7 +69,16 @@ class FakeCheckpoints final : public CheckpointStore {
     CheckpointsWritten outcome;
     outcome.written = refuse.empty();
     outcome.why = refuse;
-    if (outcome.written) writes.push_back(std::move(checkpoints));
+    if (outcome.written) {
+      std::vector<CheckpointWrite> kept;
+      for (auto& checkpoint : checkpoints) {
+        if (too_large.contains(checkpoint.shard))
+          outcome.too_large.push_back(checkpoint.shard);
+        else
+          kept.push_back(std::move(checkpoint));
+      }
+      writes.push_back(std::move(kept));
+    }
     boost::asio::post(executor, [done = std::move(done), outcome] { done(outcome); });
   }
 
@@ -87,6 +98,7 @@ class FakeCheckpoints final : public CheckpointStore {
   }
 
   std::string refuse;
+  std::set<dannan::agree::Slot> too_large;
   std::vector<std::vector<CheckpointWrite>> writes;
   std::vector<std::chrono::milliseconds> deadlines;
 

@@ -34,11 +34,14 @@ struct CheckpointWrite {
   uint64_t names = 0;
 };
 
-// What a write came to: every checkpoint of the turn kept and named, or none
-// named, with why.
+// What a write came to: every checkpoint of the turn kept and named but those
+// in `too_large`, or none named, with why.
 struct CheckpointsWritten {
   bool written = false;
   std::string why;
+  // Shards whose checkpoint is past the most the store keeps as one: writing
+  // the same bytes again would never succeed.
+  std::vector<dannan::agree::Slot> too_large{};
 };
 
 // Whether this node's view of every node's names is fixed for reading.
@@ -70,7 +73,8 @@ class CheckpointStore {
 
   // Keeps each checkpoint's bytes durably on a majority of their copies, then
   // names them all as this node's newest in one step: a name never points at
-  // bytes not yet kept. `done` is posted to `executor` once, by the deadline.
+  // bytes not yet kept. One too large to keep is left out, and the rest are
+  // written. `done` is posted to `executor` once, by the deadline.
   // Waits on the network and the devices.
   virtual void write(std::vector<CheckpointWrite> checkpoints, std::chrono::milliseconds deadline, boost::asio::any_io_executor executor, Written done) = 0;
 
