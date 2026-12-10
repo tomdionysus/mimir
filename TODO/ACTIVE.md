@@ -177,33 +177,28 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      keeps a count of drops, so that a bar left far ahead by a fast node blocks
      no key (agreed). Nothing removes a record in 0.2.x, so the count never
      starts over; all seven places that build the next record must carry it. Now: the tests,
-     in their own worktree (`build/wt-0.2.2`, `feature/applied-once`, level
-     with 0.2.1's tip, nothing of 0.2.2 written yet), without cores until
-     0.2.1 is staged. How they are made, settled from reading:
-     - A new file, `mimir/test/command_applied_once_test.cpp`: two databases
-       over one store of records, each with its own io context and
-       `SteppedWall`, behind a fake of `command::Agreements` like `Registers`
-       in `command_agreement_test.cpp`. Its `change` must run the change
-       function again inside one call, as Dannan does, with a hook between the
-       runs for the suspend and the other node's write: `Database::decided`
-       does not propose again past 15 s, so a fake that only reports unknown
-       never reaches the fault. Its `change_keys` commits too.
-     - They use only what 0.2.1's headers have, so that they compile and fail
-       on its code. The reserved entry is found as 0.2.1 reads it, by its
-       issue time, through a copy of 0.2.1's decode and `note_applied`. One
-       addition goes in first, unused: a port method for whether this node's
-       clock is in bounds, true by default.
-     - New writes past a bar an hour ahead already succeed on 0.2.1, so that
-       test is seen failing against a build that asks the bar alone.
-     - Several keys: an id found in any record is answered with its first
-       reply; unknown only when every record has dropped it (`LMOVE` shows a
-       second run).
-     - `FUNCTION LOAD` tried again after its id is dropped is told unknown, not
-       that the library exists: the system records follow the rule too.
-     - In `cluster_recovery_test.cpp`: a restarted node holds the bar and the
-       count.
-     - `Database` takes a monotonic clock (`DatabaseSettings::time`), which the
-       rule's 15 s must ask as well as the wall clock.
+     in their own worktree (`build/wt-0.2.2`, `feature/applied-once`), without
+     cores until 0.2.1 is staged.
+     - Written, not built or run (1f55714, local, not pushed):
+       `mimir/test/command_applied_once_test.cpp`, 19 tests over two databases
+       and one store of records as bytes, covering the design's 1 to 6, 7 but
+       for the restart, and 8. The port's `clock_in_bounds()` (true by
+       default) is there, and nothing asks it yet.
+     - Left to write: in `cluster_recovery_test.cpp`, a restarted node holds
+       the bar and the count (step every host's `clock` 121 s between two
+       nodes' writes, restart node 2, then decode `held(2, key)->value`); in
+       `cluster_space_test.cpp`, with the fix, that the real
+       `clock_in_bounds()` follows Dannan's judgement.
+     - Then run once on 0.2.1's code and note which fail. Those that should
+       pass there: an operation still held answers late; the bar far ahead
+       blocks no new write; a try newer than what was dropped; the long
+       blocking pop; a script's record without a bar. The second and third are
+       seen failing against a build that asks the bar alone.
+     - Then the fix. `Database` asks its monotonic clock
+       (`DatabaseSettings::time`) for the rule's 15 s as well as the wall
+       clock. A blocking pop's times and lowest count start when it is served,
+       not when it began to wait. The bar's entry may live in fields of
+       `cluster::Record` in memory: the tests look only at the stored bytes.
      The changelog says that a node over 2 s off
      refuses writes, and the install notes to check the clocks first.
      **0.2.3, after 0.2.2 and before 0.3.0** (the coordinating session): the
@@ -323,6 +318,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **0.2.2's two replies (2026-12-10).** Unknown: `-CLUSTERDOWN whether this
+  write was applied is not known`. A first try on a node whose clock is out of
+  bounds: `-CLUSTERDOWN this node's clock does not agree with the cluster's;
+  nothing was written`, with nothing proposed. Both keep `CLUSTERDOWN`, which
+  a write that was not agreed already answers.
 - **0.3.0 ships with the largest value measured as safe; Redis's 512 MiB
   follows in the next release (the coordinating session, 2026-12-10).** Why:
   Dagda's collector cannot yet see that a committed record refers to separate
