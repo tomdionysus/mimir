@@ -82,8 +82,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      then values stay inline, and the record's format leaves room for a list
      of references. To do: a safe inline size, measured between 8 and 64
      MiB, and why 64 fails. No document promises 512 MiB until it works.
-     **Open, for the maintainer:** does 0.3.0 wait for values that large, or
-     ship with a lower stated limit? Ask with the 0.2.1 install question.
+     **0.3.0 does not wait for it** (Decisions). For 0.3.0: a value over the
+     safe limit is refused at once, before anything is proposed, with an
+     error naming the limit; so is whatever grows one past it (APPEND,
+     SETRANGE, and the rest); say what a large set or sorted set does. The
+     limit comes from the measurement with a margin for a slow link between
+     sites, and is documented as a temporary difference from Redis.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's header, which Dagda has written and not merged
      (its branch `feature/durable-store`; it may still change). `max_value_bytes`
@@ -158,6 +162,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **0.3.0 ships with the largest value measured as safe; Redis's 512 MiB
+  follows in the next release (the coordinating session, 2026-12-10).** Why:
+  Dagda's collector cannot yet see that a committed record refers to separate
+  objects, so it could delete them. The maintainer's ruling on the limit
+  stands; only its release is later. The coordinating session is telling the
+  maintainer, who may change the order.
 - **0.2.1 comes before 0.3.0 (the coordinating session, 2026-12-10)**, from
   the 0.2.0 tag, holding the recovery fix alone. Why: the defect is in the
   version the live nodes run, and 0.3.0 waits on Dagda.
