@@ -2,6 +2,16 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## Checkpoints stopped, two restore defects proven (2026-12-10, feature/checkpoints)
+
+The maintainer holds 0.3.0 for Dagda's durable store, so checkpoints are not
+released and the work stops here. Its last run, two new tests on node-a
+(Release, Dannan 0.14.1, Dagda 0.8.2), failed both as written to: two nodes
+restarted beside a running third had not restored 120 s after the third was
+restarted as well, and two restored nodes were voting while the third still
+merged. The fix is written and stashed, never built. Not done: a last
+checkpoint at a clean stop, the full gate, sanitizers.
+
 ## One large shard no longer stops a node's checkpoints (2026-12-10, feature/checkpoints)
 
 Proven first: with one shard over 16 MiB, Dagda 0.8.2 refused the object

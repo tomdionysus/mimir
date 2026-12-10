@@ -20,126 +20,62 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   DUMP and a read by type, run on the node against loopback 6390): 125
   keys, 73 strings, 34 sets, 18 sorted sets, in `build/export/` (ignored by
   git, mode 600) with its reader `build/export/read_store.py`.
-- **Next: Dagda's DurableStore, built by Dagda straight after 0.8.3 (the
-  maintainer, 2026-12-10; order confirmed by the coordinating session).** It
-  takes MemoryStore's place in `Space`, and checkpoints go. Dagda has
-  taken Mimir's additions (2026-12-10): `fresh`, default false; a slot's
-  names in pages, resumable, values within a byte bound; the small-value
-  bound as an option. After a failed sync it refuses every keep and is not
-  ready until reopened. Each keep costs one fsync for now, and a large keep
-  holds up small ones, because Dannan serves one request at a time per
-  space; Dagda has raised it there. Work for Mimir then: `Space` and
-  `Agreements` off `MemoryStore::each_held`/`set_ready`, and Dannan's
-  agreement suite and Mimir's cluster suite run against the new store.
-- **In progress: checkpoints, 0.3.0, the stopgap (the maintainer, 2026-12-08,
-  "Checkpoints now"; kept on 2026-12-10 until DurableStore lands).** On
-  `feature/checkpoints` at a21b02b; the design is
-  `TODO/2026-12-08-checkpoints.md`. Develop on Dagda 0.8.2. The final gate
-  waits for Dagda's next debs: 0.8.3's package build failed the test of its
-  own fix (convergence after a long split), cause unknown, and the fixed
-  version may be 0.8.4. Nothing is built against the 0.8.3 tag; the
-  coordinating session says when debs are staged (2026-12-10). Done: the codec, the
-  Checkpointer and its Dagda adapter, the root and package (custody sealed
-  by postinst), and the restore path (40 tests on node-a and a one-node
-  restart smoke). Next, in order:
-  1. Design tests 1 and 3 to 8 are written and run
-     (`mimir/test/cluster_persistence_test.cpp`; Dagda 0.8.2, Dannan 0.14.1,
-     2026-12-10): nine of ten pass, over two runs (logs
-     `/root/mimir-work/dev/persist-1.log` on node-b, `persist-2.log` on
-     node-a). Not committed: `TwoNodesCatchUpFromTheOneStillReady` fails, and
-     is to be rewritten for 1d. To explain: on node-b
-     `OneNodeCatchesUpFromItsPeersAndReadsNoCheckpoint` took 242 s, and
-     `TheNewestOfEachNameWins...`, 3.4 s on node-a, was unfinished after some
-     45 s; contention with another job on the same cores is possible, not shown.
-     The next full run on cores of our own says which.
-  1a. The value cap (the coordinating session, 2026-12-10: settle it in
-     0.3.0). The code accepts 512 MiB (`mimir/cluster/register.cpp`), the
-     ruling is 256 MiB. Dannan, from reading and not from a run: at the
-     default `SessionLimits` an accept over 120 MiB is never sent, and the
-     change answers "not committed within the deadline". Dannan advises
-     about 8 MiB at most. Both `ClusterValueSize` tests pass (121 MiB, and
-     16 values of 10 MiB in one shard), but they prove nothing about this:
-     Dannan's simulated network does not apply the session limits. Next: a
-     real three-node cluster on loopback in the dev container, made as
-     `tools/differential.sh` makes its own, writing values of 8, 64, 100 and
-     121 MiB with `valkey-cli -x`, then restarting one node over a shard past
-     120 MiB. Then the cap is the maintainer's to change (AskUserQuestion):
-     recommend lowering it, with a clear refusal. It bounds the encoded
-     record, not the argument (`SET k v GET` keeps the old value as its
-     reply). Put Dagda's 16 MiB largest object to the maintainer with it:
-     a shard above that is not checkpointed in 0.3.0. The largest of the
-     125 exported entries is under 34 KB.
-  1b. `LLMS.yaml` in the repository root, committed with 0.3.0 (Standing
-     orders), following the coordinating session's
-     `build/llms-yaml-order.md`: linked from README.md, checked against the
-     released schema on the Mac only, never in CMake, the suite or the
-     package; then three short answers to the format's own session. It must be
-     detailed (the maintainer, 2026-12-10), and the coordinating session
-     reads it before the tag. Drafted 2026-12-10; before it is committed,
-     check its persistence claims against the tests and add the value cap
-     once ruled. It refers and does not contain (the maintainer,
-     2026-12-10): one entry per contract, a conformance note of a sentence.
-     Gap found: no document lists command by command what is covered,
-     changed and refused against Valkey 8.1.1. Write
-     `docs/compatibility.md` from the command table and the rulings, and
-     point the manifest and the README's Limits at it.
-  1c. README Limits and `docs/overview.md` are reworded in the tree, not
-     committed: Limits is to follow 1d to 1g (the operator step for two lost
-     nodes; a shard over 16 MiB is skipped and counted, the rest kept).
-  1d. **Two of three nodes losing their memory while the third runs leaves
-     the cluster stuck** (proven: not caught up after 60 s). By reading
-     (2026-12-10), restarting the third does not free the other two either:
-     once `Agreements::recover` has seen a ready peer, its `retry` goes back
-     to `recover_shard` and never to `probe`. Fix: with a restore given,
-     `retry` probes again. Dannan's answer (from reading, not tested): a
-     merge beside the running third node is unsafe, so the operator stops it
-     cleanly and starts it again, and all three restore. Test first: rewrite
-     `TwoNodesCatchUpFromTheOneStillReady` so that the two wait, then the
-     third restarts and every key it held is on all three. Document the step.
-     For the maintainer: a write committed on the two lost nodes alone, after
-     their last checkpoints, is lost though it was acknowledged.
-  1e. **A clean stop takes no final checkpoint** (found by reading). Design,
-     Dannan's order (2026-12-10, from reading 0.14.1, the same in 0.15.0):
-     - `Space::close(done)`: in `Space::Marked`, under one mutex, keeps are
-       refused from now on (`Kept{}`, `need_whole` empty, posted, never
-       inline), `ready()` is false and `caught_up()` goes no further; `done`
-       is posted once every keep already admitted has ended. The inner store
-       stays ready, so the `shard_names` answer still says ready and no other
-       node restores before this one's last checkpoint: keep it so.
-     - `Checkpointer::finish(done)`: after any turn in flight, one last turn,
-       then closed; `done` gets a `CheckpointsWritten`.
-     - `tools/mimir_node.cpp` and the persistence fixture's `down()`: the
-       restorer stopped, the space closed, the last turn, within a bound;
-       then Dagda, then Dannan. A failed or late last turn is logged as an
-       error: this stop was not clean.
-     The last node of a whole-cluster stop cannot keep its checkpoint on a
-     majority; no committed write depends on it, the others having kept
-     theirs after they stopped voting.
-  1g. **A restored node votes before the others have merged** (found by
-     reading 2026-12-10, not yet proven): `finish_recovery` calls
-     `set_ready()` as soon as its own restore ends, against Dannan's
-     condition. A node that has not yet asked then sees it ready, tries to
-     catch up from it alone, and is stuck as in 1d. Fix: a node whose merge is
-     kept answers `restored` instead of `not_ready`, and votes once every
-     other member answers `restored` or any answers ready (a ready one saw
-     all of them restored). `restored` counts as not ready for the choice to
-     restore. A silent member is waited for. Test first: node 2's checkpoint
-     reads held back, and nodes 0 and 1 must not become ready. Tell Dannan
-     the rule and ask for a check of it.
-  Next, in order: 1g and 1d together (one change to `agreements.cpp`), then
-  1e, all tests first in `mimir/test/cluster_persistence_test.cpp` (needs two
-  cores; the warm tree is on node-a), then 1a's probe.
-  2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
-     16 MiB largest object, the bound on one shard's checkpoint (told
-     2026-12-09).
-  3. On Dagda 0.8.3: the gate, sanitizers and fuzzing once, squash onto
-     develop, release 0.3.0 (the maintainer publishes the debs). Never
-     install 0.8.3 on a build server's host until the coordinating session
-     lifts its hold (Lugh's and Ilmarinen's builds need 0.8.2 there); unpack
-     its debs under `/root/mimir-work` or inside the throwaway container.
-  4. Export the site's keys again, then upgrade live-a to live-c one at a
-     time; prove a whole-cluster restart keeps the keys; tell the hosted site
-     and the coordinating session.
+- **0.3.0 is the durable store (the maintainer, 2026-12-10, through the
+  question tool: "Hold 0.3.0 for the durable store").** Checkpoints are not
+  released. The live nodes stay on 0.2.0, in memory only: restarting all
+  three loses every key, and so may losing two. Until then the site's
+  protection is the export, and one node restarted at a time.
+- **The durable store is Dagda's to build**, straight after its 0.8.3 fix.
+  It takes MemoryStore's place in `Space`. Dagda has taken Mimir's additions
+  (2026-12-10): `fresh`, default false; a slot's names in pages, resumable,
+  values within a byte bound; the small-value bound as an option. After a
+  failed sync it refuses every keep and is not ready until reopened. Each
+  keep costs one fsync for now, and a large keep holds up small ones, because
+  Dannan serves one request at a time per space; Dagda has raised it there.
+- **Next for Mimir, in order:**
+  1. The value limit is Redis's, 512 MiB (Decisions). The code already
+     accepts that; what carries and keeps it does not, as far as reading
+     shows: Dannan says an accept over 120 MiB is never sent at default
+     `SessionLimits`, and DurableStore's agreed bound is 256 MiB. Both are
+     asked to say what 512 MiB needs. Mimir measures it: a real three-node
+     cluster on loopback in the dev container, made as
+     `tools/differential.sh` makes its own, 8, 64, 100, 121 and 512 MiB with
+     `valkey-cli -x`, then one node restarted over a shard past 120 MiB. The
+     simulated network does not apply the session limits, so
+     `ClusterValueSize` passing proves nothing here. Memory is measured in
+     the same run: the live nodes' 1 GiB cap may not hold such a value's
+     copies.
+  2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
+     against DurableStore's contract once Dagda gives its header.
+  3. `docs/compatibility.md`, command by command against Valkey 8.1.1, from
+     the command table and the rulings; README's Limits and `LLMS.yaml` point
+     at it. README, `docs/overview.md` and `LLMS.yaml` are changed in the
+     tree, not committed, and describe checkpoints: rewrite their persistence
+     parts for the durable store.
+  4. `LLMS.yaml`, committed with 0.3.0 and linked from README, following the
+     coordinating session's `build/llms-yaml-order.md` (checked on the Mac
+     only; it refers and does not contain). The coordinating session gets its
+     path before the tag; three short answers go to the format's own session.
+  5. With DurableStore in: Dannan's agreement suite, the cluster suite and the
+     persistence tests against it; the gate, sanitizers and fuzzing once;
+     squash onto develop; release (the maintainer publishes the debs). Never
+     install Dagda 0.8.3 on a build server's host until the coordinating
+     session lifts its hold; nothing is built against the 0.8.3 tag.
+  6. Export the site's keys again, upgrade live-a to live-c one at a time,
+     prove a whole-cluster restart keeps the keys, tell the hosted site and
+     the coordinating session.
+- **Stopped: `feature/checkpoints`.** What it holds is in COMPLETED.md; the
+  design is `TODO/2026-12-08-checkpoints.md`. Still of use:
+  - `mimir/test/cluster_persistence_test.cpp`, in the tree, not committed:
+    the whole-cluster restart tests carry over to DurableStore, where two
+    nodes restarting beside a running third must come back by themselves.
+    `OneNodeCatchesUpFromItsPeersAndReadsNoCheckpoint` once took 242 s on
+    node-b, unexplained; watch it on cores of our own.
+  - Two defects proven there on 2026-12-10 (node-a), both in the checkpoint
+    restore only: two nodes restarted beside a running third never restore,
+    even after the third restarts too; and a restored node votes before the
+    others have merged. An untested fix is `stash@{0}` ("restore barrier and
+    repeated probe"). Neither is in a release.
 - Settled (the coordinating session, 2026-12-08): another session's
   install moved dannan-tools on all three nodes from 0.12.4 to 0.14.1. Mimir
   does nothing about it; the coordinating session takes it up with that
@@ -193,12 +129,21 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   committed write. A merge without the restart would need nodes to stand
   down in a running process, which Dannan lacks; not asked for.
 
-- **DurableStore's shape, as Mimir answered it (2026-12-10).** Values to
-  256 MiB, over 4 MiB split into chunks under one commit frame: agreed, as
-  it keeps the ruling. Mimir asked that a store with no files is not ready
-  unless the host says the space is new. Why: a node upgraded from the
-  memory store has voted before, and an empty store that votes at once could
-  help commit two values for one name.
+- **0.3.0 waits for the durable store (the maintainer, 2026-12-10).** Asked
+  whether 0.3.0 may ship checkpoints with an operator step that can lose
+  about the last second of writes when two of three nodes lose their memory,
+  the maintainer chose "Hold 0.3.0 for the durable store". This replaces
+  "Ship 0.3.0 as the stopgap" of the same day.
+- **The value limit is the same as Redis's (the maintainer, 2026-12-10:
+  "What does Redis accept? It needs to be the same.").** That is 512 MiB,
+  proto-max-bulk-len's default. It replaces the 256 MiB cap of 2026-12-08, and
+  Dannan and Dagda are asked to carry it.
+- **DurableStore's shape, as Mimir answered it (2026-12-10).** Over 4 MiB a
+  value is split into chunks under one commit frame. Its bound was agreed at
+  256 MiB, and is now asked to be 512 MiB. Mimir asked that a store with no
+  files is not ready unless the host says the space is new. Why: a node
+  upgraded from the memory store has voted before, and an empty store that
+  votes at once could help commit two values for one name.
 
 - **basemind stays at 0.26.0 (the coordinating session, 2026-12-10)**: 0.34.0
   has no build for this machine. Use its command line while the session's
@@ -206,11 +151,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 - **The durable store is Dagda's, built next (the maintainer, 2026-12-10:
   "You need to implement the Dagda based store, not just silly checkpoints,
-  ASAP"; then "Dagda builds it next" and "Ship 0.3.0 as the stopgap").**
+  ASAP"; then "Dagda builds it next").**
   Dagda builds `DurableStore` to its agreed design ahead of its other work;
-  Mimir neither writes it nor keeps a store of its own (the stack's rule 3),
-  and ships checkpoints in 0.3.0 meanwhile because the site's only copy is
-  in memory now. Why: ruling 43 puts persistence in Dagda, and checkpoints
+  Mimir neither writes it nor keeps a store of its own (the stack's rule 3).
+  Why: ruling 43 puts persistence in Dagda, and checkpoints
   lose the last second's writes.
 
 - **Key custody is sealed by the package (the maintainer, 2026-12-08:
@@ -254,7 +198,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   interim's recovery point.
 
 - **Persistence now, by checkpoints to Dagda (the maintainer, 2026-12-08:
-  "It needs done, now"; then "Checkpoints now").** Mimir 0.3.0 links Dagda
+  "It needs done, now"; then "Checkpoints now").** Superseded on
+  2026-12-10: checkpoints are not released. Mimir 0.3.0 links Dagda
   0.8.2. Each node checkpoints its shards to Dagda Objects at `replicated`,
   with the head in a Dagda register, within about a second of a change.
   After a whole-cluster loss it restores the newest checkpoints, losing at
@@ -292,10 +237,6 @@ The maintainer's standing orders, relayed by the coordinating session on
     list, commit notices, restart catch-up, the node program and settings)
     **with the move to Dannan 0.15.0**, when the root changes anyway. Why:
     one break of the settings and the root, not two.
-  - **Values are capped at 256 MiB** (proto-max-bulk-len), a documented
-    difference from Valkey's 512 MB, so Dagda's DurableStore holds values
-    whole and no value-less form is asked of it. Applied with stage 5's
-    work, or sooner if the code is touched.
   - **Admitting a node is Dannan's, as a thin policy**: Dannan's placement
     calls `Agreement::transfer()` for each slot whose set changes, new
     acceptors caught up first; proposers keep a slot's recorded set until
