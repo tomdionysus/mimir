@@ -2,6 +2,16 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-10: squashed branches deleted from both servers
+
+Each had exactly the files of its squash commit (checked), and was deleted by
+name from GitHub, the forge and the local repository:
+
+- `feature/dannan-0.14.1`, tip 3f328f9265e00337c7bb32eec63606e1ee12f20b, one
+  commit, squashed as 88f2449.
+- `feature/release-0.2.0`, tip c9923beb80260df3340addc3f825114b81e23e8f, 13
+  commits, squashed as f376aa3 (0.2.0).
+
 ## 2026-12-10: 0.2.0's amd64 packages built and staged
 
 - GitHub run 48629847500, once, at the 0.2.0 tag (f376aa3), Dannan 0.14.1:

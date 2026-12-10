@@ -227,10 +227,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   push what the forge lacks, never forced; delete by name, on both, a branch
   whose tip is an ancestor of develop or main, its name and tip recorded
   first. Compared 2026-12-10: every branch and tag is at the same commit on
-  both, and nothing is completely merged. Squashed, so kept until the
-  maintainer answers: `feature/dannan-0.14.1` (3f328f9, squashed as 88f2449)
-  and `feature/release-0.2.0` (c9923be, squashed as f376aa3), each with
-  the same tree as its squash.
+  both. A squashed branch is deleted too, once it is checked to have its
+  squash commit's files ("Delete after a check", the maintainer, the same
+  day). The deleted are in COMPLETED.md.
 
 ## Decisions
 
