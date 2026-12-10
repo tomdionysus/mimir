@@ -48,13 +48,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      more at the tag and add `manifest` for them if they are there. The
      documents' two gaps (clocks, amd64) are closed: README "Clocks" and
      `LLMS.yaml` say what the code does, read and not tested. The tip
-     differs from the gated e280e6e in `README.md`, `LLMS.yaml`, `docs/overview.md` and
-     `docs/packaging.md` only, so no gate is rerun. The lock promise is
+     differs from the gated e280e6e in documents only (`README.md`,
+     `CHANGELOG.md`, `LLMS.yaml`, `docs/overview.md`, `docs/packaging.md`), so no gate is rerun. The lock promise is
      now conditional on the clocks agreeing. The amd64 libdannan0.14 and
      libdannan-dev 0.14.1 are on the apt site (the coordinating session,
      2026-12-10), so nothing there holds the tag.
-     Then squash, tag, build the package from the tag,
-     stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
+     `CHANGELOG.md` is new, with 0.2.1's fix and its known limits; give the
+     tag's message the same.
+     Then, once fuzzing and the client tests pass, tag it as it is (the
+     coordinating session, 2026-12-10, told of the repeated write below):
+     squash, tag, build the package from the tag, stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
      it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
@@ -164,16 +167,37 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      checks the steady clock, which a suspend does not advance, so the window
      there is the rest of the attempt. For a frozen process it is only the gap
      between a check and the sends. A retry does carry its first issue time.
-     README states the limit. **Told to the coordinating session, whose word on
-     tagging 0.2.1 without the fix is awaited: do not tag before it.**
-     The rule for the fix (Dannan's for 0.15.0, the coordinating session,
-     2026-12-10): an operation not held, issued before the point the record
-     drops at, is refused, not applied, by the same bound that drops, and the
-     client is told the outcome is unknown; a retry keeps its first issue
-     time; an issue time far ahead is refused before it moves the bound, or
-     one bad clock stops the others' writes. The bound can be the newest issue
-     time held less 120 s, with no change of format.
-     **Two clock defects, after 0.2.1 and not in it** (read 2026-12-10, not
+     README and CHANGELOG state the limit. **The fix is 0.2.2, alone, the
+     next work after 0.2.1 and before 0.3.0.** The design goes to the
+     coordinating session before any code: the stored form, and whether 0.2.1
+     and 0.2.2 nodes can run together, since live nodes are upgraded one at a
+     time. Tests first, each seen failing: a node suspended past 120 s with
+     another node's write between, clocks together; clocks apart past the
+     window; one node far ahead while the others' writes still succeed; an
+     attempt that wakes past its 15 s sends nothing more, whichever clock
+     shows it. Asked of Dannan (2026-12-10): whether 0.15.0 checks the deadline
+     before an accept and on a clock that counts a suspend, and whether a
+     change function may decline a late attempt with its outcome unknown.
+     **The rule to start the design from** (Dannan's, on its
+     `feature/admission`, written and not built or run; the coordinating
+     session, 2026-12-10, in place of its first rule, "newest held less
+     120 s"):
+     - The bar is the newest issue time the record has actually dropped. An
+       operation not held, issued no later than the bar, is refused, not
+       applied, and the client is told the outcome is unknown. One far-ahead
+       time then cannot move the bar past everybody.
+     - An issue time more than 5 s past the proposing node's hybrid stamp is
+       refused. The change function runs only on the proposer and the replicas
+       store its bytes, so they cannot differ by it.
+     - A retry keeps its first issue time; both times are from the hybrid
+       clock; a node whose clock is out of bounds does not propose.
+     - The bar has to be stored. The design says which form is chosen, and what
+       a 0.2.1 node does with a record a 0.2.2 node wrote.
+     - Check for Mimir the two limits Dannan names: an operation that an old
+       far-ahead record dropped less than 120 s before the upgrade, and a node
+       proposing with a wrong clock for over 120 s unnoticed by its peers.
+     **Two clock defects; (a) is fixed in 0.2.2, (b) only if the design does it
+     at no extra cost** (read 2026-12-10, not
      run; 0.2.1's README documents them as limits, which is not the fix):
      (a) a retried write can be applied twice when clocks are more than about
      105 s apart: `cluster::note_applied` drops remembered operations by the
@@ -292,6 +316,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   objects, so it could delete them. The maintainer's ruling on the limit
   stands; only its release is later. The coordinating session is telling the
   maintainer, who may change the order.
+- **0.2.1 is tagged without the repeated-write fix, which is 0.2.2 (the
+  coordinating session, 2026-12-10).** Why: 0.2.0, on the live nodes, has the
+  same code, so 0.2.1 makes nothing worse, and it fixes what an ordinary
+  restart can trigger; the fix touches every write and would repeat the gate.
 - **0.2.1 comes before 0.3.0 (the coordinating session, 2026-12-10)**, from
   the 0.2.0 tag, holding the recovery fix alone. Why: the defect is in the
   version the live nodes run, and 0.3.0 waits on Dagda.
