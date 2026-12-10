@@ -443,7 +443,14 @@ The full table is in the audits; the corrections it makes:
   not checked against the deadline, and the steady clock stops in a suspend.
   0.2.1's README warns of it; 0.15.0 checks each answer, a suspend stays a
   limit. Dannan's gap with moved replica sets does not touch Mimir, which
-  never calls `transfer()`.
+  never calls `transfer()`; Dannan has closed it.
+  Dannan, 2026-12-10: `recover()` is fixed and pushed (975ce49 on its
+  `feature/crypto-ports`), 60 of 60 in the affected tests on arm64, its full
+  gate not run and 0.15.0 not tagged. At the repin: give `recover()` a
+  deadline well past `agree::recovery_wait` (11 s), since one within the wait
+  is refused at once; a cluster of one does not wait; an empty slot is caught
+  up too. Whether the clock should count a suspend (CLOCK_BOOTTIME) is still
+  open with Dannan.
 - Dannan 0.15.0 also brings the Suite (the root builds
   `crypto::openssl::StandardSuite` and hands it to the node), custody v2
   (Mimir uses a cluster key file, no custody), HKDF-SHA384 for `derive()`
