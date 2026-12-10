@@ -1,0 +1,83 @@
+#
+# Mimir - The Distributed Database
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
+# A release's Debian packages for amd64, built from its tag when started by
+# hand with a version. The arm64 packages are built on the build servers. Both
+# run `tools/ci.sh package`: the build with its tests, lintian, and the package
+# installed, checked and purged. The packages are the run's artifact; nothing is
+# signed here or sent to the apt repository.
+name: deb
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release's tag, x.y.z
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    name: deb (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: debian:trixie
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        run: |
+          echo "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "not x.y.z" >&2; exit 1; }
+
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends dpkg-dev debhelper git ca-certificates lintian curl
+          curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
+          apt-get update
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0  # the tag, for the package's version
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # apt would take the newest Dannan, past the release's range: install the
+      # newest that debian/control admits first.
+      - name: Install Dannan
+        run: |
+          low=$(sed -nE 's/^ libdannan-dev \(>= ([^)]+)\),?$/\1/p' debian/control)
+          high=$(sed -nE 's/^ libdannan-dev \(<< ([^)]+)\),?$/\1/p' debian/control)
+          test -n "$low"
+          test -n "$high"
+          dannan=$(apt-cache madison libdannan-dev | awk '{print $3}' | while read -r v; do
+            if dpkg --compare-versions "$v" ge "$low" && dpkg --compare-versions "$v" lt "$high"; then echo "$v"; fi
+          done | sort -V | tail -n 1)
+          test -n "$dannan"
+          echo "Dannan $dannan, for >= $low and << $high"
+          apt-get install -y --no-install-recommends "libdannan-dev=$dannan"
+
+      - name: Build, test, lint and install
+        run: tools/ci.sh package
+
+      - name: Check and list the packages
+        run: |
+          test -e "build-deb/mimir_${VERSION}_amd64.deb"
+          test -e "build-deb/mimir-dbgsym_${VERSION}_amd64.deb"
+          cd build-deb && sha256sum ./*_amd64.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-amd64-${{ inputs.version }}
+          path: build-deb/*_amd64.deb
+          if-no-files-found: error
+          retention-days: 7
