@@ -179,15 +179,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      starts over; all seven places that build the next record must carry it. Now: the tests,
      in their own worktree (`build/wt-0.2.2`, `feature/applied-once`), without
      cores until 0.2.1 is staged.
-     - Written, not built or run (1f55714, local, not pushed):
+     - Written, not built or run (1f55714 and af2f2b6, local, not pushed):
        `mimir/test/command_applied_once_test.cpp`, 19 tests over two databases
-       and one store of records as bytes, covering the design's 1 to 6, 7 but
-       for the restart, and 8. The port's `clock_in_bounds()` (true by
-       default) is there, and nothing asks it yet.
-     - Left to write: in `cluster_recovery_test.cpp`, a restarted node holds
-       the bar and the count (step every host's `clock` 121 s between two
-       nodes' writes, restart node 2, then decode `held(2, key)->value`); in
-       `cluster_space_test.cpp`, with the fix, that the real
+       and one store of records as bytes, covering the design's 1 to 8 but for
+       the restart; and the restart, in `cluster_recovery_test.cpp`. The
+       port's `clock_in_bounds()` (true by default) is there, and nothing asks
+       it yet.
+     - Left to write, with the fix: in `cluster_space_test.cpp`, that the real
        `clock_in_bounds()` follows Dannan's judgement.
      - Then run once on 0.2.1's code and note which fail. Those that should
        pass there: an operation still held answers late; the bar far ahead
