@@ -49,8 +49,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      more at the tag and add `manifest` for them if they are there. The
      documents' two gaps (clocks, amd64) are closed: README "Clocks" and
      `LLMS.yaml` say what the code does, read and not tested. The tip
-     (cfddc5a) differs from the gated e280e6e in documents only, so no gate is
-     rerun. The lock promise is
+     (d9bf119, with develop merged in) differs from the gated e280e6e only in
+     documents and the amd64 workflow, so no gate is rerun.
+     `develop` has had an `LLMS.yaml` of its own since 2026-12-10 (bde075a),
+     true of 0.2.0: arm64 only, the restart defect named. The squash must
+     bring 0.2.1's over it, and one "Project map" in the README. The lock promise is
      now conditional on the clocks agreeing. The amd64 libdannan0.14 and
      libdannan-dev 0.14.1 are on the apt site (the coordinating session,
      2026-12-10), so nothing there holds the tag.
@@ -317,6 +320,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **`LLMS.yaml` went to `develop` ahead of 0.2.1, describing 0.2.0
+  (2026-12-10).** Why: the maintainer, relayed: "push a live LLMS.yaml now to
+  default branch on all repos, in one commit". The file describes the branch
+  it is on, so 0.2.1's text waits for 0.2.1.
 - **0.2.2's two replies (2026-12-10).** Unknown: `-CLUSTERDOWN whether this
   write was applied is not known`. A first try on a node whose clock is out of
   bounds: `-CLUSTERDOWN this node's clock does not agree with the cluster's;
