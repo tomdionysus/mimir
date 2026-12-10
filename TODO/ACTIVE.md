@@ -28,8 +28,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. Next: the rest of the gate, once, at 71ac5b5 (the version, and two
-     known limits in the README):
+  4. Next: the rest of the gate, once, at 217556a (the version, two
+     known limits and a warning on suspended nodes in the README):
      check, release, the differential on one node and on three, clang, TSan
      and ASan over the whole suite, fuzzing, the real-client tests.
      `build/gate-0.2.1.sh` runs the steps and clones from the remote; its
@@ -352,6 +352,11 @@ The maintainer's standing orders, relayed by the coordinating session on
   ML-DSA-65 node keys and certificates, no classical path), refusing
   version 2 both ways. Mimir's repin restarts every node of a cluster
   together with new ML-DSA-65 certificates; 0.2.0 stays on 0.14.1 until then.
+- **0.3.0 is built on Dannan 0.14.x, and the live nodes run it before any
+  move to 0.15.0 (2026-12-10).** Why: 0.2.x keeps every key in memory and is
+  upgraded one node at a time; a version on 0.15.0 restarts all three
+  together, which would lose every key not already in the durable store. So
+  DurableStore is needed in a Dagda release that links Dannan 0.14.x.
 - **The update's gate** (the coordinating session, 2026-12-07): one cold
   release build and suite on a build server, no sanitizers; the mimir.service
   deployment left as it is. Why: the mission is the repin only.
@@ -397,11 +402,16 @@ The full table is in the audits; the corrections it makes:
     was met, the values are of one moment, else `transact()` (ruling 45).
   - Walks over held registers skip Dannan's reserved names.
 - Recovery in Dannan 0.15.0: `recover()` waits 11 s itself and reads the
-  union of names, so at that repin Mimir drops its own recovery for it. Asked
-  for: not ready until every slot is done, the recovered values readable, a
-  slot retried when its peers are not ready, and which clock measures a
-  promise's life. 0.2.1's own wait, 12 s, is past its longest call, 10 s
-  (read in the code; Dannan's rule for 0.14.1).
+  union of names, so at that repin Mimir drops its own recovery for it. It
+  gives what Mimir asked for: `ready()` stays false until `caught_up()`,
+  every register is handed to `on_register` first, and a slot nobody answers
+  for is asked again until the caller's deadline. 0.2.1's own wait, 12 s, is
+  past its longest call, 10 s (read in the code). A process paused for
+  longer can still count an old promise on waking: on 0.14.1 an answer is
+  not checked against the deadline, and the steady clock stops in a suspend.
+  0.2.1's README warns of it; 0.15.0 checks each answer, a suspend stays a
+  limit. Dannan's gap with moved replica sets does not touch Mimir, which
+  never calls `transfer()`.
 - Dannan 0.15.0 also brings the Suite (the root builds
   `crypto::openssl::StandardSuite` and hands it to the node), custody v2
   (Mimir uses a cluster key file, no custody), HKDF-SHA384 for `derive()`
