@@ -47,11 +47,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      Dannan's and Dagda's files still answered 404 that evening: look once
      more at the tag and add `manifest` for them if they are there. The
      documents' two gaps (clocks, amd64) are closed: README "Clocks" and
-     `LLMS.yaml` say what the code does, read and not tested. The tip,
-     e3b0015, differs from the gated e280e6e in `README.md`, `LLMS.yaml`, `docs/overview.md` and
-     `docs/packaging.md` only, so no gate is rerun. The documents now name
-     amd64: before the tag, check the apt site serves the amd64 packages
-     Mimir depends on; if not, ask the coordinating session before tagging.
+     `LLMS.yaml` say what the code does, read and not tested. The tip
+     differs from the gated e280e6e in `README.md`, `LLMS.yaml`, `docs/overview.md` and
+     `docs/packaging.md` only, so no gate is rerun. The lock promise is
+     now conditional on the clocks agreeing. The amd64 libdannan0.14 and
+     libdannan-dev 0.14.1 are on the apt site (the coordinating session,
+     2026-12-10), so nothing there holds the tag.
      Then squash, tag, build the package from the tag,
      stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
      it; Dannan 0.14.1.
@@ -153,6 +154,21 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      Dannan before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
+     **Two clock defects, after 0.2.1 and not in it** (read 2026-12-10, not
+     run; 0.2.1's README documents them as limits, which is not the fix):
+     (a) a retried write can be applied twice when clocks are more than about
+     105 s apart: `cluster::note_applied` drops remembered operations by the
+     newer write's issue time, taken from another node's wall clock; (b) a
+     node whose clock is ahead expires keys early for the whole cluster, so a
+     timed lock can have two holders: `Database::speculate_keys` and
+     `speculate_expiry` judge expiry by the proposer's wall clock. First a
+     test of each on the simulated network with clocks apart, seen failing;
+     then a design to the coordinating session. Dannan 0.15.0 (read on its
+     branch) changes neither by itself: `AppliedWindow` drops by the same
+     caller-given time. `transact()` takes the hybrid clock, which gives no
+     stamp on a node more than 2 s off most of the cluster; taking issue
+     times and expiry from that stamp would bound both. 0.14.1 has that
+     clock too, so a fix need not wait for 0.15.0.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's header, which Dagda has written and not merged
      (its branch `feature/durable-store`; it may still change). `max_value_bytes`
