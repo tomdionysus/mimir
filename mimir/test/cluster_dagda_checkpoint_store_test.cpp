@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "dagda/context.h"
+#include "dagda/node.h"
 #include "dagda/test/fixtures/sim_nodes.h"
 #include "mimir/cluster/checkpoint.h"
 #include "mimir/cluster/dagda_checkpoint_store.h"
@@ -35,6 +36,8 @@ using dannan::test::sim::SimNodes;
 using dannan::test::sim::World;
 
 constexpr std::chrono::milliseconds deadline{10000};
+// Dagda's largest object, at its default.
+const size_t largest = dagda::NodeOptions{}.store.extent_size;
 
 template <class T, class Call>
 std::optional<T> call(World& world, Call&& start) {
@@ -86,7 +89,7 @@ TEST(ClusterDagdaCheckpointStore, AWriteIsNamedAndReadOnAnotherNode) {
   nodes.start_all();
   ASSERT_TRUE(dagda::test::run_paced(world, [&] { return everyone_knows_everyone(nodes); }));
 
-  DagdaCheckpointStore store(stores.api(0), nodes.id(0), nodes.node(0).context().time());
+  DagdaCheckpointStore store(stores.api(0), nodes.id(0), nodes.node(0).context().time(), largest);
   const auto at = ballot(7, nodes.id(0));
   const auto wall = nodes.node(0).context().time().unix_ms();
   const auto written = call<CheckpointsWritten>(
@@ -140,14 +143,14 @@ TEST(ClusterDagdaCheckpointStore, AConvergedViewReadsEveryNodesCheckpointOfAShar
   ASSERT_TRUE(dagda::test::run_paced(world, [&] { return everyone_knows_everyone(nodes); }));
 
   for (size_t i = 0; i < 2; ++i) {
-    DagdaCheckpointStore writer(stores.api(i), nodes.id(i), nodes.node(i).context().time());
+    DagdaCheckpointStore writer(stores.api(i), nodes.id(i), nodes.node(i).context().time(), largest);
     const auto value = "from " + std::to_string(i);
     const auto written = call<CheckpointsWritten>(
         world, [&](auto executor, auto done) { writer.write({checkpoint(3, "a", value, ballot(7 + i, nodes.id(i)))}, deadline, executor, done); });
     ASSERT_TRUE(written && written->written) << (written ? written->why : "never answered");
   }
 
-  DagdaCheckpointStore reader(stores.api(2), nodes.id(2), nodes.node(2).context().time());
+  DagdaCheckpointStore reader(stores.api(2), nodes.id(2), nodes.node(2).context().time(), largest);
   // Before a converge there is no view to read from.
   const auto early = call<ShardCheckpoints>(world, [&](auto executor, auto done) { reader.read_shard(3, deadline, executor, done); });
   ASSERT_TRUE(early);
@@ -176,6 +179,49 @@ TEST(ClusterDagdaCheckpointStore, AConvergedViewReadsEveryNodesCheckpointOfAShar
   EXPECT_TRUE(none->checkpoints.empty());
 }
 
+// One checkpoint past Dagda's largest object is left out and said so; the one
+// after it is still kept and named.
+TEST(ClusterDagdaCheckpointStore, ACheckpointTooLargeDoesNotStopTheOthers) {
+  World world(34);
+  NetworkFaults faults;
+  faults.max_delay_ms = 10;
+  SimNodes nodes(world, 3, faults, 0, 0, false);
+  dagda::test::SimStoreOptions options;
+  options.keeps_backend = true;
+  dagda::test::SimStore stores(nodes, options);
+  nodes.start_all();
+  ASSERT_TRUE(dagda::test::run_paced(world, [&] { return everyone_knows_everyone(nodes); }));
+
+  DagdaCheckpointStore store(stores.api(0), nodes.id(0), nodes.node(0).context().time(), largest);
+  const auto at = ballot(7, nodes.id(0));
+  const auto written = call<CheckpointsWritten>(world, [&](auto executor, auto done) {
+    store.write({checkpoint(3, "big", std::string(largest, 'x'), at), checkpoint(9, "b", "two", at)}, deadline, executor, done);
+  });
+  ASSERT_TRUE(written) << "never answered";
+  EXPECT_TRUE(written->written) << written->why;
+  EXPECT_EQ(written->too_large, std::vector<agree::Slot>{3});
+
+  // A converge counts the peers that have the space open, as every node does.
+  for (size_t i = 1; i < 3; ++i) {
+    const auto opened = call<dagda::SpaceOpened>(world, [&](auto executor, auto done) {
+      stores.api(i).registers().open(checkpoint_space, dagda::Context::Registers::defaults(), deadline, executor, done);
+    });
+    ASSERT_TRUE(opened && opened->opened) << (opened ? opened->why : "never answered");
+  }
+  std::optional<ShardCheckpoints> read;
+  for (int attempt = 0; attempt < 100 && !(read && read->read && read->checkpoints.size() == 1); ++attempt) {
+    const auto converged = call<CheckpointsConverged>(world, [&](auto executor, auto done) { store.converge(2, deadline, executor, done); });
+    ASSERT_TRUE(converged) << "never answered";
+    if (!converged->converged) continue;
+    read = call<ShardCheckpoints>(world, [&](auto executor, auto done) { store.read_shard(9, deadline, executor, done); });
+  }
+  ASSERT_TRUE(read && read->read) << (read ? read->why : "never converged");
+  ASSERT_EQ(read->checkpoints.size(), 1u);
+  const auto none = call<ShardCheckpoints>(world, [&](auto executor, auto done) { store.read_shard(3, deadline, executor, done); });
+  ASSERT_TRUE(none && none->read) << (none ? none->why : "never answered");
+  EXPECT_TRUE(none->checkpoints.empty());
+}
+
 // No node keeps a DATA backend, so no object can be kept: nothing is named.
 TEST(ClusterDagdaCheckpointStore, AWriteWhoseObjectsAreNotKeptNamesNothing) {
   World world(32);
@@ -186,7 +232,7 @@ TEST(ClusterDagdaCheckpointStore, AWriteWhoseObjectsAreNotKeptNamesNothing) {
   nodes.start_all();
   ASSERT_TRUE(dagda::test::run_paced(world, [&] { return everyone_knows_everyone(nodes); }));
 
-  DagdaCheckpointStore store(stores.api(0), nodes.id(0), nodes.node(0).context().time());
+  DagdaCheckpointStore store(stores.api(0), nodes.id(0), nodes.node(0).context().time(), largest);
   const auto written = call<CheckpointsWritten>(
       world, [&](auto executor, auto done) { store.write({checkpoint(3, "a", "one", ballot(7, nodes.id(0)))}, deadline, executor, done); });
   ASSERT_TRUE(written) << "never answered";

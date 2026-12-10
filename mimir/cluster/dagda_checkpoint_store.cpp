@@ -16,7 +16,9 @@
 namespace mimir::cluster {
 
 struct DagdaCheckpointStore::Turn {
+  // Those that fit, and the shards of those that do not.
   std::vector<CheckpointWrite> checkpoints;
+  std::vector<dannan::agree::Slot> too_large;
   std::vector<dagda::store::ObjectId> ids;
   dannan::contract::TimePoint until;
   boost::asio::any_io_executor executor;
@@ -24,21 +26,29 @@ struct DagdaCheckpointStore::Turn {
 
   // Ends the turn. Every call is from a completion already posted to the
   // caller's executor, or posts itself.
-  void finish(bool written, std::string why) { done(CheckpointsWritten{written, std::move(why)}); }
+  void finish(bool written, std::string why) {
+    done(CheckpointsWritten{written, std::move(why), written ? std::move(too_large) : std::vector<dannan::agree::Slot>{}});
+  }
 };
 
-DagdaCheckpointStore::DagdaCheckpointStore(dagda::Context& store, dannan::identity::NodeId self, dannan::Time& time)
-    : _store(store), _self(self), _time(time) {}
+DagdaCheckpointStore::DagdaCheckpointStore(dagda::Context& store, dannan::identity::NodeId self, dannan::Time& time, size_t largest)
+    : _store(store), _self(self), _time(time), _largest(largest) {}
 
 void DagdaCheckpointStore::write(std::vector<CheckpointWrite> checkpoints, std::chrono::milliseconds deadline, boost::asio::any_io_executor executor,
                                  Written done) {
   auto turn = std::make_shared<Turn>();
-  turn->checkpoints = std::move(checkpoints);
+  for (auto& checkpoint : checkpoints) {
+    if (checkpoint.bytes.size() > _largest)
+      turn->too_large.push_back(checkpoint.shard);
+    else
+      turn->checkpoints.push_back(std::move(checkpoint));
+  }
   turn->until = _time.now() + deadline;
   turn->executor = executor;
   turn->done = std::move(done);
   with_space(deadline, executor, [this, turn](std::optional<dagda::heads::SpaceId> opened, std::string why) {
     if (!opened) return turn->finish(false, why);
+    if (turn->checkpoints.empty()) return turn->finish(true, {});
     put(turn, 0);
   });
 }
@@ -91,8 +101,6 @@ void DagdaCheckpointStore::put(std::shared_ptr<Turn> turn, size_t next) {
                              put(turn, next + 1);
                            });
   } catch (const std::exception& e) {
-    // Bytes past Dagda's largest object (its extent): this shard cannot be
-    // checkpointed whole, and no turn will manage it until it shrinks.
     boost::asio::post(turn->executor, [turn, shard, why = std::string(e.what())] {
       turn->finish(false, "shard " + std::to_string(shard) + "'s checkpoint is refused: " + why);
     });

@@ -48,6 +48,9 @@ struct CheckpointerStatus {
   // Shards changed and not yet kept: those a failed write kept back, and
   // those a turn in flight is writing.
   size_t dirty = 0;
+  // Shards whose newest state is too large to checkpoint: each is tried again
+  // when it next changes, and a restore finds its last checkpoint that fitted.
+  size_t too_large = 0;
   // The node's wall time, Unix milliseconds, of the last write that kept
   // everything; none yet.
   std::optional<uint64_t> last_written_ms;
