@@ -2,6 +2,16 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-10: 0.2.0's amd64 packages built and staged
+
+- GitHub run 48629847500, once, at the 0.2.0 tag (f376aa3), Dannan 0.14.1:
+  444 passed, 34 skipped (the differential's cases), the same counts as
+  arm64. lintian, install, check and purge passed.
+- Against the published arm64 package: the same file list; the dependencies
+  differ only in libgcc-s1's minimum version.
+- `mimir` and `mimir-dbgsym` are in the apt staging folder, unsigned, not
+  published. The arm64 files there were not touched.
+
 ## 2026-12-10: 0.2.1's recovery tests fail on 0.2.0 and pass with the fix
 
 - node-a, once, 0.2.0's code with only the tests added (f8ead7b), Release,
