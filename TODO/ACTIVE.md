@@ -48,8 +48,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      more at the tag and add `manifest` for them if they are there. The
      documents' two gaps (clocks, amd64) are closed: README "Clocks" and
      `LLMS.yaml` say what the code does, read and not tested. The tip
-     differs from the gated e280e6e in documents only (`README.md`,
-     `CHANGELOG.md`, `LLMS.yaml`, `docs/overview.md`, `docs/packaging.md`), so no gate is rerun. The lock promise is
+     (cfddc5a) differs from the gated e280e6e in documents only, so no gate is
+     rerun. The lock promise is
      now conditional on the clocks agreeing. The amd64 libdannan0.14 and
      libdannan-dev 0.14.1 are on the apt site (the coordinating session,
      2026-12-10), so nothing there holds the tag.
@@ -168,23 +168,43 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      there is the rest of the attempt. For a frozen process it is only the gap
      between a check and the sends. A retry does carry its first issue time.
      README and CHANGELOG state the limit. **The fix is 0.2.2, alone, the
-     next work after 0.2.1 and before 0.3.0.** The design goes to the
-     coordinating session before any code: the stored form, and whether 0.2.1
-     and 0.2.2 nodes can run together, since live nodes are upgraded one at a
-     time. Tests first, each seen failing: a node suspended past 120 s with
-     another node's write between, clocks together; clocks apart past the
-     window; one node far ahead while the others' writes still succeed; an
-     attempt that wakes past its 15 s sends nothing more, whichever clock
-     shows it. Asked of Dannan (2026-12-10): whether 0.15.0 checks the deadline
-     before an accept and on a clock that counts a suspend, and whether a
-     change function may decline a late attempt with its outcome unknown.
+     next work after 0.2.1 and before 0.3.0.** Dannan's
+     answer (2026-12-10): 0.15.0 will check the deadline before every accept,
+     on the steady clock, which does not count a suspend, so Mimir keeps its
+     own wall clock check; its window will take wall time, as Mimir's does.
      **The design is agreed (the coordinating session, 2026-12-10), wall clock
      included: `2026-12-10-repeated-write-design.md`.** Its rule 4 now also
      keeps a count of drops, so that a bar left far ahead by a fast node blocks
      no key (agreed). Nothing removes a record in 0.2.x, so the count never
      starts over; all seven places that build the next record must carry it. Now: the tests,
-     in their own worktree (`build/wt-0.2.2`, `feature/applied-once`), without
-     cores until 0.2.1 is staged. The changelog says that a node over 2 s off
+     in their own worktree (`build/wt-0.2.2`, `feature/applied-once`, level
+     with 0.2.1's tip, nothing of 0.2.2 written yet), without cores until
+     0.2.1 is staged. How they are made, settled from reading:
+     - A new file, `mimir/test/command_applied_once_test.cpp`: two databases
+       over one store of records, each with its own io context and
+       `SteppedWall`, behind a fake of `command::Agreements` like `Registers`
+       in `command_agreement_test.cpp`. Its `change` must run the change
+       function again inside one call, as Dannan does, with a hook between the
+       runs for the suspend and the other node's write: `Database::decided`
+       does not propose again past 15 s, so a fake that only reports unknown
+       never reaches the fault. Its `change_keys` commits too.
+     - They use only what 0.2.1's headers have, so that they compile and fail
+       on its code. The reserved entry is found as 0.2.1 reads it, by its
+       issue time, through a copy of 0.2.1's decode and `note_applied`. One
+       addition goes in first, unused: a port method for whether this node's
+       clock is in bounds, true by default.
+     - New writes past a bar an hour ahead already succeed on 0.2.1, so that
+       test is seen failing against a build that asks the bar alone.
+     - Several keys: an id found in any record is answered with its first
+       reply; unknown only when every record has dropped it (`LMOVE` shows a
+       second run).
+     - `FUNCTION LOAD` tried again after its id is dropped is told unknown, not
+       that the library exists: the system records follow the rule too.
+     - In `cluster_recovery_test.cpp`: a restarted node holds the bar and the
+       count.
+     - `Database` takes a monotonic clock (`DatabaseSettings::time`), which the
+       rule's 15 s must ask as well as the wall clock.
+     The changelog says that a node over 2 s off
      refuses writes, and the install notes to check the clocks first.
      **0.2.3, after 0.2.2 and before 0.3.0** (the coordinating session): the
      limit of about 8.5 operations a second on one key. Measure it on 0.2.1's
