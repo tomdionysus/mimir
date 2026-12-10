@@ -38,8 +38,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      (copy the script and Dannan's tar to another server). Started once on
      node-b at 217556a: check passed, release stopped at configure on a
      missing space in the version line (fixed in 081ed13, not yet built), so
-     nothing was compiled. Started again on node-a at e280e6e, 2026-12-10
-     20:26Z: check and release, lane a, container `mimir-gate-a`.
+     nothing was compiled. Passed at e280e6e on node-a, once,
+     2026-12-10: check; release, 448 passed and 34 skipped; the differential,
+     238 differing replies on one node and on three, compared reply by reply
+     with 0.2.0's run: the same, but for the known random `SPOP s` on one
+     node. (Its script prints FAILED for 34 cases and exits 0; the
+     comparison is the gate, not the exit code.) Left: clang, ASan, TSan,
+     fuzzing, the client tests; waiting in the queue for clang.
      `LLMS.yaml` is done for this release and cleared by the coordinating
      session; read it once more before the tag. Then squash, tag, build the
      package from the tag, stage the debs, sha256s to the coordinating
