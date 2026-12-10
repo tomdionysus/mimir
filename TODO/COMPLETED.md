@@ -2,6 +2,16 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## The recovery defect proven (2026-12-10, feature/checkpoints)
+
+One run on node-a (Release, Dannan 0.14.1) of one new test, three simulated
+nodes: a `SET NX` committed on node 2 and one peer while the other was cut
+off; healed; node 2 alone restarted. It caught up without the key, then, with
+the only other holder cut off, answered a second `SET NX` OK, and a strict
+GET gave the second value. Of the two keys, each missed by a different peer,
+one failed, as expected: one peer is asked. 0.2.0's recovery code is the same
+by comparison; the run on 0.2.0 itself is still to come, as is the fix.
+
 ## Large values measured on a real network (2026-12-10)
 
 Three nodes on loopback in one container on node-a (two cores, 10 GB), a
