@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-10. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
-44), the two classes of command, agreement in Dannan, durability, and the
+45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
 plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
@@ -54,12 +54,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   `build/intel-packages-order.md`. Mimir's are 0.2.0, then 0.2.1 after its
   tag; it uses no build server cores. Written, not run:
   `.github/workflows/deb.yml`, started by hand with a version, which runs
-  `tools/ci.sh package` on that tag. It is commit db110d5 on the local
-  develop (worktree `build/wt-develop`), not pushed: a run leaves the
-  packages downloadable from the public repository, so the maintainer is
-  asked first. Then: push develop, run 0.2.0, check, stage only
-  `*_amd64.deb`, sha256s to the coordinating session. Once they are on apt,
-  README's badge and install text and docs/packaging.md say amd64 as well.
+  `tools/ci.sh package` on that tag. The maintainer agreed in the session
+  (2026-12-10) to push it and run it for both, the packages staying on the
+  public repository as the run's download for 7 days. Pushed to develop on
+  both remotes (db110d5). Running: 0.2.0, run 48629847500. Then: download
+  it with `gh run download`, check it, stage only `*_amd64.deb` in the apt
+  repository's `incoming/mimir/0.2.0/`, sha256s and the run's number to the
+  coordinating session. The same for 0.2.1 straight after its tag. Once they
+  are on apt, README's badge and install text and docs/packaging.md say
+  amd64 as well.
 - **No live node is restarted, not even one,** until the coordinating session
   lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
@@ -381,13 +384,24 @@ The full table is in the audits; the corrections it makes:
 - Atomic commit across replica sets (`transact()`, Dannan item 26): in
   Dannan 0.15.0, after its crypto steps. Every multi-key write, the flushes
   and AthenaSIP's multi-key scripts wait on it (ruling 35).
-  Its shape came on 2026-12-10 and Mimir confirmed it: no Mimir name or
+  Its shape is agreed (2026-12-10; Dannan's
+  `TODO/2026-11-29-atomic-commit.md`), nothing tested yet. No Mimir name or
   value can be taken for Dannan's record or intent, and every set holds the
-  proposer. Asked back: the size of one transaction, versions for the commit
-  notices, a retry after `unknown`, an intent in an unknown format, and the
-  register's version in a strict read. In Mimir: skip the reserved names
-  wherever held registers are walked. Open, for the maintainer: whether a
-  plain MGET may show half a transaction (rulings 22 and 32 differ).
+  proposer. What Mimir does with it:
+  - One transaction's names and new values are at most 256 MiB together.
+  - `on_committed` tells of every resolve, name by name. An intent's notice
+    is for its version only, never the key's value.
+  - Mimir's operation ids in the values settle a retry after `unknown`.
+  - A strict read of several keys reads them twice, the second round after
+    all of the first has answered; if no `changed_at` moved and no intent
+    was met, the values are of one moment, else `transact()` (ruling 45).
+  - Walks over held registers skip Dannan's reserved names.
+- Recovery in Dannan 0.15.0: `recover()` waits 11 s itself and reads the
+  union of names, so at that repin Mimir drops its own recovery for it. Asked
+  for: not ready until every slot is done, the recovered values readable, a
+  slot retried when its peers are not ready, and which clock measures a
+  promise's life. 0.2.1's own wait, 12 s, is past its longest call, 10 s
+  (read in the code; Dannan's rule for 0.14.1).
 - Dannan 0.15.0 also brings the Suite (the root builds
   `crypto::openssl::StandardSuite` and hands it to the node), custody v2
   (Mimir uses a cluster key file, no custody), HKDF-SHA384 for `derive()`
