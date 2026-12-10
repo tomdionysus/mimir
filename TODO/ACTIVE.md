@@ -229,8 +229,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   first. Compared 2026-12-10: every branch and tag is at the same commit on
   both, and nothing is completely merged. Squashed, so kept until the
   maintainer answers: `feature/dannan-0.14.1` (3f328f9, squashed as 88f2449)
-  and `feature/release-0.2.0` (c9923be, squashed as f376aa3, with later plan
-  commits).
+  and `feature/release-0.2.0` (c9923be, squashed as f376aa3), each with
+  the same tree as its squash.
 
 ## Decisions
 
