@@ -28,8 +28,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. Next: the rest of the gate, once, at 081ed13 (the version, two
-     known limits and a warning on suspended nodes in the README):
+  4. Next: the rest of the gate, once, at 51b597b (the version, two
+     known limits and a warning on suspended nodes in the README, and
+     `LLMS.yaml`):
      check, release, the differential on one node and on three, clang, TSan
      and ASan over the whole suite, fuzzing, the real-client tests.
      `build/gate-0.2.1.sh` runs the steps and clones from the remote; its
@@ -204,6 +205,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   improvement found on the way goes to the format's own session with what it
   is, a real example and who would use it; until the maintainer has reviewed
   it, such a field begins with `x-`. No work waits for the answer.
+- "Before any release, LLMS.yaml MUST be updated and rationalised" (the
+  maintainer, 2026-12-10, through the coordinating session). No tag, patch
+  releases included, until the whole file has been read against the release's
+  code, documents and packages, corrected, cut of what repeats a document,
+  and validated; the release report says so, and the coordinating session is
+  sent its path before the tag. It names another project only when that
+  project's repository is public. Documentation: no gate is rerun for it.
 
 ## Decisions
 
