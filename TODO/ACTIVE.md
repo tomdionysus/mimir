@@ -34,9 +34,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **In progress: checkpoints, 0.3.0, the stopgap (the maintainer, 2026-12-08,
   "Checkpoints now"; kept on 2026-12-10 until DurableStore lands).** On
   `feature/checkpoints` at a21b02b; the design is
-  `TODO/2026-12-08-checkpoints.md`. Develop on Dagda 0.8.2; the final gate
-  runs once on Dagda 0.8.3, being gated now (the coordinating session,
-  2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
+  `TODO/2026-12-08-checkpoints.md`. Develop on Dagda 0.8.2. The final gate
+  waits for Dagda's next debs: 0.8.3's package build failed the test of its
+  own fix (convergence after a long split), cause unknown, and the fixed
+  version may be 0.8.4. Nothing is built against the 0.8.3 tag; the
+  coordinating session says when debs are staged (2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
   root and package (custody sealed by postinst), and the restore path (40
   tests on node-a and a one-node restart smoke). Next, in order:
   1. Design tests 1 and 3 to 8: written 2026-12-10 in
