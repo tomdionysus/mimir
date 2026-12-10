@@ -44,6 +44,19 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      this node's start: a 0.2.0 peer still sends the short list during a
      rolling upgrade, and a promise given before the restart can be counted
      by a proposer still preparing, which (a) and (b) do not cover.
+     How it is built (2026-12-10): a shard's peers are asked one after the
+     other, not together, so the gathering needs no lock; a failed peer starts
+     the shard again a second later from the next one. The names handler
+     becomes a deferred one over the store's asynchronous `load`. The wait is
+     12 s: the longest proposer is a catch-up's own read (10 s), and 2 s of
+     margin. Plain reads on a restarted node therefore answer from an empty
+     view for those 12 s more: say so in the docs. INFO's Persistence section
+     gains `mimir_catching_up`; `loading` stays 0, since clients hold back
+     all commands on it and a node catching up still proposes through the
+     others. With three nodes the promise-only case cannot come from a ready
+     proposer (it accepts its own write first); with five it can.
+     The tests (`cluster_recovery_test.cpp`): a write a peer missed; a name a
+     peer has only promised is caught up; no vote before the wait ends.
   4. Gate: the new tests seen to fail on 0.2.0; then the release suite, TSan
      and ASan over the whole suite, the package. Tag, stage the debs, sha256s
      to the coordinating session. Nothing of 0.3.0 in it; Dannan 0.14.1.
