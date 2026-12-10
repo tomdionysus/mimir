@@ -80,7 +80,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      detailed (the maintainer, 2026-12-10), and the coordinating session
      reads it before the tag. Drafted 2026-12-10; before it is committed,
      check its persistence claims against the tests and add the value cap
-     once ruled.
+     once ruled. It refers and does not contain (the maintainer,
+     2026-12-10): one entry per contract, a conformance note of a sentence.
+     Gap found: no document lists command by command what is covered,
+     changed and refused against Valkey 8.1.1. Write
+     `docs/compatibility.md` from the command table and the rulings, and
+     point the manifest and the README's Limits at it.
   1c. SAVE, BGSAVE and BGREWRITEAOF still answer that Dagda is not used yet
      (`no_persistence`, `mimir/command/server_commands.cpp`), which 0.3.0
      makes untrue: reword it. The README's Limits and `docs/overview.md`
