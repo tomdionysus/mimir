@@ -153,8 +153,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      from the uncommitted draft in this tree, which still describes
      checkpoints. At 0.3.0, start from 0.2.1's and add DurableStore, Dagda
      and docs/compatibility.md. Schema check and path check:
-     `build/llms/`. The format's own session is still owed its path and
-     three short answers.
+     `build/llms/`. The format's own session has its path and answers.
   5. With DurableStore in: Dannan's agreement suite, the cluster suite and the
      persistence tests against it; the gate, sanitizers and fuzzing once;
      squash onto develop; release (the maintainer publishes the debs). Never
