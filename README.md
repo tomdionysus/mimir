@@ -195,6 +195,12 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
   passed explicitly").
 - `KEYS`, `SCAN` and `DBSIZE` answer for the node's own view of the cluster.
 
+## Project map
+
+[`LLMS.yaml`](LLMS.yaml) describes this project for people and for AI agents:
+what it is, how to integrate with it, the standards it follows and where the
+documentation is.
+
 ## Code of conduct
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md); see also
