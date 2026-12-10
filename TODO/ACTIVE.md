@@ -20,11 +20,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   DUMP and a read by type, run on the node against loopback 6390): 125
   keys, 73 strings, 34 sets, 18 sorted sets, in `build/export/` (ignored by
   git, mode 600) with its reader `build/export/read_store.py`.
-- **Next: Dagda's DurableStore, built by Dagda next (the maintainer,
-  2026-12-10).** Dagda is asked to bring `dagda::agree::DurableStore` ahead of
-  0.9.0 and the v20 cut, on its current line; Mimir adopts it the day it
-  lands, in place of checkpoints, with Dannan's agreement suite and Mimir's
-  cluster suite run against it. Waiting on Dagda's answer.
+- **Next: Dagda's DurableStore, built by Dagda straight after 0.8.3 (the
+  maintainer, 2026-12-10; order confirmed by the coordinating session).** It
+  takes MemoryStore's place in `Space`, and checkpoints go. Dagda's draft
+  API is answered (Decisions). Waiting on Dagda: the `fresh` option,
+  enumeration of held names, what follows a failed sync. Waiting on Dannan,
+  through Dagda: whether a value over 128 MiB crosses the network at the
+  default `SessionLimits`, which Mimir does not raise. If it does not, the
+  256 MiB cap goes back to the maintainer. Work for Mimir then: `Space` and
+  `Agreements` off `MemoryStore::each_held`/`set_ready`, and Dannan's
+  agreement suite and Mimir's cluster suite run against the new store.
 - **In progress: checkpoints, 0.3.0, the stopgap (the maintainer, 2026-12-08,
   "Checkpoints now"; kept on 2026-12-10 until DurableStore lands).** On
   `feature/checkpoints` at a21b02b; the design is
@@ -33,17 +38,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   2026-12-10). Done: the codec, the Checkpointer and its Dagda adapter, the
   root and package (custody sealed by postinst), and the restore path (40
   tests on node-a and a one-node restart smoke). Next, in order:
-  0. After the session reopens on basemind 0.34.0 (tools now `code_grep`,
-     `code_symbols`, `code_refs`, `code_outline`, `code_read`, `git_log`,
-     `git_blame`, `git_diff`): if there is no index, wait, then `basemind
-     scan` once; then fix old basemind tool names in this project's CLAUDE
-     files and `.claude` permissions. Dagda 0.8.3 is tagged, its debs being
-     built; the coordinating session says when they are staged.
   1. Design tests 1 and 3 to 8 on SimStore, the probe in `recover()` among
-     them. Start from `mimir/test/cluster_sim_test.cpp` (SimNodes) and
-     Dagda's `test/sim_store_test.cpp` (SimStore), with the design's Tests
-     section and Dagda's answer (SimNodes unstarted, SimStore over it, then
-     start; `restart(i, Wipe::store)` for a lost disk).
+     them. Not started; what reading settled: a new file
+     `mimir/test/cluster_persistence_test.cpp`, its Host the one in
+     `cluster_sim_test.cpp` plus the adapter, Checkpointer and Restorer
+     wired as `tools/mimir_node.cpp` lines 344 to 413 do (peers = genesis/2).
+     `SimNodes(..., false)`, then `dagda::test::SimStore` with
+     `keeps_backend` over it, then `start_all()`; every step through
+     `run_paced`, never `world.run_until`. A plain restart loses Mimir's
+     memory and keeps Dagda's disk; `Wipe::store` loses both. The hosts'
+     parts go before the store closes, the Restorer before the
+     Checkpointer.
   2. Measure memory under the 1 GiB cap; tell the maintainer of Dagda's
      16 MiB largest object, the bound on one shard's checkpoint (told
      2026-12-09).
@@ -85,6 +90,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   one cluster" is recorded by the coordinating session as a later finding.
 
 ## Decisions
+
+- **DurableStore's shape, as Mimir answered it (2026-12-10).** Values to
+  256 MiB, over 4 MiB split into chunks under one commit frame: agreed, as
+  it keeps the ruling. Mimir asked that a store with no files is not ready
+  unless the host says the space is new. Why: a node upgraded from the
+  memory store has voted before, and an empty store that votes at once could
+  help commit two values for one name.
+
+- **basemind stays at 0.26.0 (the coordinating session, 2026-12-10)**: 0.34.0
+  has no build for this machine. Use its command line while the session's
+  tools do not load.
 
 - **The durable store is Dagda's, built next (the maintainer, 2026-12-10:
   "You need to implement the Dagda based store, not just silly checkpoints,
