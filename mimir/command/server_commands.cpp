@@ -479,7 +479,7 @@ void commandlog(Call& call) {
 namespace {
 
 constexpr const char* no_persistence =
-    "ERR persistence is not available: Mimir persists in Dagda, which this node does not use yet, and has no RDB or AOF of Valkey's kind";
+    "ERR Mimir has no RDB or AOF to write: with persist.data set, a node checkpoints its data to Dagda by itself (INFO persistence)";
 
 [[noreturn]] void replicates_itself(std::string_view command) {
   throw CommandError("ERR Mimir replicates through its own cluster, with no primary or replica: " + upper(command) + " is not offered");
@@ -487,7 +487,8 @@ constexpr const char* no_persistence =
 
 }  // namespace
 
-// Ruling 31: Valkey's persistence commands wait on Dagda (as ruling 17).
+// Ruling 31: Valkey's persistence commands are refused. Mimir's persistence
+// is the Checkpointer's, which needs no command.
 void save(Call&) { throw CommandError(no_persistence); }
 void bgsave(Call& call) {
   if (call.args.size() > 2 || (call.args.size() == 2 && !iequals(call.args[1], "SCHEDULE") && !iequals(call.args[1], "CANCEL")))
