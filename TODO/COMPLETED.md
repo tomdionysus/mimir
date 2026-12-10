@@ -2,6 +2,14 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## The hand install removed from the build servers (2026-12-10)
+
+`/opt/mimir` (the hand install of 2026-11-16, 4.7 MB each, its old unit and
+settings kept beside it) removed from node-a, node-b and node-c at the
+maintainer's word, with no copy kept. Checked on each machine just before: no
+process, open file, link, unit or scheduled job named it. `mimir.service` kept
+its PID on all three.
+
 ## 2026-12-10: squashed branches deleted from both servers
 
 Each had exactly the files of its squash commit (checked), and was deleted by
