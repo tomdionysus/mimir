@@ -39,11 +39,23 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     on 3263131 (node-c, 2026-12-11) and all five failed as they should: a node
     catching up answered nil, 0 and empty lists from its own view, with a
     majority or without one, and a strict `XREAD BLOCK` was answered at once
-    with no bytes. Next, in order: the fix (its shape is under Decisions), the
-    five tests once; each of the six orders forced already, once with its rule
-    out (`TODO/2026-12-11-named-orders.md` names the change for each); the
-    orders to write; the gate. node-a, node-b and node-c have the development
-    image, and node-c the release build of this tree (`build/dev-run.sh`).
+    with no bytes. The fix is written there (documents with it), not yet
+    compiled or formatted, with two more tests in `command_agreement_test.cpp`:
+    a strict blocking read's timeout, and what a node catching up refuses.
+    Next, in order: 2 cores on node-a, node-b or node-c (in line on the board,
+    the claim's name `reads`), where `clang-format` is run from the development
+    image, the two new tests are seen failing on ea34039's `database.cpp` and
+    `database.h`, then all of `ClusterDatabase` and `CommandAgreement` run
+    once on the fix (`build/reads-green.sh` does all three); each of the six
+    orders forced already, once with its rule out
+    (`TODO/2026-12-11-named-orders.md` names the change for each); the orders
+    to write; the gate. node-c has the release build of the tree before the
+    fix (`build/dev-run.sh`).
+  - To be shown by a test after 0.2.3, read in the code and not reproduced: in
+    an EXEC that writes, `DBSIZE`, `KEYS`, `SCAN` and `RANDOMKEY` run on the
+    agreement's own keyspace (`Database::run_locked`), which holds only the keys
+    the transaction names, so they answer for those keys alone. Older than
+    0.2.2, and the same on every node.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
@@ -297,6 +309,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   - A strict blocking read that finds nothing is parked on its keys under the
     lock that installed what the majority holds, so no write falls between;
     its timeout is read from its arguments before the read is sent.
+    A timeout that fires while the majority is asked waits for its answer, as a
+    blocking pop's does for its attempt.
+  - `SORT` without `STORE` is confirmed on a `CLIENT STRICT` connection too: it
+    reads, and ruling 37 covers every read that names its keys. `MEMORY USAGE`
+    is refused, not confirmed: its key is not one the command table gives.
 - **A keyspace event is never doubled but can be missing, and the README will
   say so in 0.2.3 (2026-12-11).** Why: only the node that took a write
   announces it, once it knows it committed; if it stops first or never learns,
