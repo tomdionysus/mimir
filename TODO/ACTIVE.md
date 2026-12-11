@@ -22,22 +22,24 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      the 8 expected to pass do. `ABarFarAheadBlocksNoNewWrite` and
      `ATryNewerThanWhatWasDroppedGoesOn` pass there, so they are still to be
      seen failing, against a build that asks the bar alone.
-  3. In progress: the fix, uncommitted in the worktree and not yet compiled.
-     - Written, in `cluster/register`: `Record::drops` and `Record::bar_ms`,
-       stored as one reserved entry of the applied list; `successor(base,
-       wrote)`, the one way to make a record that follows another; and
-       `note_applied`'s `Drops::unremembered`, for scripts.
-     - Next, in `Database`: all seven places that copy only `.applied` use
-       `successor` (expiry, keys, users, libraries, scripts with
-       `Drops::unremembered`, settings, removal); one helper stamps a
-       proposal's id, issue time, deadline and monotonic start
-       (`DatabaseSettings::time`) and resets its lowest counts, a blocking
-       pop's when it is served; the rule's checks in `propose`, which every
-       proposal goes through, over every base record; the two replies.
-     - Then `cluster::Agreements::clock_in_bounds()` from Dannan's judgement
-       (`hlc().issuing()`), with a test in `cluster_space_test.cpp`; and unit
-       tests of the stored entry in `cluster_register_test.cpp` (round trip;
-       a wrong size, a second one or a zero count refused).
+  3. In progress: the fix, written whole and committed locally as work in
+     progress, **never compiled**. `cluster/register`: `Record::drops` and
+     `bar_ms`, stored as one reserved entry; `successor()`, the one way to make
+     a record that follows another; `Drops::unremembered`, for scripts.
+     `Database`: `begin()` stamps every proposal, `settled()` asks the rule of
+     every try in `propose`, `in_time()` both clocks, `undecided()` the reply.
+     `cluster::Agreements::clock_in_bounds()` answers as Dannan judges.
+     Next, in order:
+     - clang-format 19 on the changed files, then compile and run the filter
+       `CommandAppliedOnce*:ClusterRecovery.*:ClusterRegister.*` on a claimed
+       build server (`/root/mimir-work/dev-0.2.1`, synced from the worktree);
+     - unit tests of the stored entry in `cluster_register_test.cpp` (round
+       trip; a wrong size, a second one, a zero count or another issue time
+       refused; a drop raises the bar and counts once), and one of
+       `clock_in_bounds()` in `cluster_space_test.cpp`: `NodeConfig::wall`
+       takes a clock, so one node of three set over 2 s off is refused its
+       writes, and the other two go on;
+     - the two tests above seen failing with `settled()` asking the bar alone.
   4. Then the suite once, the changelog (a node over 2 s off refuses writes;
      the install notes say to check the clocks first), `LLMS.yaml` with
      `project.version` (format 0.8.0, whose checker is to be fetched), the
@@ -268,6 +270,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **0.2.2: a write tried without a known outcome is answered as unknown, even
+  if a later try fails cleanly (2026-12-11).** The earlier try may have been
+  applied, so "could not be agreed" would mislead the client.
+- **0.2.2: a change of several keys is unknown only when every one of its
+  records has dropped operations as new as it (2026-12-11).** It is noted in
+  all of them or in none, so a record that dropped nothing and does not hold
+  it shows it was never applied.
 
 - **The plan went to `develop` in a commit of its own with 0.2.1
   (2026-12-11).** Why: `LLMS.yaml` points readers to it there.
