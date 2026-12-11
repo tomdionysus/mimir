@@ -14,32 +14,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **On 2026-12-18, after 12:10Z: delete every export** in `build/export/`
   (`tomcully-*.json`), the maintainer's decision of 2026-12-11, and tell them.
   Then there is no backup until 0.3.0; a fresh one is asked for again.
-- **First: 0.2.2, a write retried late is never applied twice**, alone, before
-  0.3.0. Worktree `build/wt-0.2.2`, branch `feature/applied-once` on 0.2.1's
-  tag, pushed to both remotes at 124c8d1. The design is
-  `2026-12-10-repeated-write-design.md`.
-  1. Done: the tests, seen failing without the fix; the fix; the whole suite,
-     475 passed, 0 failed, 34 skipped (the differential, run apart); the
-     changelog, README, overview, version and `LLMS.yaml` (it passes the 0.8.0
-     checker). The suite's first run found the fix reading the steady clock
-     inside the span LATENCY HISTOGRAM times; it now reads it in `propose()`.
-  2. **The gate: every step but the last has passed** (COMPLETED.md has the
-     table; logs in `build/gate-results-0.2.2/`). **Running since 2026-12-11
-     13:19Z: package at 124c8d1**, two cores of node-b under the claim named
-     package, container `mimir-gate-g`, `results-g.txt`,
-     `logs/package.log`; the debs are copied to the same `logs/`
-     (`/root/mimir-work/gate-0.2.2/`). When it ends: copy all to `lane-g`,
-     remove the container, release the claim, finish the table.
-     Dannan 0.14.2 is on apt: the gate script, `deb.yml` and the CI draft name
-     `libdannan0.14` at the -dev package's version, or the install fails.
-  3. Then onto develop (it and main are 0.2.1's commit): 9ad1a50 and 124c8d1
-     as commits of their own, the rest squashed as the release commit, the
-     final tree 124c8d1's but for `LLMS.yaml`. Prepared in `build/wt-develop`,
-     not pushed; the coordinating session has cleared `LLMS.yaml`, with two
-     lines since added. Then the merge to main, the tag (messages drafted in
-     `build/release-0.2.2/`), the packages staged, the merged branch deleted
-     from both remotes after a check; the maintainer is asked for the amd64
-     run.
+- **In progress: 0.2.2's packages.** Tagged 2026-12-11, `develop` and `main`
+  at ea34039, on GitHub, not yet on the forge (its hold). The gate and the
+  release are in COMPLETED.md.
+  1. arm64, built from the tag on node-b: container `mimir-debs`, cores 1 and
+     3 under the claim named debs, `results-debs.txt` and `logs/package.log`
+     in `/root/mimir-work/gate-0.2.2/`, the debs in `logs/`. When it ends:
+     copy them here, remove the container, release the claim.
+  2. amd64: the maintainer approved one run of the deb workflow on develop
+     (2026-12-11). Dannan's signed char fault does not reach Mimir
+     (COMPLETED.md), which was the coordinating session's condition.
+  3. Stage all four debs unsigned in the apt incoming folder, as 0.2.1's
+     were; sha256 into COMPLETED.md and to the coordinating session. The
+     maintainer signs and publishes.
+  4. Check `feature/applied-once` (124c8d1) against the release, bundle it in
+     `build/branch-bundles/`, delete it from GitHub and locally, and from the
+     forge when its hold ends.
+  5. After the swap, tell the coordinating session whether 0.2.2 is worth its
+     own install on the live nodes or should wait for 0.2.3, so that they
+     restart once. The install needs the maintainer's word.
 - **0.2.3, straight after 0.2.2 and alone (decided by the coordinating session,
   2026-12-11):** a plain read on a node catching up answers empty for a key the
   cluster holds, a wrong answer. While it catches up, a read naming keys takes
@@ -297,12 +290,23 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
-- **0.2.2's arm64 packages are the gate's own (2026-12-11),** not built again
-  from the tag, provided `LLMS.yaml` is all that differs between the tag and
-  124c8d1 (`git diff --stat` before staging). Why: no package holds that file,
-  so the same package comes out, and a second build would be a wasted run. Its
-  two late lines (a plain read on a node catching up; Dannan's versions) were
-  the coordinating session's condition for the tag.
+- **Release packages are built from the tag, never taken from the gate
+  (2026-12-11).** Why: their version comes from `git describe`, so the gate's
+  were named 0.2.1+git10.g124c8d1. An earlier decision to reuse them was wrong.
+- **No shard moves without Dannan's mend, 0.14.3 or 0.15.0 (the coordinating
+  session, 2026-12-11).** Why: a move on a node with signed `char` loses keys
+  holding a byte of 0x80 or more. It binds the work on members joining or
+  retiring.
+- **Each gate from 0.2.3 has one run built with `-fsigned-char` (the
+  coordinating session, 2026-12-11),** on a build server. Why: arm64 Linux has
+  an unsigned `char`, so no gate so far could show such a fault.
+- **No repetition in tests (the maintainer, 2026-12-11, verbatim):** "Remind
+  all agents that bullshit brute force 1000 run testing is poor engineering
+  and will not be tolerated." A test runs once; a fault is found by reading
+  and shown by a test that forces it. Ours that repeat: the two `ClusterSim`
+  linearizability tests loop over five seeds (`cluster_sim_test.cpp:318` and
+  325) and take more from `MIMIR_SIM_SEEDS`. To become one seed each, the
+  variable removed, in 0.2.3.
 - **At the repin to Dannan 0.15.0, `nodes().clock_in_bounds()` takes the place
   of `hlc().issuing()` (2026-12-11),** not in 0.2.2. Why: in 0.14.x the two
   answer the same, and a change would have made the finished steps stale.
