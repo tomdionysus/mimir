@@ -8,66 +8,52 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-- **Released and running (2026-12-08):** 0.2.0 is tagged, published by the
-  maintainer, and runs on live-a, live-b and live-c (COMPLETED.md).
-- **First: 0.2.1, a recovery defect in 0.2.0 (2026-12-10; the coordinating
-  session puts it ahead of 0.3.0 and the 512 MiB work).** Proven
-  (COMPLETED.md): `Agreements::gather_names` asks one peer for a shard's
-  names, so a write that stands on the restarting node and one peer is
-  forgotten when the other peer is asked, and the node then votes: a lost
-  write, a lock given twice. 0.2.0 keeps its acceptors in memory, so every
-  restart takes this path. Written and
-  committed in the worktree `build/wt-0.2.1`, branch `feature/recovery-0.2.1`
-  from the 0.2.0 tag:
-  1. Done: the tests (f8ead7b, `cluster_recovery_test.cpp`), all three seen
-     to fail on 0.2.0's own code (COMPLETED.md).
-  2. Done: the fix (73550b4; how it works is in COMPLETED.md), its README and
-     overview text, and `mimir_catching_up` in `INFO persistence`. No test
-     shows the late accept itself reaching a peer; the test is of the name
-     being read above its promise, which refuses that accept.
-  3. Done: the whole release suite with the fix, run once on node-a at
-     73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
-     444 and the four new tests. The branch is pushed to both remotes.
-  4. Done: the gate, once, at e280e6e, every step passed (counts in
-     COMPLETED.md). The branch's tip differs from it only in documents and
-     the amd64 workflow, so no gate is rerun.
-     Now the release, in this order: commit the last `LLMS.yaml` and overview
-     text (Dannan's and Dagda's `manifest`, both there since 2026-12-11; the
-     suspended node's known limit; the date); squash onto `develop`
-     (bde075a) with 0.2.1's `LLMS.yaml` and one "Project map" in the README;
-     merge to `main`; tag with `CHANGELOG.md`'s text as the message; push
-     origin, then forge; record and delete the squashed branch on both;
-     build the package from the tag under its own claim; stage the debs and
-     send the sha256s to the coordinating session; run the amd64 workflow for
-     0.2.1. Nothing of 0.3.0 in it; Dannan 0.14.1.
-  5. Installing is the maintainer's decision, asked when it is ready. One
-     node at a time: the three exports compared equal, one restart, its
-     recovery waited for, the exports compared again. Rehearsed first on a
-     throwaway cluster with writes running.
-  6. After it is staged: GitHub CI on develop and main, which must pass (the
-     maintainer, through the coordinating session, 2026-12-10). The
-     only workflow today is the amd64 package build, started by hand. The order is the coordinating
-     session's `build/github-ci-order.md`. Drafted, not run:
-     `build/github-ci/ci.yml`. Run its commands in a debian:trixie container
-     on a claimed build server before pushing it, and change the comment in
-     `tools/ci.sh` that says there is no hosted CI.
-     Model it on Lugh's `.github/workflows/ci.yml`, which passes on its main
-     and develop (2026-12-10), with the current major versions of the checkout
-     and setup actions (Lugh's warn about Node.js 20). arm64 only at first: an
-     x86-64 job waits for the amd64 packages Mimir builds against to be on
-     apt, which the coordinating session will announce.
-- **Intel packages (the maintainer, 2026-12-10, through the coordinating
-  session): amd64 packages of every version on apt and of each new release,**
-  built on GitHub's runners. The order is the coordinating session's
-  `build/intel-packages-order.md`. Mimir's are 0.2.0, then 0.2.1 after its
-  tag; it uses no build server cores. `.github/workflows/deb.yml` on develop
-  (db110d5), started by hand with a version, runs `tools/ci.sh package` on
-  that tag. The maintainer agreed in the session (2026-12-10) to run it for
-  both, the packages staying on the public repository as the run's download
-  for 7 days. 0.2.0 is built and staged for the maintainer to publish.
-  The same for 0.2.1 straight after its tag. Once they
-  are on apt, README's badge and install text and docs/packaging.md say
-  amd64 as well.
+- **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix. Its
+  arm64 and amd64 packages are staged, unsigned; signing and publishing them
+  is the maintainer's (COMPLETED.md). The live nodes still run 0.2.0.
+- **First: 0.2.2, a write retried late is never applied twice**, alone, before
+  0.3.0. Worktree `build/wt-0.2.2`, branch `feature/applied-once` on 0.2.1's
+  tag, local only, not pushed. The design is
+  `2026-12-10-repeated-write-design.md`.
+  1. Written: 19 tests, `command_applied_once_test.cpp`, with the port's
+     `clock_in_bounds()`, which nothing asks yet (9417b2e); and the restart, in
+     `cluster_recovery_test.cpp` (eede81d).
+  2. In progress: those tests on 0.2.1's code, to be seen failing, on node-a:
+     container `mimir-red-022`, log `/root/mimir-work/dev-0.2.1/red.log`.
+     Expected to pass there: an operation still held answers late; the bar far
+     ahead blocks no new write; a try newer than what was dropped; the long
+     blocking pop; a script's record without a bar; and the older recovery
+     tests. The second and third are later seen failing against a build that
+     asks the bar alone.
+  3. Then the fix, not started. One function makes a record's successor, and
+     all seven places in `Database` that copy only `.applied` go through it
+     (expiry, keys, users, libraries, scripts without a bar, settings,
+     removal). `Database` asks its monotonic clock (`DatabaseSettings::time`)
+     for the rule's 15 s as well as the wall clock. A blocking pop's times and
+     lowest count start when it is served. The bar may live in fields of
+     `cluster::Record` in memory. `Agreements` answers `clock_in_bounds()`
+     from Dannan's judgement, with a test in `cluster_space_test.cpp`.
+  4. Then the suite once, the changelog (a node over 2 s off refuses writes;
+     the install notes say to check the clocks first), `LLMS.yaml` with
+     `project.version` (format 0.8.0, whose checker is to be fetched), the
+     gate, the squash, the tag, the packages.
+- **Waits on others or on cores:**
+  - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
+    once it is published. One node at a time: the three exports compared
+    equal, one restart, its recovery waited for, the exports compared again.
+    Rehearsed first on a throwaway cluster with writes running.
+  - GitHub CI on develop and main, which must pass (the maintainer, through
+    the coordinating session; its order is `build/github-ci-order.md`).
+    Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
+    debian:trixie container on a claimed build server, then land it on
+    develop, watch the first run and report. Change the comment in
+    `tools/ci.sh` that says there is no hosted CI, and take the current major
+    versions of the checkout and upload actions, in `deb.yml` too (v4 of both
+    warn about Node.js 20).
+  - amd64 packages of every release (the same; `build/intel-packages-order.md`):
+    0.2.0 is on apt, 0.2.1 staged. The maintainer's agreement to run the
+    workflow covered those two; 0.2.2's run is asked for again. Once 0.2.1 is
+    on apt, check what README and docs/packaging.md say of amd64.
 - **No live node is restarted, not even one,** until the coordinating session
   lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
@@ -85,7 +71,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   question tool: "Hold 0.3.0 for the durable store").** Checkpoints are not
   released. The live nodes stay on 0.2.0, in memory only: restarting all
   three loses every key, and so may losing two. Until then the site's
-  protection is the export, and no restart at all until 0.2.1.
+  protection is the export, and no restart at all until 0.2.1 is installed.
 - **The durable store is Dagda's to build**, straight after its 0.8.3 fix.
   It takes MemoryStore's place in `Space`. Dagda has taken Mimir's additions
   (2026-12-10): `fresh`, default false; a slot's names in pages, resumable,
@@ -154,30 +140,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      on the steady clock, which does not count a suspend, so Mimir keeps its
      own wall clock check; its window will take wall time, as Mimir's does.
      **The design is agreed (the coordinating session, 2026-12-10), wall clock
-     included: `2026-12-10-repeated-write-design.md`.** Its rule 4 now also
-     keeps a count of drops, so that a bar left far ahead by a fast node blocks
-     no key (agreed). Nothing removes a record in 0.2.x, so the count never
-     starts over; all seven places that build the next record must carry it. Now: the tests,
-     in their own worktree (`build/wt-0.2.2`, `feature/applied-once`), without
-     cores until 0.2.1 is staged.
-     - Written, not built or run (1f55714 and af2f2b6, local, not pushed):
-       `mimir/test/command_applied_once_test.cpp`, 19 tests over two databases
-       and one store of records as bytes, covering the design's 1 to 8 but for
-       the restart; and the restart, in `cluster_recovery_test.cpp`. The
-       port's `clock_in_bounds()` (true by default) is there, and nothing asks
-       it yet.
-     - Left to write, with the fix: in `cluster_space_test.cpp`, that the real
-       `clock_in_bounds()` follows Dannan's judgement.
-     - Then run once on 0.2.1's code and note which fail. Those that should
-       pass there: an operation still held answers late; the bar far ahead
-       blocks no new write; a try newer than what was dropped; the long
-       blocking pop; a script's record without a bar. The second and third are
-       seen failing against a build that asks the bar alone.
-     - Then the fix. `Database` asks its monotonic clock
-       (`DatabaseSettings::time`) for the rule's 15 s as well as the wall
-       clock. A blocking pop's times and lowest count start when it is served,
-       not when it began to wait. The bar's entry may live in fields of
-       `cluster::Record` in memory: the tests look only at the stored bytes.
+     included: `2026-12-10-repeated-write-design.md`.** Where it stands is
+     under "First: 0.2.2" above.
      The changelog says that a node over 2 s off
      refuses writes, and the install notes to check the clocks first.
      **0.2.3, after 0.2.2 and before 0.3.0** (the coordinating session): the
@@ -262,7 +226,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   maintainer's word; persistence is the one exception. `develop` builds on
   Dannan 0.14.1 from its debs and Boost 1.92.0; `feature/checkpoints`
   also links Dagda 0.8.2.
-  The last release is 0.2.0.
+  The last release is 0.2.1.
 - Settled (the coordinating session, 2026-12-07): the registrar's nodes are
   three clusters of one, none naming node-d, so nothing was retired; "not
   one cluster" is recorded by the coordinating session as a later finding.
@@ -297,6 +261,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **The plan went to `develop` in a commit of its own with 0.2.1
+  (2026-12-11).** Why: `LLMS.yaml` points readers to it there.
 - **`LLMS.yaml` went to `develop` ahead of 0.2.1, describing 0.2.0
   (2026-12-10).** Why: the maintainer, relayed: "push a live LLMS.yaml now to
   default branch on all repos, in one commit". The file describes the branch
@@ -477,7 +443,9 @@ The maintainer's standing orders, relayed by the coordinating session on
   never FetchContent or copied sources, and no CI clones. Sanitizer builds
   use sanitized debs only (Dannan's in the release after 0.15.0, Dagda's in
   0.9.0); until then they build the siblings from a local source tree.
-- **No hosted CI; arm64 only.** Gates run on the build servers.
+- **Hosted CI on develop and main, and amd64 packages (the maintainer,
+  2026-12-10, through the coordinating session).** Replaces "No hosted CI;
+  arm64 only". Gates still run on the build servers.
 - **Forge mirror**: push to forge after each push to origin, branch by
   branch; never `--mirror`, `--all`, force, or refs/remotes.
 - **Tags**: a minor or patch release is tagged as soon as its full gate
