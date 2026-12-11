@@ -8,6 +8,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
+- **Stopped 2026-12-11 on the maintainer's order,** passed on by the
+  coordinating session: nothing new starts, and nothing is pushed, tagged,
+  merged, staged or deployed, until the maintainer says so or that session
+  passes on their word. Cut off: 0.2.3's catch-up fix building on node-c, at
+  step 20 of 56. It had shown only that the fixed `database.cpp` compiles; no
+  test has run on the fix. The fix is committed on `feature/catch-up-reads` in
+  `build/wt-0.2.3`, on this machine only. Next step: claim 2 cores again
+  (`reads`), finish that build on node-c and run `ClusterDatabase.*` and
+  `CommandAgreement.*` once. No claim, wait, container or job is left.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
