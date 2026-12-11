@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-10. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-11. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -28,41 +28,18 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   3. Done: the whole release suite with the fix, run once on node-a at
      73550b4: 448 passed, 34 skipped (the differential's, run apart), 0.2.0's
      444 and the four new tests. The branch is pushed to both remotes.
-  4. The gate, once, at e280e6e. Passed on node-a, 2026-12-10: check;
-     release, 448 passed and 34 skipped; the differential, 238 differing
-     replies on one node and on three, the same reply by reply as 0.2.0's run
-     but for the known random `SPOP s` (its script prints FAILED for 34 cases
-     and exits 0: the comparison is the gate, not the exit code). Passed on
-     node-c the same day, 448 passed and 34 skipped each: clang, no warnings;
-     ASan, no reports, 56 minutes; TSan, no reports, 31 minutes; fuzzing,
-     three targets for 300 s each, 27.9 million runs, no crash. The client
-     tests on node-a, 9 passed. Left: the same with every node under ASan and
-     UBSan (running on node-a since 23:57Z). `build/gate-0.2.1.sh` runs
-     the steps and clones from the remote; it and Dannan's tar are in that
-     directory on node-a, node-b and node-c.
-     Done after it, documents only, so no gate is run again: `LLMS.yaml` at
-     the format's 0.7.0 (807dd2e), which passes the format's own checker
-     (`build/llms/checker-0.7.0`). Read against
-     the release's README on 2026-12-10, and the overview's stale line that
-     development is paused dropped (2839cdb).
-     Dannan's and Dagda's files still answered 404 that evening: look once
-     more at the tag and add `manifest` for them if they are there. The
-     documents' two gaps (clocks, amd64) are closed: README "Clocks" and
-     `LLMS.yaml` say what the code does, read and not tested. The tip
-     (d9bf119, with develop merged in) differs from the gated e280e6e only in
-     documents and the amd64 workflow, so no gate is rerun.
-     `develop` has had an `LLMS.yaml` of its own since 2026-12-10 (bde075a),
-     true of 0.2.0: arm64 only, the restart defect named. The squash must
-     bring 0.2.1's over it, and one "Project map" in the README. The lock promise is
-     now conditional on the clocks agreeing. The amd64 libdannan0.14 and
-     libdannan-dev 0.14.1 are on the apt site (the coordinating session,
-     2026-12-10), so nothing there holds the tag.
-     `CHANGELOG.md` is new, with 0.2.1's fix and its known limits; give the
-     tag's message the same.
-     Then, once that passes, tag it as it is (the
-     coordinating session, 2026-12-10, told of the repeated write below):
-     squash, tag, build the package from the tag, stage the debs, sha256s to the coordinating session. Nothing of 0.3.0 in
-     it; Dannan 0.14.1.
+  4. Done: the gate, once, at e280e6e, every step passed (counts in
+     COMPLETED.md). The branch's tip differs from it only in documents and
+     the amd64 workflow, so no gate is rerun.
+     Now the release, in this order: commit the last `LLMS.yaml` and overview
+     text (Dannan's and Dagda's `manifest`, both there since 2026-12-11; the
+     suspended node's known limit; the date); squash onto `develop`
+     (bde075a) with 0.2.1's `LLMS.yaml` and one "Project map" in the README;
+     merge to `main`; tag with `CHANGELOG.md`'s text as the message; push
+     origin, then forge; record and delete the squashed branch on both;
+     build the package from the tag under its own claim; stage the debs and
+     send the sha256s to the coordinating session; run the amd64 workflow for
+     0.2.1. Nothing of 0.3.0 in it; Dannan 0.14.1.
   5. Installing is the maintainer's decision, asked when it is ready. One
      node at a time: the three exports compared equal, one restart, its
      recovery waited for, the exports compared again. Rehearsed first on a

@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.1's gate passed, each step once, at e280e6e
+
+Logs are in `build/gate-results/` (ignored by git). The documents committed
+after e280e6e change no code, so nothing is rerun for them.
+
+| Step | Where | Result |
+|---|---|---|
+| check | node-a | passed |
+| release suite | node-a | 448 passed, 34 skipped (the differential's, run apart) |
+| differential against Valkey 8.1.1 | node-a | 238 differing replies on one node and on three, reply by reply 0.2.0's but for the random `SPOP s`; the script prints FAILED for 34 cases and exits 0, so the comparison is the gate |
+| clang | node-c | 448 passed, 34 skipped, no warnings |
+| ASan and UBSan | node-c | 448 passed, 34 skipped, no reports |
+| TSan | node-c | 448 passed, 34 skipped, no reports |
+| fuzzing, three targets, 300 s each | node-c | 27.9 million runs, no crash |
+| client tests, three nodes | node-a | 9 passed, no warnings |
+| client tests, every node under ASan and UBSan | node-a | 9 passed, no reports |
+
 ## The hand install removed from the build servers (2026-12-10)
 
 `/opt/mimir` (the hand install of 2026-11-16, 4.7 MB each, its old unit and
