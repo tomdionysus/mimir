@@ -49,27 +49,34 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   majority), so the key is left on both sides and the client is not told.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
+  - 0.2.3's branch is `feature/catch-up-reads`, off `feature/applied-once`,
+    in `build/wt-0.2.3`: tests first, nothing written yet.
   - **Installing 0.2.1 on the live nodes** is the maintainer's decision, not
     asked yet. In order: the second rehearsal passes; its result and the final
     steps go to the coordinating session; it answers; the maintainer is asked.
     **The second rehearsal is next, before the gate's clang step** (about 15
-    minutes, 2 cores). Staged on node-a in `/root/mimir-work/rehearsal-0.2.1`,
-    not run: `python3 -I rehearse.py` with up, run, stuck, back, down, under
-    the claim the gate's waiter gets, with `CPUS` naming cores no other job
-    is on. It measures how long plain reads answer empty during catch-up and
+    minutes, 2 cores). Running on node-a in `/root/mimir-work/rehearsal-0.2.1`
+    since 2026-12-11 03:21Z (`all.sh`: up, run, stuck, back; log `run2.log`);
+    `down` and the claim's release follow by hand. It measures how long plain reads answer empty during catch-up and
     that strict ones never do; counts the locks, with PX, asked for then;
     shows a node that cannot catch up stopped at 180 s with the others
     unharmed; the way back to 0.2.0; a restore from an export.
     The steps, the questions for the maintainer and the tools are in
     `build/live-install/` (`steps.md`). Decided (the coordinating session,
-    2026-12-11, but for the order, which is Mimir's proposal):
+    2026-12-11):
     - 0.2.1 goes in with the site stopped on the node, without waiting for
       0.2.3: the fault 0.2.1 mends can lose the only copy, and an empty read
       cannot while the site is stopped. The site caches what it reads with no
       expiry, so one empty read would stay on its pages. Both choices are put
       to the maintainer.
     - The order is live-c, live-b, live-a. live-c's log no longer reaches its
-      start, so nothing shows that it votes; the other two's logs do.
+      start, so nothing shows that it votes; the other two's logs do. Right before
+      live-c stops, the other two are checked not to have restarted since
+      that line; live-b is not touched until live-c shows it has caught up
+      and its test key is read on all three. Until the install, nobody
+      restarts live-a or live-b: there may be no spare voter today.
+    - The maintainer is also asked when the exports are deleted; nothing is
+      deleted before the answer.
     - Caught up is `INFO persistence` with exactly `mimir_catching_up:0`.
       0.2.0 has no such line, but logs "acceptors vote again".
     - A lock's NX is tested on the record a majority returned, so a node
