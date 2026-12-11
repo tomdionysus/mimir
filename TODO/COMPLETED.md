@@ -2,6 +2,26 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: the install of 0.2.1 rehearsed a second time
+
+Three systemd containers on node-a, 125 test keys, writes, locks and reads
+throughout. Passed, each part once. The hosted site, the live network and the
+live disks were not part of it.
+
+- 0.2.0 to 0.2.1, node by node: caught up 22.0, 25.8 and 25.3 s after apt
+  began; every key equal on all three after each; 7,449 pushes and 6,545
+  increments acknowledged, none lost or applied twice; 0.7 s at most without
+  an answered write.
+- Plain reads on the restarting node answered nil wrongly 592 to 746 times,
+  over 0.6 to 1.0 s; strict reads never.
+- Locks with PX: 4,587 taken, 224 asked for at a node catching up (218 taken,
+  6 busy), no two holders at once.
+- A node with no network: stopped at 180 s; 1,772 writes through the others
+  meanwhile, the slowest 0.01 s; its network back, caught up in 2.5 s.
+- One node back to 0.2.0: its log said it votes 10 s after apt began.
+- All keys deleted, then restored from an export: equal on all three.
+- Script and log: `build/rehearsal-0.2.1/` (`run2.log`).
+
 ## 2026-12-11: the install of 0.2.1 rehearsed on a throwaway cluster
 
 - node-a, three trixie containers with systemd, the packages on apt, the live

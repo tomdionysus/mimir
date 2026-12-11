@@ -13,7 +13,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   0.2.0.
 - **First: 0.2.2, a write retried late is never applied twice**, alone, before
   0.3.0. Worktree `build/wt-0.2.2`, branch `feature/applied-once` on 0.2.1's
-  tag, pushed to both remotes at 151a14b. The design is
+  tag, pushed to both remotes at 9ad1a50. The design is
   `2026-12-10-repeated-write-design.md`.
   1. Done: the tests, seen failing without the fix; the fix; the whole suite,
      475 passed, 0 failed, 34 skipped (the differential, run apart); the
@@ -27,11 +27,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | Step | Where | Result |
      |---|---|---|
      | fuzz, four targets, 300 s each | node-c | 31.0 million runs, no crash |
-     | check | node-a | passed |
+     | check | node-a | passed; run again at 9ad1a50, see below |
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
-     Left, in order: clang and tidy; asan; tsan; client; client-asan; package.
+     Left, in order: check again, clang and tidy; asan; tsan; client;
+     client-asan; package, all at 9ad1a50. That commit changes `tools/ci.sh`
+     only: an empty list of files now fails the check step and the count is
+     printed (a fault another project found in its own; here the clone had
+     its .git, so the first check was not empty, but its log does not prove
+     it). The results above stand. clang-tidy passes on an empty match too:
+     read in its log how many files it ran on.
   3. Then the squash onto develop, `LLMS.yaml`'s path to the coordinating
      session, the merge to main, the tag (messages drafted in
      `build/release-0.2.2/`), the packages staged, the merged branch deleted
@@ -50,17 +56,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
   - 0.2.3's branch is `feature/catch-up-reads`, off `feature/applied-once`,
-    in `build/wt-0.2.3`: tests first, nothing written yet.
+    in `build/wt-0.2.3`: five tests written in `cluster_space_test.cpp`, not
+    committed, not run; to be seen failing (2 cores) before any fix. One is
+    for a second fault, read in the code and not reproduced: a strict `XREAD
+    BLOCK` that finds nothing is answered at once with no bytes
+    (`Database::read_strictly` ignores `call.blocked`).
   - **Installing 0.2.1 on the live nodes** is the maintainer's decision, not
-    asked yet. In order: the second rehearsal passes; its result and the final
-    steps go to the coordinating session; it answers; the maintainer is asked.
-    **The second rehearsal is next, before the gate's clang step** (about 15
-    minutes, 2 cores). Running on node-a in `/root/mimir-work/rehearsal-0.2.1`
-    since 2026-12-11 03:21Z (`all.sh`: up, run, stuck, back; log `run2.log`);
-    `down` and the claim's release follow by hand. It measures how long plain reads answer empty during catch-up and
-    that strict ones never do; counts the locks, with PX, asked for then;
-    shows a node that cannot catch up stopped at 180 s with the others
-    unharmed; the way back to 0.2.0; a restore from an export.
+    asked yet. Both rehearsals passed; the second's result and the final
+    steps went to the coordinating session on 2026-12-11. **Next: its answer,
+    then the maintainer is asked** (four questions, in `steps.md`).
     The steps, the questions for the maintainer and the tools are in
     `build/live-install/` (`steps.md`). Decided (the coordinating session,
     2026-12-11):
@@ -70,10 +74,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
       expiry, so one empty read would stay on its pages. Both choices are put
       to the maintainer.
     - The order is live-c, live-b, live-a. live-c's log no longer reaches its
-      start, so nothing shows that it votes; the other two's logs do. Right before
-      live-c stops, the other two are checked not to have restarted since
-      that line; live-b is not touched until live-c shows it has caught up
-      and its test key is read on all three. Until the install, nobody
+      start, so nothing shows that it votes; the other two's logs do. Right
+      before live-c stops, the other two are checked not to have restarted
+      since that line; live-b is not touched until live-c shows it has caught
+      up and its test key is read on all three. Until the install, nobody
       restarts live-a or live-b: there may be no spare voter today.
     - The maintainer is also asked when the exports are deleted; nothing is
       deleted before the answer.
@@ -178,10 +182,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      (`Database::speculate_keys`, `speculate_expiry`). 0.2.2 bounds it, since
      a node over 2 s off most of the cluster refuses writes. Dannan 0.15.0
      does not change it by itself.
-     At the repin to 0.15.0 (read 2026-12-11): Mimir issues no hybrid stamp
-     today, so a ceiling far ahead touches nothing. Check whether 0.15.0's
-     `issuing()` turns false for a ceiling far ahead alone, since 0.2.2 then
-     refuses writes; and test that a throw from `now()` inside `transact()`
+     At the repin to 0.15.0: Mimir issues no hybrid stamp today, so a ceiling
+     far ahead touches nothing. But 0.15.0's `issuing()` is false for a
+     ceiling far ahead with a right wall clock (the coordinating session,
+     from Dannan's clocks guide), and 0.2.2 refuses writes on it. So first
+     ask Dannan which call says only whether the wall clocks agree, or for
+     one, and do not build round it. Read each live node's ceiling with
+     Dannan's new command before the repin: Dannan 0.9 to 0.11 raised it
+     without a stamp. Test that a throw from `now()` inside `transact()`
      fails that one write as unavailable.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's header, which Dagda has written and not merged
