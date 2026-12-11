@@ -90,7 +90,8 @@ cluster of one included, commits through Dannan's leaderless agreement on a majo
 - `PUBLISH` and keyspace notifications reaching every node's subscribers;
 - a restarted node catching up before it votes: it waits out every proposal it may have
   promised and forgotten, asks enough of the other nodes to meet every majority it may
-  have been part of for every name they have voted on, and reads each one again;
+  have been part of for every name they have voted on, and reads each one again. Until then
+  its reads are confirmed with a majority, or refused with `LOADING`;
 - an expired key deleted by agreement;
 - users and permissions, scripts and function libraries changed by agreement, so every
   node answers alike;

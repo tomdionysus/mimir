@@ -74,9 +74,10 @@ project:
       - Everything is in memory. Stopping every node at once, or the only node of a cluster of one, loses every key.
       - Nodes are restarted one at a time, each only once the last has caught up from the others.
       - >-
-        Until a restarted node has caught up, a plain read there may find nothing for a key the cluster holds.
-        INFO persistence says mimir_catching_up:1 until then. A read that names its keys, outside MULTI, on a
-        connection with CLIENT STRICT ON is confirmed with a majority and is not affected. SCAN, KEYS and DBSIZE are.
+        Until a restarted node has caught up, INFO persistence says mimir_catching_up:1. A read there that names its
+        keys is confirmed with a majority, so it is slower. A read that cannot be confirmed is answered with a LOADING
+        error: SCAN, KEYS, DBSIZE, RANDOMKEY, MEMORY USAGE, SORT with a BY or GET pattern, a transaction that only
+        reads, and a script reading a key it did not declare. Try again, or ask another node.
       - >-
         Restarting a node while another is suspended or just waking can lose a write. Read from the code, not
         reproduced. Stop a node before suspending its machine.

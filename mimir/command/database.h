@@ -360,7 +360,8 @@ class Database {
     // A blocking pop by agreement (stage 3): proposed again when its key is
     // written, never run here. `in_flight` while an attempt is proposed; a
     // timeout then waits for it (an element it popped is delivered), and
-    // `timed_out` ends the wait if it found nothing.
+    // `timed_out` ends the wait if it found nothing. A read being confirmed
+    // with a majority is in flight too, with no `blocked`.
     std::shared_ptr<Proposal> blocked;
     bool in_flight = false;
     bool timed_out = false;
@@ -404,7 +405,7 @@ class Database {
   // A held SUBSCRIBE's names are routed here by the other nodes: it runs
   // again (its wait is a postponed one).
   void subscribe_routed(uint64_t wait);
-  // A blocking write's timeout and timeout reply, read from its arguments:
+  // A blocking command's timeout and timeout reply, read from its arguments:
   // the error when its timeout is refused.
   struct Blocking {
     double seconds = 0;
@@ -472,9 +473,15 @@ class Database {
   // WATCH in a cluster: each key's write count read from a majority, then the
   // watch taken; the connection waits for it.
   void watch_strictly(uint64_t wait, size_t db, std::vector<std::string> keys) DANNAN_EXCLUDES(_mutex);
-  // A read on a CLIENT STRICT connection (ruling 37): each key read from a
-  // majority and made this node's view, then the command run here and
-  // answered; refused when a majority cannot be reached.
+  // Whether this node is still catching up: its view lacks keys the cluster
+  // holds, so no read may be answered from it alone.
+  bool catching_up_locked() const DANNAN_REQUIRES(_mutex);
+  // Whether an EXEC writes nothing and reads keys, by name or the whole view.
+  bool exec_only_reads_locked(const Session& session) DANNAN_REQUIRES(_mutex);
+  // A read on a CLIENT STRICT connection (ruling 37), or on a node catching
+  // up: each key read from a majority and made this node's view, then the
+  // command run here and answered, or parked on its keys if it blocks; refused
+  // when a majority cannot be reached.
   void read_strictly(uint64_t wait, size_t db, std::vector<std::string> keys, std::vector<std::string> args) DANNAN_EXCLUDES(_mutex);
   // Another node's commit, from its notice: installed, and its watchers,
   // trackers and waiters told as a local write's are.
@@ -609,6 +616,9 @@ class Database {
   std::map<size_t, keyspace::Keyspace*> _scratches DANNAN_GUARDED_BY(_mutex);
   std::set<std::string> _scratch_names DANNAN_GUARDED_BY(_mutex);
   std::map<std::string, uint64_t> _scratch_serials DANNAN_GUARDED_BY(_mutex);
+  // The keys (scoped) a majority confirmed for the read running now: all a
+  // script may read here while this node catches up.
+  std::set<std::string> _confirmed DANNAN_GUARDED_BY(_mutex);
 };
 
 }  // namespace mimir::command

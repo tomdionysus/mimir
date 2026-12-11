@@ -117,9 +117,12 @@ nodes are up; a node that restarts catches up from the others before it votes.
 Restart one node at a time, and the next only once the last has caught up. That takes
 12 seconds, for every write under way at the restart to end, and then as long as
 reading the keys from the other nodes; `INFO persistence` says `mimir_catching_up:1`
-until it is done, and the log says `caught up with the cluster`. Until then a plain
-read on that node may find nothing for a key the cluster holds: send clients to another
-node, or read with `CLIENT STRICT ON`. Writes through it work as usual.
+until it is done, and the log says `caught up with the cluster`. Until then that node
+confirms every read that names its keys with a majority, as `CLIENT STRICT ON` does, so
+reads there are slower. It answers a `LOADING` error to a read it cannot confirm:
+`SCAN`, `KEYS`, `DBSIZE`, `RANDOMKEY`, `MEMORY USAGE`, `SORT` with a `BY` or `GET`
+pattern, a transaction that only reads, and a script reading a key it did not declare.
+Try again, or ask another node. Writes through it work as usual.
 
 Do not restart a node while another is suspended, frozen or just waking. A process paused
 for longer than those 12 seconds can, as it wakes, count a vote the restarted node gave
