@@ -39,11 +39,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `LLMS.yaml` with `project.version`, passing the 0.8.0 checker
      (`build/llms/checker-0.8.0`). Correct them, and the date in the
      overview, if the tests show anything else.
-     Also written, not compiled: a fuzz target for the reader of a key's
-     stored record, `cluster_record_fuzz.cpp` (cdc704f), which had none; it
-     runs in the gate's fuzz step.
-  5. **Next:** the gate, at 151a14b, the fuzz step first since its new target
-     has never been compiled (`build/gate-0.2.2.sh`; the branch is
+     Also a fuzz target for the reader of a key's stored record, which had
+     none: `cluster_record_fuzz.cpp`.
+  5. **In progress:** the gate, each step once, at 151a14b. Done: fuzz (node-c;
+     four targets, 300 s each, 31.0 million runs, no crash; the new target
+     6.6 million). Waiting for cores: check and release with both
+     differentials, then clang, asan, tsan, client, client-asan, tidy,
+     package. Results go to `build/gate-results-0.2.2/` (`build/gate-0.2.2.sh`; the branch is
      pushed for it), the squash, the tag (messages drafted in
      `build/release-0.2.2/`), the packages; the maintainer is asked for the
      amd64 run.
