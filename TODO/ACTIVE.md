@@ -307,7 +307,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   stops between accept and answer, two writers on one key, a read beside a
   write, a partition that heals) gets its own test that forces it, red once
   with its rule taken out; only what is Mimir's own, since Dannan does the
-  protocol's. The list goes to the coordinating session first. The seeded
+  protocol's. The list is
+  `TODO/2026-12-11-named-orders.md`, with the coordinating session. The seeded
   tests stay until the named ones cover them; then their names hold the named
   cases and the variable goes. Fuzzing once per release stays.
 - **At the repin to Dannan 0.15.0, `nodes().clock_in_bounds()` takes the place
