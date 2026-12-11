@@ -34,23 +34,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | clang | node-a | 475 passed, 34 skipped, at 124c8d1 |
      | tidy | node-a | passed, 87 files, at 124c8d1 |
      | tsan | node-b | 475 passed, 34 skipped, no reports, at 124c8d1 |
+     | asan | node-c | 475 passed, 34 skipped, no errors, at 124c8d1 |
      | client | node-b | 9 passed, at 124c8d1 |
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
-     **Running at 124c8d1, each on two cores under a claim of its name:**
-     asan since 12:27Z (node-c, container `mimir-gate-c`, `results-c.txt`; a
-     first run was stopped while it built, to yield cores) and client-asan since
-     12:46Z (node-b, `mimir-gate-f`, `results-f.txt`). When one ends: copy its
-     results and log to `build/gate-results-0.2.2/lane-c` or `lane-f`, remove
-     the container, release the claim. Then package.
+     **Running at 124c8d1:** client-asan since 12:46Z on two cores of node-b
+     under the claim of that name (container `mimir-gate-f`,
+     `results-f.txt`). When it ends: copy its results and log to
+     `build/gate-results-0.2.2/lane-f`, remove the container, release the
+     claim. Then package.
      The commits since 151a14b
      change `tools/ci.sh` (an empty list of files fails the check, the count
      is printed), one name in a test, and `deb.yml`, so the results above
      stand.
      Dannan 0.14.2 is on apt: the gate script, `deb.yml` and the CI draft name
      `libdannan0.14` at the -dev package's version, or the install fails.
-  3. Then the squash onto develop, `LLMS.yaml`'s path to the coordinating
+  3. Then onto develop (it and main are 0.2.1's commit): 9ad1a50 and 124c8d1
+     as commits of their own, the rest squashed as the release commit, the
+     final tree equal to 124c8d1's. Then `LLMS.yaml`'s path to the coordinating
      session, the merge to main, the tag (messages drafted in
      `build/release-0.2.2/`), the packages staged, the merged branch deleted
      from both remotes after a check; the maintainer is asked for the amd64
