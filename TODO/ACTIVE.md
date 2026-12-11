@@ -34,8 +34,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `libdannan0.14` at the -dev package's version, or the install fails.
   3. Then onto develop (it and main are 0.2.1's commit): 9ad1a50 and 124c8d1
      as commits of their own, the rest squashed as the release commit, the
-     final tree equal to 124c8d1's. Then `LLMS.yaml`'s path to the coordinating
-     session, the merge to main, the tag (messages drafted in
+     final tree 124c8d1's but for `LLMS.yaml`. Prepared in `build/wt-develop`,
+     not pushed; the coordinating session has cleared `LLMS.yaml`, with two
+     lines since added. Then the merge to main, the tag (messages drafted in
      `build/release-0.2.2/`), the packages staged, the merged branch deleted
      from both remotes after a check; the maintainer is asked for the amd64
      run.
@@ -297,9 +298,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 ## Decisions
 
 - **0.2.2's arm64 packages are the gate's own (2026-12-11),** not built again
-  from the tag, provided the tag's tree is exactly 124c8d1's (compare the two
-  tree hashes before staging). Why: the same files give the same package, and
-  a second build would be a wasted run.
+  from the tag, provided `LLMS.yaml` is all that differs between the tag and
+  124c8d1 (`git diff --stat` before staging). Why: no package holds that file,
+  so the same package comes out, and a second build would be a wasted run. Its
+  two late lines (a plain read on a node catching up; Dannan's versions) were
+  the coordinating session's condition for the tag.
 - **At the repin to Dannan 0.15.0, `nodes().clock_in_bounds()` takes the place
   of `hlc().issuing()` (2026-12-11),** not in 0.2.2. Why: in 0.14.x the two
   answer the same, and a change would have made the finished steps stale.
