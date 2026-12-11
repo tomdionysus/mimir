@@ -86,7 +86,9 @@ Answered by reading 0.2.2's code; nothing here has been run for it.
     and the key stays gone. The record does not go with the key: a deleted key
     keeps its applied writes and what it dropped (`Record::empty()` is false
     while either is there), and Mimir forgets no tombstone.
-    `WhatWasDroppedOutlivesTheKey` covers the dropped half only.
+    And once the deleted key's
+    record has dropped the first write, the retry is told unknown and never
+    applied again: `WhatWasDroppedOutlivesTheKey`, to be read for exactly that.
 11. **Expiry on clocks that differ.** To write, with stepped clocks: `SET k a NX
     PX`, then `SET k b NX` of the node behind (nil) and of the node ahead (OK),
     and a retry of the first that leaves the expiry as it was. The rule is that

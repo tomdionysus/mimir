@@ -14,7 +14,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **On 2026-12-18, after 12:10Z: delete every export** in `build/export/`
   (`tomcully-*.json`), the maintainer's decision of 2026-12-11, and tell them.
   Then there is no backup until 0.3.0; a fresh one is asked for again.
-- **0.2.2 waits for the maintainer to sign and publish it.** Tagged 2026-12-11,
+- **0.2.2 waits for the maintainer to sign and publish it,** which waits for the
+  live nodes' swap; the coordinating session asks the maintainer then. Tagged 2026-12-11,
   `develop` and `main` at ea34039, on GitHub, not yet on the forge (its hold).
   All four packages are staged unsigned; the record is in COMPLETED.md. Then:
   1. Delete `feature/applied-once` from the forge when its hold ends; it is
@@ -285,8 +286,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **A keyspace event is never doubled but can be missing, and the README will
   say so in 0.2.3 (2026-12-11).** Why: only the node that took a write
   announces it, once it knows it committed; if it stops first or never learns,
-  the write stands unannounced. Read in the code, not run. Whether to close the
-  gap is a design question, open with the coordinating session.
+  the write stands unannounced. Read in the code, not run. The gap is not
+  closed in 0.2.3: nothing in the stack reads the events (the coordinating
+  session). `LLMS.yaml` says the same, and that an event reaches subscribers on
+  every node.
+- **From 0.2.3 both architectures' packages are built against the same Dannan,
+  and the package step fails when they differ (the coordinating session,
+  2026-12-11).** Why: 0.2.2's amd64 package asks for libdannan0.14 >= 0.14.2
+  and its arm64 one for >= 0.14.1. Both install, so 0.2.2 is not rebuilt, but
+  on an amd64 node it brings Dannan 0.14.2 with it.
 - **Each named order takes out Mimir's own rule, never Dannan's (the
   coordinating session, 2026-12-11).** Why: otherwise the test proves Dannan's
   code a second time. An order that is red on the code as it is goes to the
