@@ -2,6 +2,21 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.2's tests seen failing on 0.2.1's code
+
+- On node-a at eede81d (`feature/applied-once`), once, Release: the 19
+  `CommandAppliedOnce` tests and the 4 `ClusterRecovery` tests. 15 failed, 8
+  passed, each as predicted before the run.
+- Failed: `ClusterRecovery.ARestartedNodeHoldsWhatARecordHasDropped` and 14 of
+  `CommandAppliedOnce`, among them a write applied twice after its node slept,
+  was paused, or had a clock further out than the window.
+- Passed, as this code already does what they ask: a held operation answering
+  late, a bar far ahead blocking no new write, a try newer than what was
+  dropped, the long blocking pop, a script's record without a bar, and the 3
+  older recovery tests.
+- No deployed Mimir uses a Dagda store (checked read-only, 2026-12-11): the
+  live nodes run 0.2.0, whose package does not depend on Dagda.
+
 ## 2026-12-11: 0.2.1 released, its packages built and staged
 
 - `develop` and `main` at 6aeeec5, the annotated tag 0.2.1 on it, all three on
