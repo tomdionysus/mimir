@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: the install of 0.2.1 rehearsed on a throwaway cluster
+
+- node-a, three trixie containers with systemd, the packages on apt, the live
+  cluster's shape (Dannan 0.14.1, 256 shards, 125 invented keys), nine clients
+  writing through all three nodes; each node upgraded in turn.
+- Each node caught up 22 to 26 s after apt began. The 125 keys equal on every
+  node before, after each upgrade and at the end. Of 7,222 pushes and 6,337
+  increments acknowledged, none lost and none applied twice, on any node; 8
+  more had an unknown outcome. 4,446 locks taken, never two holders.
+- Longest time without an answered write: 1.1 s on the node restarted, 0.2 s
+  on the others.
+- The first run is discarded: the container image's `policy-rc.d` refused the
+  service's restart, so the nodes went on running 0.2.0. The live nodes do not
+  have that file. The script now fails when the service is not restarted.
+- Not shown: delay between sites, and plain reads on a node catching up.
+- Script and logs: `build/rehearsal-0.2.1/`.
+
 ## 2026-12-11: 0.2.2's fix passes its tests and the whole suite
 
 - node-a, release: the 54 tests of `CommandAppliedOnce`, `ClusterRecovery`,
