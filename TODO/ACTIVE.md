@@ -23,31 +23,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      changelog, README, overview, version and `LLMS.yaml` (it passes the 0.8.0
      checker). The suite's first run found the fix reading the steady clock
      inside the span LATENCY HISTOGRAM times; it now reads it in `propose()`.
-  2. **In progress: the gate**, each step once, at 151a14b, one claim a step
-     (`build/gate-0.2.2.sh`, in `/root/mimir-work/gate-0.2.2` on node-a,
-     node-b and node-c; results in `build/gate-results-0.2.2/`).
-
-     | Step | Where | Result |
-     |---|---|---|
-     | fuzz, four targets, 300 s each | node-c | 31.0 million runs, no crash |
-     | check | node-a | passed, 126 files, at 124c8d1 |
-     | clang | node-a | 475 passed, 34 skipped, at 124c8d1 |
-     | tidy | node-a | passed, 87 files, at 124c8d1 |
-     | tsan | node-b | 475 passed, 34 skipped, no reports, at 124c8d1 |
-     | asan | node-c | 475 passed, 34 skipped, no errors, at 124c8d1 |
-     | client | node-b | 9 passed, at 124c8d1 |
-     | release suite | node-a | 475 passed, 34 skipped, no warnings |
-     | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
-
-     **Running at 124c8d1:** client-asan since 12:46Z on two cores of node-b
-     under the claim of that name (container `mimir-gate-f`,
-     `results-f.txt`). When it ends: copy its results and log to
-     `build/gate-results-0.2.2/lane-f`, remove the container, release the
-     claim. Then package.
-     The commits since 151a14b
-     change `tools/ci.sh` (an empty list of files fails the check, the count
-     is printed), one name in a test, and `deb.yml`, so the results above
-     stand.
+  2. **The gate: every step but the last has passed** (COMPLETED.md has the
+     table; logs in `build/gate-results-0.2.2/`). **Running since 2026-12-11
+     13:19Z: package at 124c8d1**, two cores of node-b under the claim named
+     package, container `mimir-gate-g`, `results-g.txt`,
+     `logs/package.log`; the debs are copied to the same `logs/`
+     (`/root/mimir-work/gate-0.2.2/`). When it ends: copy all to `lane-g`,
+     remove the container, release the claim, finish the table.
      Dannan 0.14.2 is on apt: the gate script, `deb.yml` and the CI draft name
      `libdannan0.14` at the -dev package's version, or the install fails.
   3. Then onto develop (it and main are 0.2.1's commit): 9ad1a50 and 124c8d1
@@ -310,6 +292,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **0.2.2's arm64 packages are the gate's own (2026-12-11),** not built again
+  from the tag, provided the tag's tree is exactly 124c8d1's (compare the two
+  tree hashes before staging). Why: the same files give the same package, and
+  a second build would be a wasted run.
+- **At the repin to Dannan 0.15.0, `nodes().clock_in_bounds()` takes the place
+  of `hlc().issuing()` (2026-12-11),** not in 0.2.2. Why: in 0.14.x the two
+  answer the same, and a change would have made the finished steps stale.
 - **Installing 0.2.1 (the maintainer, 2026-12-11, through the question
   tool):** now, with the site stopped on each node, not after 0.2.3; the
   exports all deleted 7 days after the last node is done. Why now: 0.2.0's
