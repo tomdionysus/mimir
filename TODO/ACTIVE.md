@@ -52,22 +52,29 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **Waits on others or on cores:**
   - **Installing 0.2.1 on the live nodes** is the maintainer's decision, not
     asked yet: the coordinating session says when. The first rehearsal passed
-    and is accepted (2026-12-11, COMPLETED.md). It waits for three answers
-    from Mimir, sent together with the steps:
+    and is accepted (2026-12-11, COMPLETED.md). The answers and the
+    steps (`build/live-install/steps.md`) are sent; it waits for the second
+    rehearsal and the coordinating session's word. The answers:
     1. The sign of "caught up": `INFO persistence` with exactly
        `mimir_catching_up:0`. It turns to 0 only once the node holds every key
        and votes (`Agreements::finish_recovery`). 0.2.0 has no such line, so a
        missing one is never taken for caught up.
     2. The mend for the empty read, under "After 0.2.2" below.
-    3. Why `SET k v NX PX` at a node catching up cannot let in a second owner,
-       from the code.
+    3. `SET k v NX PX` at a node catching up cannot let in a second owner by
+       that node's own state: NX is tested on the record a majority returned,
+       and a node catching up refuses prepare and accept, its own included.
+       Expiry is judged by the asking node's wall clock, which 0.2.1 does not
+       guard: a clock ahead by d can grant a lock d early. So the steps check
+       the clocks first.
     **Next, ahead of the gate's clang step when cores are given** (8 minutes):
     the second rehearsal, `build/rehearsal-0.2.1/rehearse.py` up, run, back,
     down. It measures the reads during catch-up, plain and strict, the way
     back to 0.2.0 on one node, and a restore from an export, with the live
-    install's own tools (`build/live-install/`). Written, not run.
-    The steps for one node: export and compare all three; stop the site there;
-    `apt-get install mimir=0.2.1`, never a general upgrade; wait for caught
+    install's own tools (`build/live-install/`), and counts the locks, now
+    with PX, asked for at a node catching up. Written, not run.
+    The steps for one node: download the package first, as the site serves
+    apt too; export and compare all three; stop the site there; install
+    mimir=0.2.1 alone, never a general upgrade; wait for caught
     up; compare all three; start the site; check real pages; then the next.
     The site caches what it reads with no expiry, so a key read as missing
     during catch-up stays missing on its pages: hence the stop. If a node has
