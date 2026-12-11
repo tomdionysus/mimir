@@ -34,15 +34,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | clang | node-a | 475 passed, 34 skipped, at 124c8d1 |
      | tidy | node-a | passed, 87 files, at 124c8d1 |
      | tsan | node-b | 475 passed, 34 skipped, no reports, at 124c8d1 |
+     | client | node-b | 9 passed, at 124c8d1 |
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
      **Running at 124c8d1, each on two cores under a claim of its name:**
      asan since 12:27Z (node-c, container `mimir-gate-c`, `results-c.txt`; a
-     first run was stopped while it built, to yield cores) and client since
-     12:40Z (node-b, `mimir-gate-e`, `results-e.txt`). When one ends: copy its
-     results and log to `build/gate-results-0.2.2/lane-c` or `lane-e`, remove
-     the container, release the claim. Then client-asan; package.
+     first run was stopped while it built, to yield cores) and client-asan since
+     12:46Z (node-b, `mimir-gate-f`, `results-f.txt`). When one ends: copy its
+     results and log to `build/gate-results-0.2.2/lane-c` or `lane-f`, remove
+     the container, release the claim. Then package.
      The commits since 151a14b
      change `tools/ci.sh` (an empty list of files fails the check, the count
      is printed), one name in a test, and `deb.yml`, so the results above
