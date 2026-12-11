@@ -19,24 +19,26 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `clock_in_bounds()`, which nothing asks yet (9417b2e); and the restart, in
      `cluster_recovery_test.cpp` (eede81d).
   2. Seen failing on 0.2.1's code (COMPLETED.md, 2026-12-11): 15 fail, and
-     the 8 expected to pass do. `ABarFarAheadBlocksNoNewWrite` and
-     `ATryNewerThanWhatWasDroppedGoesOn` pass there, so they are still to be
-     seen failing, against a build that asks the bar alone.
-  3. In progress: the fix, written whole and committed locally as work in
-     progress, **never compiled**. `cluster/register`: `Record::drops` and
-     `bar_ms`, stored as one reserved entry; `successor()`, the one way to make
-     a record that follows another; `Drops::unremembered`, for scripts.
-     `Database`: `begin()` stamps every proposal, `settled()` asks the rule of
-     every try in `propose`, `in_time()` both clocks, `undecided()` the reply.
-     `cluster::Agreements::clock_in_bounds()` answers as Dannan judges.
-     Next, in order:
-     - clang-format 19 on the changed files, then compile and run the filter
-       `CommandAppliedOnce*:ClusterRecovery.*:ClusterRegister.*` on a claimed
-       build server (`/root/mimir-work/dev-0.2.1`, synced from the worktree);
-     - the unit tests of the stored entry and
-       `ClusterDatabase.ANodeWhoseClockIsOffWritesNothingUntilItIsPutRight`
-       are written with it (add `ClusterDatabase.*` to the filter);
-     - the two tests above seen failing with `settled()` asking the bar alone.
+     the 8 expected to pass do.
+  3. The fix compiles and its tests pass (2026-12-11, node-a, -j2, release):
+     54 of `CommandAppliedOnce`, `ClusterRecovery`, `ClusterRegister`,
+     `ClusterSpace` and `ClusterDatabase`; clang-format 19 changes nothing.
+     `ABarFarAheadBlocksNoNewWrite` and `ATryNewerThanWhatWasDroppedGoesOn`,
+     which passed on 0.2.1's code, were seen failing on a build that takes
+     either sign of a drop, the count or the bar, for both; the other 17
+     passed on it. (The bar alone fails only the first of the two.)
+     The whole suite, once, same build: 474 passed, 34 skipped (the
+     differential, which needs a Valkey), **1 failed**:
+     `CommandServer.LatencyHistogramAsValkeysTracking`. Its clock moves 3 us
+     at each reading, and `begin()` reads the steady clock inside the span
+     LATENCY HISTOGRAM times, so each write counts as one reading longer. The
+     test is right. The fix: `Proposal::begun` is read in `propose()` on the
+     first try, after the run has ended, not in `begin()`; nothing is lost,
+     since a write not yet sent cannot have been applied. **Next:** make it
+     (database.cpp, and the comment on `begun` in database.h), claim 2 cores,
+     sync the worktree to `/root/mimir-work/dev-0.2.1/src` on node-a, then
+     the suite again, for that reason (`dev-run.sh` there, in
+     `mimir-dev:trixie`).
   4. Written on the branch, ahead of the gate: the changelog, README (Clocks;
      "When a write's outcome is not known"), overview, version 0.2.2, and
      `LLMS.yaml` with `project.version`, passing the 0.8.0 checker
