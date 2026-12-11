@@ -535,6 +535,14 @@ The full table is in the audits; the corrections it makes:
   unit, and the install document, whose next node restarts only once this one
   votes (0.2.1 already waits 12 s, 0.2.0 not at all). The answer to
   `agree.names` changes on the wire, one more reason all nodes move together.
+- At the 0.15.0 repin, `Changed::repeatable` (Dannan, 2026-12-11): there a
+  decline over a value that may hold this change's earlier accept is told
+  unknown, unless the change is repeatable. Mimir sets it on every change
+  (`cluster/agreements.cpp`), rightly while each run looks for its own id and
+  the count of drops first and answers "unknown" as a result, never as a
+  decline. If `AppliedWindow` is taken and `too_old` becomes a decline, stop
+  setting it there. Its spans stay not taken (the repeated-write design):
+  they refuse first tries too. Dannan weighs Mimir's count for 0.16.0.
 - Dannan 0.15.0 also brings the Suite (the root builds
   `crypto::openssl::StandardSuite` and hands it to the node), custody v2
   (Mimir uses a cluster key file, no custody), HKDF-SHA384 for `derive()`
