@@ -42,9 +42,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `LLMS.yaml` with `project.version`, passing the 0.8.0 checker
      (`build/llms/checker-0.8.0`). Correct them, and the date in the
      overview, if the tests show anything else.
-  5. Then the suite once, the gate (`build/gate-0.2.1.sh` is the model; the
-     branch is pushed for it), the squash, the tag, the packages; the
-     maintainer is asked for the amd64 run.
+     Also written, not compiled: a fuzz target for the reader of a key's
+     stored record, `cluster_record_fuzz.cpp` (cdc704f), which had none; it
+     runs in the gate's fuzz step.
+  5. Then the suite once, the gate (`build/gate-0.2.2.sh`; the branch is
+     pushed for it), the squash, the tag (messages drafted in
+     `build/release-0.2.2/`), the packages; the maintainer is asked for the
+     amd64 run.
 - **Waits on others or on cores:**
   - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
     once it is published. One node at a time: the three exports compared
