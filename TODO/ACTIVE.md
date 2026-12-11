@@ -35,8 +35,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **Waits on others or on cores:**
   - 0.2.3's branch is `feature/catch-up-reads`, on ea34039, local, in
     `build/wt-0.2.3`: five tests in `cluster_space_test.cpp`, not run;
-    to be seen failing (2 cores) before any fix. One is
-    for a second fault, read in the code and not reproduced: a strict `XREAD
+    to be seen failing before any fix. Next: 2 cores on node-a or node-b,
+    which have the development image and a built tree (`build/dev-run.sh`,
+    filter on the five names). The change then goes where a `CLIENT STRICT`
+    read is chosen (`database.cpp:1026`) and in `read_strictly` (2145); then
+    the named orders, then 0.2.3's gate. One of the five is for a second
+    fault, read in the code and not reproduced: a strict `XREAD
     BLOCK` that finds nothing is answered at once with no bytes
     (`Database::read_strictly` ignores `call.blocked`).
   - GitHub CI on develop and main, which must pass (the maintainer, through
@@ -278,6 +282,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **A keyspace event is never doubled but can be missing, and the README will
+  say so in 0.2.3 (2026-12-11).** Why: only the node that took a write
+  announces it, once it knows it committed; if it stops first or never learns,
+  the write stands unannounced. Read in the code, not run. Whether to close the
+  gap is a design question, open with the coordinating session.
+- **Each named order takes out Mimir's own rule, never Dannan's (the
+  coordinating session, 2026-12-11).** Why: otherwise the test proves Dannan's
+  code a second time. An order that is red on the code as it is goes to the
+  coordinating session before any mend.
 - **Release packages are built from the tag, never taken from the gate
   (2026-12-11).** Why: their version comes from `git describe`, so the gate's
   were named 0.2.1+git10.g124c8d1. An earlier decision to reuse them was wrong.
