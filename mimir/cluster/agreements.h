@@ -30,10 +30,14 @@ namespace mimir::cluster {
 
 // The commit notice's wire type (Dannan's user types start at 512).
 inline constexpr dannan::net::MessageType commit_notice{600};
-// A page of the names a node holds in a shard, for a restarted peer's
+// A page of the names a node has voted on in a shard, for a restarted peer's
 // catch-up: asked with the shard and the last name already given, if any.
 inline constexpr dannan::net::MessageType shard_names{601};
 inline constexpr size_t shard_names_page = 1000;
+// How long a node restarted without its acceptors waits before it asks for any
+// name: past the deadline of every proposer that may count a promise this node
+// forgot, the longest a catch-up's own read at 10 s, and a margin.
+inline constexpr std::chrono::milliseconds recovery_wait = std::chrono::seconds(12);
 // A record larger than this is not carried by a notice: its replicas stay
 // stale until a later commit's notice is small enough, or a read is strict.
 inline constexpr size_t notice_record_limit = 64 * 1024;
@@ -45,7 +49,9 @@ class Agreements final : public command::Agreements {
 
   // Takes the notice's handler. `page`: how many names this node gives a
   // catching-up peer at a time, at most shard_names_page (smaller in tests).
-  explicit Agreements(Space& served, std::chrono::milliseconds deadline = std::chrono::seconds(5), size_t page = shard_names_page);
+  // `wait`: recovery_wait, shorter only in a test on a real clock.
+  explicit Agreements(Space& served, std::chrono::milliseconds deadline = std::chrono::seconds(5), size_t page = shard_names_page,
+                      std::chrono::milliseconds wait = recovery_wait);
   ~Agreements() override;
 
   std::string operation_id() override;
@@ -55,26 +61,32 @@ class Agreements final : public command::Agreements {
   void change_keys(std::vector<Name> names, ChangeKeys change, std::function<void(KeysOutcome)> done) override;
   bool several_keys() const override { return false; }
   void on_committed(Committed committed) override;
+  bool voting() const override { return _space.store().ready(); }
   void close() override { _open->store(false); }
 
   // Catches this node up after a restart that lost its acceptor state (the
-  // design's restart rule, step 6): for each shard, the names a ready peer
-  // holds are read at a majority of the others and installed (Dannan's
-  // catch_up), then this node's view is filled from them, and its acceptors
-  // vote again. A shard that cannot be caught up yet is tried again a second
-  // later. `done` is posted once every shard is.
+  // design's restart rule, step 6). After the wait, for each shard: enough
+  // ready peers to meet every majority this node may have voted in (both
+  // others of three) give every name they have voted on, one only promised
+  // included, and all of them are read at a majority of the others and
+  // installed (Dannan's catch_up). Then this node's view is filled from them,
+  // and its acceptors vote again. A shard that cannot be caught up yet is
+  // tried again a second later. `done` is posted once every shard is.
   void recover(std::function<void()> done);
 
  private:
   struct Recovery;
   void recover_shard(std::shared_ptr<Recovery> recovery);
-  void gather_names(std::shared_ptr<Recovery> recovery, size_t peer);
+  void retry_shard(std::shared_ptr<Recovery> recovery);
+  void gather_names(std::shared_ptr<Recovery> recovery);
+  void read_names(std::shared_ptr<Recovery> recovery);
   void finish_recovery(const std::shared_ptr<Recovery>& recovery);
   void notify(size_t db, const std::string& key, const std::string& version, const cluster::Record& record);
 
   Space& _space;
   const std::chrono::milliseconds _deadline;
   const size_t _page;
+  const std::chrono::milliseconds _wait;
   std::atomic<uint64_t> _next{1};
   // Shared with the handler, so a notice racing the destructor finds none.
   struct Hook {

@@ -96,7 +96,7 @@ class Cluster {
     Agreements::register_types(nodes[i]->context());
     nodes[i]->start();
     spaces[i] = std::make_unique<Space>(nodes[i]->context(), ready);
-    agreements[i] = std::make_shared<Agreements>(*spaces[i], std::chrono::seconds(5), _page);
+    agreements[i] = std::make_shared<Agreements>(*spaces[i], std::chrono::seconds(5), _page, 1s);
     command::DatabaseSettings settings;
     settings.agreements = agreements[i];
     settings.notify_keyspace_events = "KA";
@@ -504,6 +504,7 @@ TEST(ClusterDatabase, ANodeRestartedWithoutItsStateCatchesUpBeforeItVotes) {
   for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
   cluster.restart(2);
   EXPECT_FALSE(cluster.spaces[2]->store().ready());
+  EXPECT_NE(cluster.run(2, {"INFO", "persistence"}).find("mimir_catching_up:1\r\n"), std::string::npos);
   ASSERT_TRUE(cluster.converged());
   auto caught = std::make_shared<std::promise<void>>();
   cluster.agreements[2]->recover([caught] { caught->set_value(); });

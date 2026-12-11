@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/tag/tomdionysus/mimir?sort=semver&label=release)](https://github.com/tomdionysus/mimir/tags)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](CMakeLists.txt)
-[![Platform: Linux arm64](https://img.shields.io/badge/platform-Linux%20arm64-lightgrey.svg)](docs/packaging.md)
+[![Platform: Linux arm64 and amd64](https://img.shields.io/badge/platform-Linux%20arm64%20%7C%20amd64-lightgrey.svg)](docs/packaging.md)
 [![Protocol: RESP2 and RESP3](https://img.shields.io/badge/protocol-RESP2%20%7C%20RESP3-informational.svg)](#use-it-from-a-client)
 [![Compatibility: Valkey 8](https://img.shields.io/badge/compatible-Valkey%208-informational.svg)](docs/overview.md)
 [![Built on Dannan](https://img.shields.io/badge/built%20on-Dannan%200.14.1-informational.svg)](https://github.com/tomdionysus/dannan)
@@ -11,19 +11,20 @@
 Mimir is a distributed database for a cluster of trusted machines that speaks the Redis
 protocol. A client connects to any node, over RESP2 or RESP3, and every command works,
 whichever node it talks to. Every write commits by agreement on a majority of the
-cluster, with no leader and no central coordinator, so a lock is never held twice and a
-pop never delivers an element twice. Valkey 8's command documentation is the
-specification; nothing of Redis or Valkey is copied.
+cluster, with no leader and no central coordinator, so while the nodes' [clocks](#clocks)
+agree a lock is never held twice and a pop never delivers an element twice. Valkey 8's
+command documentation is the specification; nothing of Redis or Valkey is copied.
 
 It runs on [Dannan](https://github.com/tomdionysus/dannan), the network layer, and will
 persist in [Dagda](https://github.com/tomdionysus/dagda), the store. Why it exists, how
 it fits the stack and what comes next: [docs/overview.md](docs/overview.md).
+What each release changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
 ### From the package
 
-Mimir is packaged for Debian 13 (trixie) on arm64 as `mimir`, which depends on
+Mimir is packaged for Debian 13 (trixie), on arm64 and amd64, as `mimir`, which depends on
 Dannan's `libdannan` package and Debian's Lua libraries
 ([docs/packaging.md](docs/packaging.md)). Add the stack's apt repository once, then
 install:
@@ -47,7 +48,7 @@ redis-cli -p 6379 GET greeting
 
 ### From source
 
-Debian 13 on arm64, with GCC 14 or Clang 19, CMake 3.24, OpenSSL 3, Lua 5.1 with
+Debian 13 on arm64 or amd64, with GCC 14 or Clang 19, CMake 3.24, OpenSSL 3, Lua 5.1 with
 lua-cjson, lua-bitop and lua-cmsgpack, yaml-cpp, and Dannan 0.14.1's `libdannan-dev`
 from the stack's apt repository, which brings the Boost it is built with (1.92.0,
 `dannan-boost1.92-dev`):
@@ -112,6 +113,45 @@ cluster:
 
 Then start the service on every node. A cluster takes writes while a majority of its
 nodes are up; a node that restarts catches up from the others before it votes.
+
+Restart one node at a time, and the next only once the last has caught up. That takes
+12 seconds, for every write under way at the restart to end, and then as long as
+reading the keys from the other nodes; `INFO persistence` says `mimir_catching_up:1`
+until it is done, and the log says `caught up with the cluster`. Until then a plain
+read on that node may find nothing for a key the cluster holds: send clients to another
+node, or read with `CLIENT STRICT ON`. Writes through it work as usual.
+
+Do not restart a node while another is suspended, frozen or just waking. A process paused
+for longer than those 12 seconds can, as it wakes, count a vote the restarted node gave
+before its restart and no longer remembers, and a write could be lost. This was found by
+reading the code and has not been reproduced.
+
+A node suspended or frozen for more than about two minutes in the middle of a write can,
+as it wakes, apply that write a second time, if another node wrote the same key meanwhile:
+an `INCR` counts twice, or a pop removes a second element. Do not suspend a machine that
+runs a node; stop the node first. This too was found by reading the code and has not been
+reproduced.
+
+### Clocks
+
+Keep every node's clock synchronised, with NTP or the like. Which write wins never
+depends on a clock, but expiry does, and Mimir does not correct for a clock that is wrong:
+
+- An expiry is a moment in time. A write judges it by the clock of the node the client is
+  connected to, and a plain read by the clock of the node that answers, so nodes whose
+  clocks differ disagree for that long about whether a key has expired. A node whose clock
+  is ahead deletes expiring keys early, for the whole cluster: a lock with a time limit
+  ends early by as much, and another client can take it while its first holder still
+  believes it holds it.
+- Keep the clocks within a minute of one another. A write whose outcome was lost is tried
+  again for up to 15 seconds, and is recognised by a record the cluster keeps for 120
+  seconds, measured between the clocks of the nodes that took the writes. With clocks more
+  than about 105 seconds apart that record can be dropped too soon, and the write applied
+  twice.
+
+A node whose clock is more than two seconds from more than half of the cluster logs a
+warning, `this node's clock is more than 2000 ms off`, and goes on serving. This section
+was written from the code; running with clocks apart has not been tested.
 
 ## Configure
 
@@ -194,6 +234,26 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
 - **A script writes only the keys it declares**, as Valkey documents ("all keys must be
   passed explicitly").
 - `KEYS`, `SCAN` and `DBSIZE` answer for the node's own view of the cluster.
+- **Keep values to 8 MiB.** Larger ones are accepted from the client, up to Valkey's
+  512 MiB, but a write must reach a majority of the nodes within its deadline. Measured
+  with random data on three nodes of one machine: 8 MiB was stored in 0.6 seconds; 64 MiB
+  and every larger size tried was refused after 19 to 33 seconds with `CLUSTERDOWN not
+  committed within the deadline`, and strict reads found none of it. Sizes between were
+  not tried, and a slower network may hold less. The attempt is costly too: at 64 MiB the
+  writing node's memory reached 1.3 GiB.
+- **One key takes about 8 writes a second, sustained.** A key remembers the writes of its
+  last 120 seconds, 1,024 at most, so that a retried write is applied once. A write past
+  that is refused: `ERR too many writes to this key are in flight; try again`. A burst of
+  up to 1,024 passes. A write command that changes nothing counts too, such as a refused
+  `SET NX`, so clients polling one lock use it up. Spread a busy counter over several
+  keys, and poll a lock slowly.
+- **A value over 64 KiB can stay stale on other nodes.** After a write, the other nodes
+  are sent the key's record only when it is at most 64 KiB, its remembered writes
+  included. Past that, a plain read through another node answers what that node had
+  before, until a later write leaves a smaller record or a read is strict
+  (`CLIENT STRICT ON`).
+
+The last two were found by reading the code and have not been measured.
 
 ## Project map
 

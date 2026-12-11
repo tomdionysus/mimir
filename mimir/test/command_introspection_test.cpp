@@ -292,6 +292,15 @@ TEST(CommandIntrospection, ClientPauseRefusesWhatValkeyRefuses) {
   EXPECT_EQ(bed.run_unwaited({"CLIENT", "UNPAUSE"}), ok());
 }
 
+// A node that votes says so, and is not loading: clients hold back every
+// command while `loading` is 1.
+TEST(CommandIntrospection, InfoSaysWhetherTheNodeIsCatchingUp) {
+  Bed bed;
+  const std::string info = bed.run({"INFO", "persistence"});
+  EXPECT_NE(info.find("loading:0\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_catching_up:0\r\n"), std::string::npos) << info;
+}
+
 // Ruling 31: Valkey's persistence and replication commands, with Mimir's
 // meaning.
 TEST(CommandIntrospection, PersistenceAndReplicationTakeMimirsMeaning) {

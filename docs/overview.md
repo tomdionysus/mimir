@@ -22,7 +22,7 @@ Mimir is that store, written once for this stack:
 - **Two classes of command.** A command whose answer depends on the value before it
   (`SET NX`, every pop and move, `MULTI`/`EXEC`, scripts) commits by agreement on a
   majority of its key's replicas, through Dannan's leaderless agreement, so a lock is
-  never held twice. A command whose effects commute (`SET`, `HSET`, `SADD`, pushes) will
+  never held twice while the nodes' clocks agree (README, Clocks). A command whose effects commute (`SET`, `HSET`, `SADD`, pushes) will
   be applied by any replica and merge, so it keeps working on both sides of a split;
   until that class is built, every write takes agreement.
 - **All of Redis.** Every client library and tool that speaks Redis works unchanged.
@@ -67,11 +67,12 @@ server.
 
 ## Where it stands
 
-**Released:** 0.2.0 (2026-12-08), on Dannan 0.14.1 and Boost 1.92.0 from the stack's
-packages, packaged for Debian 13 on arm64 only. It is 0.1.1's database (the Valkey 8.1.1
+**Released:** 0.2.1 (2026-12-11), on Dannan 0.14.1 and Boost 1.92.0 from the stack's packages,
+packaged for Debian 13 on arm64 and amd64. It corrects 0.2.0's recovery: a restarted node
+could vote again having forgotten a write, and so let a second client take a lock
+already held. 0.2.0 (2026-12-08) is 0.1.1's database (the Valkey 8.1.1
 behaviour of 0.1.0, with XINFO STREAM FULL, redis.setresp(3), PFDEBUG, LATENCY
-HISTOGRAM and DUMP of streams as Valkey's) moved onto the current stack. Other
-development is paused by the maintainer's word (2026-12-07).
+HISTOGRAM and DUMP of streams as Valkey's) moved onto the current stack.
 
 **Done.** Every Valkey type and command family over RESP2 and RESP3, transactions,
 scripting and functions, pub/sub and keyspace notifications, and ACL with `AUTH`, each
@@ -84,7 +85,9 @@ cluster of one included, commits through Dannan's leaderless agreement on a majo
   later undone, and strict reads confirmed with a majority for a connection that asks
   with `CLIENT STRICT ON`;
 - `PUBLISH` and keyspace notifications reaching every node's subscribers;
-- a restarted node catching up before it votes;
+- a restarted node catching up before it votes: it waits out every proposal it may have
+  promised and forgotten, asks enough of the other nodes to meet every majority it may
+  have been part of for every name they have voted on, and reads each one again;
 - an expired key deleted by agreement;
 - users and permissions, scripts and function libraries changed by agreement, so every
   node answers alike;
