@@ -95,8 +95,15 @@ instrumented() {
 case "$step" in
   check)
     cd "$top"
+    # An empty list would pass with nothing checked, as in a tree without .git.
+    sources=$(git ls-files '*.h' '*.cpp' '*.h.in')
+    [ -n "$sources" ] || {
+      echo "no tracked sources found: nothing was checked" >&2
+      exit 1
+    }
+    echo "checking $(echo "$sources" | wc -l) files"
     missing=0
-    for f in $(git ls-files '*.h' '*.cpp' '*.h.in'); do
+    for f in $sources; do
       if ! head -3 "$f" | grep -qx '// Mimir - The Distributed Database'; then
         echo "no header block: $f"
         missing=1
