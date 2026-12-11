@@ -4,8 +4,8 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-11: 0.2.2 released on GitHub
 
-- `develop` and `main` at ea34039, the annotated tag 0.2.2 on it, on GitHub;
-  the forge gets them when its hold ends. 9ad1a50 and 124c8d1 landed as
+- `develop` and `main` at ea34039, the annotated tag 0.2.2 on it, on GitHub,
+  and on the forge since 14:51Z. 9ad1a50 and 124c8d1 landed as
   commits of their own (1d5102d, 8c6560e), the rest squashed. The tree is the
   gate's, 124c8d1, but for two lines in `LLMS.yaml`, which the coordinating
   session read and cleared before the tag.

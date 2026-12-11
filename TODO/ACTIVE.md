@@ -16,7 +16,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   Then there is no backup until 0.3.0; a fresh one is asked for again.
 - **0.2.2 waits for the maintainer to sign and publish it,** which waits for the
   live nodes' swap; the coordinating session asks the maintainer then. Tagged 2026-12-11,
-  `develop` and `main` at ea34039, on GitHub, not yet on the forge (its hold).
+  `develop` and `main` at ea34039, on GitHub and the forge.
   All four packages are staged unsigned; the record is in COMPLETED.md. Then:
   1. Delete `feature/applied-once` from the forge when its hold ends; it is
      checked, bundled and gone from GitHub.
@@ -68,10 +68,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     0.2.0 and 0.2.1 are on apt, 0.2.2 is staged. Each release's run of the
     workflow is asked of the maintainer. README and
     docs/packaging.md were checked against that: right as they are.
-- **No push to the forge since 2026-12-11, 13:22Z**, until the coordinating
-  session says the swap is finished. GitHub goes on as usual. At its word, push
-  every branch and tag GitHub has and the forge lacks, and compare the two
-  with `git ls-remote`.
+- **No push to the forge** until the coordinating session lifts the hold. It
+  released one push, made 2026-12-11, 14:51Z: `develop`, `main`,
+  `feature/checkpoints` (5143933) and the tag 0.2.2. When the hold ends: push
+  what GitHub has since gained, compare the two with `git ls-remote`, and
+  delete `feature/applied-once` there. GitHub goes on as usual.
 - **Hands off the three live nodes since 2026-12-11, 12:20Z**, until the
   coordinating session says another project's library swap there is finished:
   no change, reload, restart or login. If the maintainer asks for something
