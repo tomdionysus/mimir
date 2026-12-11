@@ -17,15 +17,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **In progress: 0.2.2's packages.** Tagged 2026-12-11, `develop` and `main`
   at ea34039, on GitHub, not yet on the forge (its hold). The gate and the
   release are in COMPLETED.md.
-  1. arm64: built from the tag, in `build/gate-results-0.2.2/lane-debs/`.
+  1. arm64: built from the tag, staged unsigned.
   2. amd64: the one run the maintainer approved, GitHub run 48797717433, on
      ea34039. Read any failure in its suite before staging.
-  3. Stage all four debs unsigned in the apt incoming folder, as 0.2.1's
-     were; sha256 into COMPLETED.md and to the coordinating session. The
+  3. Stage the amd64 pair unsigned beside the arm64 pair in the apt
+     incoming folder; sha256 into COMPLETED.md and to the coordinating session. The
      maintainer signs and publishes.
-  4. Check `feature/applied-once` (124c8d1) against the release, bundle it in
-     `build/branch-bundles/`, delete it from GitHub and locally, and from the
-     forge when its hold ends.
+  4. Delete `feature/applied-once` from the forge when its hold ends; it is
+     checked, bundled and gone from GitHub.
   5. After the swap, tell the coordinating session whether 0.2.2 is worth its
      own install on the live nodes or should wait for 0.2.3, so that they
      restart once. The install needs the maintainer's word.
@@ -41,9 +40,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   majority), so the key is left on both sides and the client is not told.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
-  - 0.2.3's branch is `feature/catch-up-reads`, off `feature/applied-once`,
-    in `build/wt-0.2.3`: five tests written in `cluster_space_test.cpp`, not
-    committed, not run; to be seen failing (2 cores) before any fix. One is
+  - 0.2.3's branch is `feature/catch-up-reads`, on ea34039, local, in
+    `build/wt-0.2.3`: five tests in `cluster_space_test.cpp`, not run;
+    to be seen failing (2 cores) before any fix. One is
     for a second fault, read in the code and not reproduced: a strict `XREAD
     BLOCK` that finds nothing is answered at once with no bytes
     (`Database::read_strictly` ignores `call.blocked`).

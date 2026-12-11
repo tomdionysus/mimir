@@ -17,6 +17,10 @@ The record, newest first. Each entry says what landed, with its gate counts.
     7f92d8e8ffd631a6d0d736a45f4ae3ca6e946442da1988b13795a633079d0c99
   - `mimir-dbgsym_0.2.2_arm64.deb`
     3323c588e4e8a790cca5fb00f9ad748d68caf89eda8a54848f826a0829ad7c8b
+- `feature/applied-once` (124c8d1), squashed into the release: compared with
+  ea34039, the one file that differs is `LLMS.yaml`, where the release is the
+  later. Bundled whole in `build/branch-bundles/` (not tracked), then deleted
+  from GitHub and locally; the forge's copy goes when its hold ends.
 
 ## 2026-12-11: Dannan's signed char fault does not reach Mimir
 
