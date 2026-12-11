@@ -33,17 +33,18 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      - clang-format 19 on the changed files, then compile and run the filter
        `CommandAppliedOnce*:ClusterRecovery.*:ClusterRegister.*` on a claimed
        build server (`/root/mimir-work/dev-0.2.1`, synced from the worktree);
-     - unit tests of the stored entry in `cluster_register_test.cpp` (round
-       trip; a wrong size, a second one, a zero count or another issue time
-       refused; a drop raises the bar and counts once), and one of
-       `clock_in_bounds()` in `cluster_space_test.cpp`: `NodeConfig::wall`
-       takes a clock, so one node of three set over 2 s off is refused its
-       writes, and the other two go on;
+     - the unit tests of the stored entry and
+       `ClusterDatabase.ANodeWhoseClockIsOffWritesNothingUntilItIsPutRight`
+       are written with it (add `ClusterDatabase.*` to the filter);
      - the two tests above seen failing with `settled()` asking the bar alone.
-  4. Then the suite once, the changelog (a node over 2 s off refuses writes;
-     the install notes say to check the clocks first), `LLMS.yaml` with
-     `project.version` (format 0.8.0, whose checker is to be fetched), the
-     gate, the squash, the tag, the packages.
+  4. Written on the branch, ahead of the gate: the changelog, README (Clocks;
+     "When a write's outcome is not known"), overview, version 0.2.2, and
+     `LLMS.yaml` with `project.version`, passing the 0.8.0 checker
+     (`build/llms/checker-0.8.0`). Correct them, and the date in the
+     overview, if the tests show anything else.
+  5. Then the suite once, the gate (`build/gate-0.2.1.sh` is the model; the
+     branch is pushed for it), the squash, the tag, the packages; the
+     maintainer is asked for the amd64 run.
 - **Waits on others or on cores:**
   - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
     once it is published. One node at a time: the three exports compared
