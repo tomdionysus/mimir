@@ -8,9 +8,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-- **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix. Its
-  arm64 and amd64 packages are staged, unsigned; signing and publishing them
-  is the maintainer's (COMPLETED.md). The live nodes still run 0.2.0.
+- **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
+  apt for arm64 and amd64, signed by the maintainer. The live nodes still run
+  0.2.0.
 - **First: 0.2.2, a write retried late is never applied twice**, alone, before
   0.3.0. Worktree `build/wt-0.2.2`, branch `feature/applied-once` on 0.2.1's
   tag, pushed to both remotes at 151a14b. The design is
@@ -42,10 +42,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   majority), so the key is left on both sides and the client is not told.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
-  - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
-    once it is published. One node at a time: the three exports compared
-    equal, one restart, its recovery waited for, the exports compared again.
-    Rehearsed first on a throwaway cluster with writes running, the result
+  - **Next beside the gate: rehearse the install of 0.2.1**, with the
+    packages on apt, on a throwaway cluster of three. Installing it on the
+    live nodes is the maintainer's decision, asked after that. One
+    node at a time: the three exports compared equal, one restart, its recovery waited for, the exports compared again.
+    The rehearsal runs with writes going on, and its result is
     sent to the coordinating session before the maintainer is asked.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
@@ -56,9 +57,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     versions of the checkout and upload actions, in `deb.yml` too (v4 of both
     warn about Node.js 20).
   - amd64 packages of every release (the same; `build/intel-packages-order.md`):
-    0.2.0 is on apt, 0.2.1 staged. The maintainer's agreement to run the
-    workflow covered those two; 0.2.2's run is asked for again. Once 0.2.1 is
-    on apt, check what README and docs/packaging.md say of amd64.
+    0.2.0 and 0.2.1 are on apt. The maintainer's agreement to run the
+    workflow covered those two; 0.2.2's run is asked for again. README and
+    docs/packaging.md were checked against that: right as they are.
 - **No live node is restarted, not even one,** until the coordinating session
   lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
