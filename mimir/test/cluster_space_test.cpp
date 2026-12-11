@@ -561,6 +561,98 @@ TEST(ClusterDatabase, ANodeRestartedWithoutItsStateCatchesUpBeforeItVotes) {
   EXPECT_TRUE(cluster.eventually(0, {"GET", "key:3"}, "$1\r\n4\r\n"));
 }
 
+// A node's view is empty when it restarts: until it has caught up, a read that
+// names its keys is answered from a majority, never from that view.
+TEST(ClusterDatabase, ANodeCatchingUpReadsTheKeysNamedFromAMajority) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  ASSERT_EQ(cluster.run(0, {"SET", "other", "w"}), "+OK\r\n");
+  ASSERT_EQ(cluster.run(0, {"RPUSH", "list", "2", "1"}), ":2\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_FALSE(cluster.spaces[2]->store().ready());
+  // Each is the first to name its key, so none finds what another brought.
+  EXPECT_EQ(cluster.run(2, {"GET", "k"}), "$1\r\nv\r\n");
+  EXPECT_EQ(cluster.run(2, {"EXISTS", "other", "never"}), ":1\r\n");
+  EXPECT_EQ(cluster.run(2, {"SORT", "list"}), "*2\r\n$1\r\n1\r\n$1\r\n2\r\n");
+  EXPECT_EQ(cluster.run(2, {"GET", "never"}), "$-1\r\n");
+  EXPECT_FALSE(cluster.spaces[2]->store().ready());
+}
+
+// The keys a read-only script or a transaction names are confirmed as a lone
+// read's are.
+TEST(ClusterDatabase, ANodeCatchingUpConfirmsTheKeysOfAScriptAndATransaction) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  ASSERT_EQ(cluster.run(0, {"SET", "other", "w"}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  EXPECT_EQ(cluster.run(2, {"EVAL_RO", "return redis.call('GET', KEYS[1])", "1", "k"}), "$1\r\nv\r\n");
+  EXPECT_EQ(cluster.run(2, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"GET", "other"}), "+QUEUED\r\n");
+  // Confirmed or refused, but never an empty answer.
+  const auto exec = cluster.run(2, {"EXEC"});
+  EXPECT_TRUE(exec == "*1\r\n$1\r\nw\r\n" || exec.starts_with("-LOADING ")) << exec;
+}
+
+// A read of the whole view cannot be confirmed key by key, so it is refused
+// until the view is whole; what reads no key is served throughout.
+TEST(ClusterDatabase, ANodeCatchingUpRefusesAReadOfItsWholeView) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  const std::vector<std::vector<std::string>> whole = {{"SCAN", "0"}, {"KEYS", "*"}, {"DBSIZE"}, {"RANDOMKEY"}, {"EVAL", "return redis.call('GET', 'k')", "0"}};
+  for (const auto& args : whole) {
+    const auto reply = cluster.run(2, args);
+    EXPECT_TRUE(reply.starts_with("-LOADING ")) << args[0] << ": " << reply;
+  }
+  EXPECT_EQ(cluster.run(2, {"PING"}), "+PONG\r\n");
+  EXPECT_EQ(cluster.run(2, {"EVAL", "return 7", "0"}), ":7\r\n");
+  EXPECT_NE(cluster.run(2, {"INFO", "persistence"}).find("loading:0\r\n"), std::string::npos);
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_EQ(cluster.run(2, {"DBSIZE"}), ":1\r\n");
+  EXPECT_EQ(cluster.run(2, {"KEYS", "*"}), "*1\r\n$1\r\nk\r\n");
+}
+
+// With no majority to ask, the read fails and says so.
+TEST(ClusterDatabase, ANodeCatchingUpWithoutAMajorityRefusesARead) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  cluster.restart(1);
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  const auto reply = cluster.run(2, {"GET", "k"});
+  EXPECT_TRUE(reply.starts_with("-CLUSTERDOWN ")) << reply;
+}
+
+// A strict read that finds nothing and may wait does wait, and is woken by the
+// write it waits for; its timeout is answered as any other's.
+TEST(ClusterDatabase, AStrictBlockingReadWaitsForItsEntry) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"XADD", "s", "1-1", "f", "v"}), "$3\r\n1-1\r\n");
+  ASSERT_EQ(cluster.run(1, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  const std::string first = "*1\r\n*2\r\n$1\r\ns\r\n*1\r\n*2\r\n$3\r\n1-1\r\n*2\r\n$1\r\nf\r\n$1\r\nv\r\n";
+  EXPECT_EQ(cluster.run(1, {"XREAD", "BLOCK", "5000", "STREAMS", "s", "0"}), first);
+  auto waiting = std::async(std::launch::async, [&cluster] { return cluster.run(1, {"XREAD", "BLOCK", "5000", "STREAMS", "s", "1-1"}); });
+  // Answered before there is an entry, it was answered wrongly.
+  EXPECT_EQ(waiting.wait_for(500ms), std::future_status::timeout);
+  EXPECT_EQ(cluster.run(0, {"XADD", "s", "2-1", "f", "w"}), "$3\r\n2-1\r\n");
+  EXPECT_EQ(waiting.get(), "*1\r\n*2\r\n$1\r\ns\r\n*1\r\n*2\r\n$3\r\n2-1\r\n*2\r\n$1\r\nf\r\n$1\r\nw\r\n");
+}
+
 TEST(ClusterDatabase, ACatchUpOverManyPagesGathersEveryName) {
   // Three names a page: each shard's names come in several pages, each
   // resumed after the last name given.
