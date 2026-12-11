@@ -52,7 +52,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # apt would take the newest Dannan, past the release's range: install the
-      # newest that debian/control admits first.
+      # newest that debian/control admits first, the library with its -dev.
       - name: Install Dannan
         run: |
           low=$(sed -nE 's/^ libdannan-dev \(>= ([^)]+)\),?$/\1/p' debian/control)
@@ -64,7 +64,7 @@ jobs:
           done | sort -V | tail -n 1)
           test -n "$dannan"
           echo "Dannan $dannan, for >= $low and << $high"
-          apt-get install -y --no-install-recommends "libdannan-dev=$dannan"
+          apt-get install -y --no-install-recommends "libdannan-dev=$dannan" "libdannan${dannan%.*}=$dannan"
 
       - name: Build, test, lint and install
         run: tools/ci.sh package
