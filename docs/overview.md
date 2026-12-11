@@ -67,8 +67,10 @@ server.
 
 ## Where it stands
 
-**Released:** 0.2.1 (2026-12-11), on Dannan 0.14.1 and Boost 1.92.0 from the stack's packages,
-packaged for Debian 13 on arm64 and amd64. It corrects 0.2.0's recovery: a restarted node
+**Released:** 0.2.2 (2026-12-11), on Dannan 0.14.1 and Boost 1.92.0 from the stack's packages,
+packaged for Debian 13 on arm64 and amd64. A write tried again late, by a node that was
+suspended or whose clock is wrong, is no longer applied twice, and a node whose clock is
+more than two seconds off refuses writes. 0.2.1 (2026-12-11) corrected 0.2.0's recovery: a restarted node
 could vote again having forgotten a write, and so let a second client take a lock
 already held. 0.2.0 (2026-12-08) is 0.1.1's database (the Valkey 8.1.1
 behaviour of 0.1.0, with XINFO STREAM FULL, redis.setresp(3), PFDEBUG, LATENCY
@@ -79,7 +81,8 @@ scripting and functions, pub/sub and keyspace notifications, and ACL with `AUTH`
 checked against Valkey 8.1.1 by the differential gate. Every write, on every node, a
 cluster of one included, commits through Dannan's leaderless agreement on a majority:
 
-- single-key writes, with a retried commit answering as the first did;
+- single-key writes, with a retried commit answering as the first did, or as unknown when
+  the key may have forgotten it, and never applied twice;
 - `MULTI`/`EXEC` with `WATCH`, blocking pops, and scripts, each over one key;
 - reads served from what the node knows committed, which may be stale but is never
   later undone, and strict reads confirmed with a majority for a connection that asks

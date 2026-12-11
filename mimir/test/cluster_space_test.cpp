@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
 #include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/post.hpp>
@@ -50,6 +51,17 @@ dannan::identity::ClusterKey cluster_key() {
   return dannan::identity::ClusterKey::from_master(master);
 }
 
+// The machine's wall clock, set off by as much as a test says.
+class OffsetWall final : public dannan::contract::WallClock {
+ public:
+  uint64_t unix_ms() const noexcept override { return unix_us() / 1000; }
+  uint64_t unix_us() const noexcept override { return dannan::contract::system_wall_clock().unix_us() + static_cast<uint64_t>(_offset_us.load()); }
+  void set(std::chrono::microseconds offset) noexcept { _offset_us.store(offset.count()); }
+
+ private:
+  std::atomic<int64_t> _offset_us{0};
+};
+
 // Real Dannan nodes on loopback, each with Mimir's space, on one io context
 // run by two threads.
 class Cluster {
@@ -63,6 +75,7 @@ class Cluster {
       genesis.push_back(dannan::identity::load_or_create_node_id(_dirs.back()->path()));
     }
     ids = genesis;
+    for (size_t i = 0; i < size; ++i) walls.push_back(std::make_unique<OffsetWall>());
     nodes.resize(size);
     spaces.resize(size);
     agreements.resize(size);
@@ -89,6 +102,7 @@ class Cluster {
     config.heartbeat = 100ms;
     config.dead_after = 3s;
     config.telemetry_interval = 1s;
+    config.wall = walls[i].get();
     config.agreement_slots = shards;
     config.agreement_genesis = ids;
     config.log = dannan::status::console_sink(dannan::status::LogFormat::text, dannan::status::LogLevel::error);
@@ -100,7 +114,7 @@ class Cluster {
     command::DatabaseSettings settings;
     settings.agreements = agreements[i];
     settings.notify_keyspace_events = "KA";
-    databases[i] = std::make_unique<command::Database>(dannan::contract::system_wall_clock(), settings);
+    databases[i] = std::make_unique<command::Database>(*walls[i], settings);
     fanouts[i] = std::make_unique<Fanout>(nodes[i]->context(), databases[i]->pubsub());
     sessions[i] = command::Session{};
     sessions[i].id = databases[i]->next_client_id();
@@ -233,7 +247,18 @@ class Cluster {
     return wait(got);
   }
 
+  // Whether node `at` comes to judge its clock `in_bounds` within ten seconds.
+  bool judges(size_t at, bool in_bounds) {
+    const auto until = std::chrono::steady_clock::now() + 10s;
+    while (std::chrono::steady_clock::now() < until) {
+      if (agreements.at(at)->clock_in_bounds() == in_bounds) return true;
+      std::this_thread::sleep_for(20ms);
+    }
+    return false;
+  }
+
   std::vector<dannan::identity::NodeId> ids;
+  std::vector<std::unique_ptr<OffsetWall>> walls;
   std::vector<std::unique_ptr<dannan::Node>> nodes;
   std::vector<std::unique_ptr<Space>> spaces;
   std::vector<std::shared_ptr<Agreements>> agreements;
@@ -310,6 +335,25 @@ TEST(ClusterDatabase, AWriteOnOneNodeIsReadOnTheOthers) {
   EXPECT_TRUE(cluster.eventually(2, {"GET", "greeting"}, "$5\r\nhello\r\n"));
   EXPECT_EQ(cluster.run(2, {"DEL", "greeting"}), ":1\r\n");
   EXPECT_TRUE(cluster.eventually(0, {"EXISTS", "greeting"}, ":0\r\n"));
+}
+
+// Past Dannan's bound of 2 s against its peers, a node writes nothing; it
+// still reads, the others still write, and it writes again once put right.
+TEST(ClusterDatabase, ANodeWhoseClockIsOffWritesNothingUntilItIsPutRight) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  EXPECT_EQ(cluster.run(2, {"INCR", "n"}), ":1\r\n");
+  cluster.walls[2]->set(3s);
+  ASSERT_TRUE(cluster.judges(2, false));
+  EXPECT_EQ(cluster.run(2, {"INCR", "n"}), "-CLUSTERDOWN this node's clock does not agree with the cluster's; nothing was written\r\n");
+  EXPECT_TRUE(cluster.agreements[0]->clock_in_bounds());
+  EXPECT_TRUE(cluster.agreements[1]->clock_in_bounds());
+  EXPECT_EQ(cluster.run(0, {"INCR", "n"}), ":2\r\n");
+  EXPECT_TRUE(cluster.eventually(2, {"GET", "n"}, "$1\r\n2\r\n"));
+  cluster.walls[2]->set(0s);
+  ASSERT_TRUE(cluster.judges(2, true));
+  EXPECT_EQ(cluster.run(2, {"INCR", "n"}), ":3\r\n");
 }
 
 TEST(ClusterDatabase, IncrementsFromEveryNodeAtOnceEachApplyOnce) {

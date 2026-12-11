@@ -8,6 +8,7 @@
 #include "mimir/cluster/register.h"
 
 #include <algorithm>
+#include <limits>
 
 #include "dannan/identity/crypto.h"
 #include "dannan/net/codec.h"
@@ -25,6 +26,11 @@ inline constexpr uint8_t has_expiry = 2;
 inline constexpr uint8_t is_quicklist = 4;
 // Valkey's proto-max-bulk-len: no value or reply is larger.
 inline constexpr size_t max_bulk = 512ull * 1024 * 1024;
+// The entry that holds a record's bar and its count of drops, as two 64-bit
+// numbers in its reply. No operation has its id (theirs are 40 bytes), and its
+// issue time is the greatest that 0.2.1's test of age does not wrap.
+inline constexpr std::string_view drops_id = "mimir/drops";
+inline constexpr uint64_t drops_issued_ms = std::numeric_limits<uint64_t>::max() - applied_horizon_ms;
 
 std::span<const uint8_t> bytes_of(std::string_view text) { return {reinterpret_cast<const uint8_t*>(text.data()), text.size()}; }
 
@@ -64,7 +70,15 @@ std::optional<Bytes> encode(const Record& record) {
   out.u64(record.serial);
   if (record.expires_at) out.u64(*record.expires_at);
   if (record.payload) out.bytes(bytes_of(*record.payload));
-  out.u32(static_cast<uint32_t>(record.applied.size()));
+  out.u32(static_cast<uint32_t>(record.applied.size() + (record.drops ? 1 : 0)));
+  if (record.drops) {
+    dannan::net::Writer held;
+    held.u64(record.bar_ms);
+    held.u64(record.drops);
+    out.bytes(bytes_of(drops_id));
+    out.u64(drops_issued_ms);
+    out.bytes(held.take());
+  }
   for (const auto& op : record.applied) {
     out.bytes(bytes_of(op.id));
     out.u64(op.issued_ms);
@@ -92,6 +106,17 @@ std::optional<Record> decode(std::span<const uint8_t> bytes) {
       op.id = text_of(in.view_bytes(max_operation_id));
       op.issued_ms = in.u64();
       op.reply = text_of(in.view_bytes(max_bulk));
+      if (op.id == drops_id) {
+        // Once at most, and only where something was dropped.
+        dannan::net::Reader held(bytes_of(op.reply));
+        const uint64_t bar = held.u64();
+        const uint64_t drops = held.u64();
+        held.finish();
+        if (record.drops || !drops || op.issued_ms != drops_issued_ms) return std::nullopt;
+        record.bar_ms = bar;
+        record.drops = drops;
+        continue;
+      }
       record.applied.push_back(std::move(op));
     }
     in.finish();
@@ -108,10 +133,31 @@ std::optional<Record> decode_value(const std::optional<Bytes>& value) {
   return decode(*value);
 }
 
-bool note_applied(Record& record, Applied applied) {
-  const auto live = [&applied](const Applied& op) { return op.issued_ms + applied_horizon_ms >= applied.issued_ms; };
-  if (static_cast<size_t>(std::count_if(record.applied.begin(), record.applied.end(), live)) >= max_applied) return false;
-  std::erase_if(record.applied, [&live](const Applied& op) { return !live(op); });
+Record successor(const Record& base, bool wrote) {
+  Record out;
+  out.applied = base.applied;
+  out.drops = base.drops;
+  out.bar_ms = base.bar_ms;
+  out.serial = base.serial + (wrote ? 1 : 0);
+  return out;
+}
+
+bool note_applied(Record& record, Applied applied, Drops drops) {
+  const auto aged = [&applied](const Applied& op) { return op.issued_ms + applied_horizon_ms < applied.issued_ms; };
+  size_t dropped = 0;
+  uint64_t newest = 0;
+  for (const auto& op : record.applied) {
+    if (!aged(op)) continue;
+    ++dropped;
+    newest = std::max(newest, op.issued_ms);
+  }
+  const bool remembers = record.drops > 0 || (dropped > 0 && drops == Drops::remembered);
+  if (record.applied.size() - dropped + 1 + (remembers ? 1 : 0) > max_applied) return false;
+  if (dropped > 0 && remembers) {
+    record.bar_ms = std::max(record.bar_ms, newest);
+    ++record.drops;
+  }
+  std::erase_if(record.applied, aged);
   record.applied.push_back(std::move(applied));
   return true;
 }

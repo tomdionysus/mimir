@@ -196,8 +196,13 @@ class FixedClock final : public dannan::contract::WallClock {
 };
 
 // How long a write by agreement may take, retries included, before its
-// connection is told the cluster could not decide it.
-constexpr uint64_t proposal_deadline_ms = 15'000;
+// connection is told its outcome is not known; and how far in the future its
+// issue time may be, where this node's wall clock has been set back.
+constexpr uint64_t proposal_window_ms = 15'000;
+constexpr uint64_t proposal_ahead_ms = 5'000;
+
+constexpr std::string_view outcome_unknown = "whether this write was applied is not known";
+constexpr std::string_view clock_refusal = "this node's clock does not agree with the cluster's; nothing was written";
 
 // A notification a write raises: its database, event and key.
 using Raised = std::tuple<size_t, std::string, std::string>;
@@ -927,9 +932,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         proposal->args = args;
         proposal->db = system_db;
         proposal->key = users ? acl_key : settings ? config_key : functions_key;
-        proposal->operation = _settings.agreements->operation_id();
-        proposal->issued_ms = _wall.unix_ms();
-        proposal->deadline_ms = proposal->issued_ms + proposal_deadline_ms;
+        begin(*proposal);
         _waiters.emplace(proposal->wait, Waiter{&session, args, {}, false, std::move(wake), false, true});
         executed.wait = proposal->wait;
         executed.wait_seconds = 0;
@@ -954,9 +957,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         proposal->args = args;
         proposal->db = system_db;
         proposal->key = "script:" + sha1_hex(args[2]);
-        proposal->operation = _settings.agreements->operation_id();
-        proposal->issued_ms = _wall.unix_ms();
-        proposal->deadline_ms = proposal->issued_ms + proposal_deadline_ms;
+        begin(*proposal);
         _shared_scripts.insert(sha1_hex(args[2]));
         _waiters.emplace(proposal->wait, Waiter{&session, args, {}, false, std::move(wake), false, true});
         executed.wait = proposal->wait;
@@ -1090,9 +1091,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
           session.queued.clear();
           unwatch_locked(session);
         }
-        proposal->operation = _settings.agreements->operation_id();
-        proposal->issued_ms = _wall.unix_ms();
-        proposal->deadline_ms = proposal->issued_ms + proposal_deadline_ms;
+        begin(*proposal);
         Waiter waiter{&session, args, {}, false, std::move(wake), false, true};
         executed.wait_seconds = 0;
         if (!exec && has_flag(spec->flags, "blocking")) {
@@ -1178,9 +1177,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
 void Database::repropose_locked(const std::shared_ptr<Proposal>& proposal) {
   // A new attempt is a new operation: the last one found nothing and changed
   // nothing.
-  proposal->operation = _settings.agreements->operation_id();
-  proposal->issued_ms = _wall.unix_ms();
-  proposal->deadline_ms = proposal->issued_ms + proposal_deadline_ms;
+  begin(*proposal);
   proposal->woken = true;
   proposal->seen = versions_of_locked(*proposal);
   _pending.push_back(proposal);
@@ -1193,22 +1190,16 @@ void Database::expire_by_agreement_locked(size_t db, std::string_view key) {
   proposal->expiry = true;
   proposal->db = db;
   proposal->key = std::string(key);
-  proposal->operation = _settings.agreements->operation_id();
-  proposal->issued_ms = _wall.unix_ms();
-  proposal->deadline_ms = proposal->issued_ms + proposal_deadline_ms;
+  begin(*proposal);
   _pending.push_back(std::move(proposal));
 }
 
 Agreements::Changed Database::speculate_expiry(const Proposal& proposal, const cluster::Record& base) {
-  // Applied already, by an attempt an earlier round took: its result again.
-  if (const auto* applied = base.find(proposal.operation)) return {base, applied->reply};
   // Gone already, or given a later expiry (or none) since: nothing to do.
   if (!base.payload || !base.expires_at || *base.expires_at > proposal.issued_ms) return {base, encode_result("", {}, false)};
   // Its "expired" was announced by each node's view as it found it; the
   // deletion raises nothing more. It counts as a write, for WATCH.
-  cluster::Record out;
-  out.applied = base.applied;
-  out.serial = base.serial + 1;
+  cluster::Record out = cluster::successor(base, true);
   std::string result = encode_result("", {}, true);
   if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result("", {}, false)};
   return {std::move(out), std::move(result)};
@@ -1298,10 +1289,6 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   // A write of one key names it as the proposal does.
   const std::vector<Agreements::Name> one{{proposal.db, proposal.key}};
   const auto& named = proposal.names.empty() ? one : proposal.names;
-  // Applied already, by an attempt an earlier round took: its result again
-  // (every record it changed notes it; the first is looked at).
-  if (!bases.empty())
-    if (const auto* applied = bases.front().find(proposal.operation)) return unchanged(applied->reply);
   dannan::contract::Lock lock(_mutex);
   FixedClock clock(proposal.issued_ms);
   // A keyspace of each database the command names, holding only its named
@@ -1395,9 +1382,7 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   Agreements::ChangedKeys out;
   for (size_t i = 0; i < named.size() && i < bases.size(); ++i) {
     const auto& [db, key] = named[i];
-    cluster::Record record;
-    record.applied = bases[i].applied;
-    record.serial = bases[i].serial + (wrote ? 1 : 0);
+    cluster::Record record = cluster::successor(bases[i], wrote);
     if (const keyspace::Entry* entry = held.at(db)->find(key)) {
       record.payload = keyspace::rdb::dump(*entry);
       record.expires_at = entry->expires_at;
@@ -1411,16 +1396,75 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   return out;
 }
 
+void Database::begin(Proposal& proposal) const {
+  proposal.operation = _settings.agreements->operation_id();
+  proposal.issued_ms = _wall.unix_ms();
+  proposal.tried = false;
+  proposal.unsure = false;
+  proposal.lowest_drops.clear();
+}
+
+bool Database::in_time(const Proposal& proposal) const {
+  const uint64_t now = _wall.unix_ms();
+  return now <= proposal.issued_ms + proposal_window_ms && proposal.issued_ms <= now + proposal_ahead_ms &&
+         _time.now() - proposal.begun <= std::chrono::milliseconds(proposal_window_ms);
+}
+
+std::string Database::undecided(const Proposal& proposal, const std::string& why) {
+  const std::string_view reason = proposal.unsure ? outcome_unknown : why.empty() ? std::string_view("the write could not be agreed") : std::string_view(why);
+  return "-CLUSTERDOWN " + one_line(std::string(reason)) + "\r\n";
+}
+
+std::optional<std::string> Database::settled(Proposal& proposal, std::span<const cluster::Record> bases) const {
+  // Applied already, by an earlier try: its result again. A change of several
+  // keys is noted in all of them or in none, so one that holds it is enough.
+  for (const auto& base : bases)
+    if (const auto* applied = base.find(proposal.operation)) return applied->reply;
+  // Dropped, as far as the records can tell: each has dropped something since
+  // this operation's first try, and something as new as it. One that has not
+  // would hold it still, had it been applied.
+  auto& lowest = proposal.lowest_drops;
+  bool dropped = !lowest.empty() && !bases.empty();
+  for (size_t i = 0; i < lowest.size() && i < bases.size(); ++i) {
+    if (bases[i].drops <= lowest[i] || proposal.issued_ms > bases[i].bar_ms) dropped = false;
+    lowest[i] = std::min(lowest[i], bases[i].drops);
+  }
+  if (lowest.empty())
+    for (const auto& base : bases) lowest.push_back(base.drops);
+  if (!dropped && in_time(proposal) && _settings.agreements->clock_in_bounds()) return std::nullopt;
+  return encode_result("-CLUSTERDOWN " + std::string(outcome_unknown) + "\r\n", {});
+}
+
 void Database::propose(std::shared_ptr<Proposal> proposal) {
+  // Nothing has been sent on a first try: refused here, nothing was written.
+  if (!proposal->tried && !_settings.agreements->clock_in_bounds()) {
+    if (!proposal->names.empty()) {
+      Agreements::KeysOutcome refused;
+      refused.why = clock_refusal;
+      return decided_keys(proposal, std::move(refused));
+    }
+    Agreements::Outcome refused;
+    refused.why = clock_refusal;
+    return decided(proposal, std::move(refused));
+  }
+  // Read here, not in begin(), which runs inside the span LATENCY HISTOGRAM
+  // times.
+  if (!proposal->tried) proposal->begun = _time.now();
+  proposal->tried = true;
   if (!proposal->names.empty()) {
     _settings.agreements->change_keys(
-        proposal->names, [this, proposal](const std::vector<cluster::Record>& bases) { return speculate_keys(*proposal, bases); },
+        proposal->names,
+        [this, proposal](const std::vector<cluster::Record>& bases) {
+          if (auto answer = settled(*proposal, bases)) return Agreements::ChangedKeys{bases, std::move(*answer)};
+          return speculate_keys(*proposal, bases);
+        },
         [this, proposal](Agreements::KeysOutcome outcome) { decided_keys(proposal, std::move(outcome)); });
     return;
   }
   _settings.agreements->change(
       proposal->db, proposal->key,
       [this, proposal](const cluster::Record& base) {
+        if (auto answer = settled(*proposal, {&base, 1})) return Agreements::Changed{base, std::move(*answer)};
         if (proposal->expiry) return speculate_expiry(*proposal, base);
         if (proposal->remove_if) return speculate_removal(*proposal, base);
         if (proposal->acl) return speculate_acl(*proposal, base);
@@ -1451,7 +1495,8 @@ size_t database_after_exec(const Session& queued_in, size_t databases) {
 void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Outcome outcome) {
   // Whether it took effect is not known: proposed again, it finds its own
   // operation if it did, and is applied once.
-  if (!outcome.committed && outcome.unknown && _wall.unix_ms() < proposal->deadline_ms) return propose(proposal);
+  if (!outcome.committed && outcome.unknown) proposal->unsure = true;
+  if (!outcome.committed && outcome.unknown && in_time(*proposal)) return propose(proposal);
   Woken woken;
   Wake wake;
   std::string bytes;
@@ -1491,6 +1536,8 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
     const auto found = _waiters.find(proposal->wait);
     Session* session = found != _waiters.end() ? found->second.session : nullptr;
     const auto result = outcome.committed ? decode_result(outcome.result) : std::nullopt;
+    // Not stored, or not known to be: shared again when it is next run.
+    if (proposal->script && (!result || result->reply.starts_with('-'))) _shared_scripts.erase(sha1_hex(proposal->args[2]));
     if (result && result->blocked && found != _waiters.end() && found->second.blocked && !found->second.timed_out) {
       // A blocking pop that found nothing waits for its key again; if the key
       // was written meanwhile, its turn comes round at once.
@@ -1556,7 +1603,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
     } else if (outcome.committed) {
       bytes = "-ERR the write committed, but its reply cannot be read\r\n";
     } else {
-      bytes = "-CLUSTERDOWN " + one_line(outcome.why.empty() ? "the write could not be agreed" : outcome.why) + "\r\n";
+      bytes = undecided(*proposal, outcome.why);
     }
     const bool waits_on = result && result->blocked && found != _waiters.end() && found->second.blocked && !found->second.timed_out;
     if (!wake && _waiters.count(proposal->wait) && !waits_on) {
@@ -1571,8 +1618,6 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
 }
 
 Agreements::Changed Database::speculate_acl(const Proposal& proposal, const cluster::Record& base) {
-  // Applied already, by an attempt an earlier round took: its result again.
-  if (const auto* applied = base.find(proposal.operation)) return {base, applied->reply};
   dannan::contract::Lock lock(_mutex);
   // The users as agreed; before the first change, those every node is
   // seeded with by its settings (ruling 27's genesis).
@@ -1599,9 +1644,7 @@ Agreements::Changed Database::speculate_acl(const Proposal& proposal, const clus
   _scratch_acl = nullptr;
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
-  cluster::Record out;
-  out.applied = base.applied;
-  out.serial = base.serial + (wrote ? 1 : 0);
+  cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(encode_lines(users.lines())) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
   if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
@@ -1637,8 +1680,6 @@ bool Database::install_acl_locked(const std::string& version, const cluster::Rec
 }
 
 Agreements::Changed Database::speculate_functions(const Proposal& proposal, const cluster::Record& base) {
-  // Applied already, by an attempt an earlier round took: its result again.
-  if (const auto* applied = base.find(proposal.operation)) return {base, applied->reply};
   dannan::contract::Lock lock(_mutex);
   // The libraries as agreed: none before the first change.
   Scripting libraries(_scripting.names());
@@ -1662,9 +1703,7 @@ Agreements::Changed Database::speculate_functions(const Proposal& proposal, cons
   _scratch_scripting = nullptr;
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
-  cluster::Record out;
-  out.applied = base.applied;
-  out.serial = base.serial + (wrote ? 1 : 0);
+  cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(keyspace::rdb::dump_functions(libraries.library_codes())) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
   if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
@@ -1673,8 +1712,6 @@ Agreements::Changed Database::speculate_functions(const Proposal& proposal, cons
 }
 
 Agreements::Changed Database::speculate_script(const Proposal& proposal, const cluster::Record& base) {
-  // Applied already, by an attempt an earlier round took: its result again.
-  if (const auto* applied = base.find(proposal.operation)) return {base, applied->reply};
   dannan::contract::Lock lock(_mutex);
   Session session = proposal.session;
   resp::Reply reply(session.protocol);
@@ -1689,12 +1726,12 @@ Agreements::Changed Database::speculate_script(const Proposal& proposal, const c
   }
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
-  cluster::Record out;
-  out.applied = base.applied;
-  out.serial = base.serial + (wrote ? 1 : 0);
+  cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(proposal.args[2]) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
+  // A node of 0.2.1 reads the newest issue time here as when the script was
+  // last loaded, and loaded twice it is the same body.
+  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}, cluster::Drops::unremembered))
     return {base, encode_result("-ERR too many loads of this script are in flight; try again\r\n", {})};
   return {std::move(out), std::move(result)};
 }
@@ -1708,9 +1745,7 @@ void Database::share_script_locked(const std::string& body) {
   proposal->args = {"SCRIPT", "LOAD", body};
   proposal->db = system_db;
   proposal->key = "script:" + sha;
-  proposal->operation = _settings.agreements->operation_id();
-  proposal->issued_ms = _wall.unix_ms();
-  proposal->deadline_ms = proposal->issued_ms + proposal_deadline_ms;
+  begin(*proposal);
   _pending.push_back(std::move(proposal));
 }
 
@@ -1776,8 +1811,6 @@ std::optional<std::vector<std::pair<std::string, std::string>>> decode_settings(
 }  // namespace
 
 Agreements::Changed Database::speculate_config(const Proposal& proposal, const cluster::Record& base) {
-  // Applied already, by an attempt an earlier round took: its result again.
-  if (const auto* applied = base.find(proposal.operation)) return {base, applied->reply};
   dannan::contract::Lock lock(_mutex);
   // The settings as agreed; before the first change, this node's own.
   std::map<std::string, std::string> settings = _config;
@@ -1808,9 +1841,7 @@ Agreements::Changed Database::speculate_config(const Proposal& proposal, const c
     lines.emplace_back(name);
     lines.push_back(settings[std::string(name)]);
   }
-  cluster::Record out;
-  out.applied = base.applied;
-  out.serial = base.serial + (wrote ? 1 : 0);
+  cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(encode_lines(lines)) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
   if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
@@ -1839,7 +1870,8 @@ bool Database::install_config_locked(const std::string& version, const cluster::
 void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreements::KeysOutcome outcome) {
   // Whether it took effect is not known: proposed again, it finds its own
   // operation if it did, and is applied once.
-  if (!outcome.committed && outcome.unknown && _wall.unix_ms() < proposal->deadline_ms) return propose(proposal);
+  if (!outcome.committed && outcome.unknown) proposal->unsure = true;
+  if (!outcome.committed && outcome.unknown && in_time(*proposal)) return propose(proposal);
   Woken woken;
   Wake wake;
   std::string bytes;
@@ -1895,7 +1927,7 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
     } else if (outcome.committed) {
       bytes = "-ERR the write committed, but its reply cannot be read\r\n";
     } else {
-      bytes = "-CLUSTERDOWN " + one_line(outcome.why.empty() ? "the write could not be agreed" : outcome.why) + "\r\n";
+      bytes = undecided(*proposal, outcome.why);
     }
     if (!wake && _waiters.count(proposal->wait) && !(result && result->blocked && waiting)) {
       wake = std::move(_waiters.at(proposal->wait).wake);
@@ -1908,14 +1940,10 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
 }
 
 Agreements::Changed Database::speculate_removal(const Proposal& proposal, const cluster::Record& base) {
-  // Applied already, by an attempt an earlier round took: its result again.
-  if (const auto* applied = base.find(proposal.operation)) return {base, applied->reply};
   // Written since it was moved: the target has the value it had, and the
   // key stays here.
   if (!base.payload || *base.payload != *proposal.remove_if) return {base, encode_result("", {}, false)};
-  cluster::Record out;
-  out.applied = base.applied;
-  out.serial = base.serial + 1;
+  cluster::Record out = cluster::successor(base, true);
   std::string result = encode_result("", {{proposal.db, "del", proposal.key}}, true);
   if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result("", {}, false)};
   return {std::move(out), std::move(result)};
@@ -2542,9 +2570,7 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
         removal->remove_if = item.payload;
         removal->db = job.source_db;
         removal->key = item.key;
-        removal->operation = _settings.agreements->operation_id();
-        removal->issued_ms = _wall.unix_ms();
-        removal->deadline_ms = removal->issued_ms + proposal_deadline_ms;
+        begin(*removal);
         removal->finished = one_decided;
         {
           std::lock_guard guard(gathered->mutex);

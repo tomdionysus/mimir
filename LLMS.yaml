@@ -27,10 +27,11 @@ project:
     acknowledged writes or hands one lock to two clients.
   kind: service
   status: beta
+  version: "0.2.2"
   license: GPL-3.0-only
   repository: https://github.com/tomdionysus/mimir
   manifest: https://raw.githubusercontent.com/tomdionysus/mimir/HEAD/LLMS.yaml
-  checked_against: "0.2.1"
+  checked_against: "0.2.2"
   intent:
     goals:
       - Any Redis client works unchanged against any node.
@@ -63,7 +64,7 @@ project:
       - Every node of a cluster is trusted and holds the same cluster key.
       - Every node is configured with the same founding members and the same shard count.
       - The data fits in the memory of every node.
-      - The nodes' clocks are synchronised, and never more than a minute apart. Expiry follows the clock of the node a client uses, and nothing corrects a wrong one (README.md, Clocks).
+      - The nodes' clocks are synchronised. Expiry follows the clock of the node a client uses, and a node more than two seconds from more than half of the cluster refuses writes (README.md, Clocks).
     constraints:
       - A write that names more than one key is refused, in transactions and scripts included, until Dannan can commit across replica sets.
       - A cluster is its founding nodes. Nodes cannot yet be added to one that is running.
@@ -73,9 +74,15 @@ project:
       - Everything is in memory. Stopping every node at once, or the only node of a cluster of one, loses every key.
       - Nodes are restarted one at a time, each only once the last has caught up from the others.
       - >-
-        A node suspended or frozen for more than about two minutes in the middle of a write can apply it a second time
-        as it wakes, if another node wrote the same key meanwhile. Restarting a node while another is suspended or
-        just waking can lose a write. Read from the code, not reproduced. Stop a node before suspending its machine.
+        Until a restarted node has caught up, a plain read there may find nothing for a key the cluster holds.
+        INFO persistence says mimir_catching_up:1 until then. A read that names its keys, outside MULTI, on a
+        connection with CLIENT STRICT ON is confirmed with a majority and is not affected. SCAN, KEYS and DBSIZE are.
+      - >-
+        Restarting a node while another is suspended or just waking can lose a write. Read from the code, not
+        reproduced. Stop a node before suspending its machine.
+      - >-
+        A write whose outcome stays unknown after 15 seconds of retries is answered with a CLUSTERDOWN error that says
+        so. It was applied once or not at all. Read the key before trying it again.
       - >-
         A key takes about 8 writes a second, sustained, or 1,024 in a burst. Past that its writes are refused with
         "ERR too many writes to this key are in flight; try again". Write commands that change nothing count too,
@@ -161,7 +168,7 @@ integration:
         title: Build options and tests
     requirements:
       - A C++20 compiler (GCC 14 or Clang 19) and CMake 3.24 or later.
-      - Dannan's development package, which brings the Boost it is built with.
+      - Dannan's development package, 0.14.1 or later and before 0.15.0, which brings the Boost it is built with.
 
 interfaces:
   - name: Client protocol

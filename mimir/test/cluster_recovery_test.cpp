@@ -15,12 +15,14 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "dannan/net/codec.h"
 #include "dannan/test/fixtures/sim/nodes.h"
 #include "mimir/cluster/agreements.h"
 #include "mimir/cluster/register.h"
@@ -225,6 +227,43 @@ TEST(ClusterRecovery, ANodeDoesNotVoteUntilEveryEarlierProposerHasGivenUp) {
   ASSERT_TRUE(cluster.until([&] { return cluster.ready(2); })) << "node 2 never caught up";
   EXPECT_GT(cluster.world.now_ms() - started, 10'000u);
   EXPECT_EQ(cluster.run(2, {"GET", "k"}, true), bulk("v"));
+}
+
+// How many entries of a record's bytes are kept for ever: the one that says
+// what the record has dropped (0.2.2), known by the issue time 0.2.1 never
+// finds old.
+size_t bars_in(const std::optional<agree::AcceptorState>& state) {
+  if (!state || !state->value) return 0;
+  dannan::net::Writer out;
+  out.u64(std::numeric_limits<uint64_t>::max() - 120'000);
+  const auto mark = out.take();
+  size_t found = 0;
+  for (auto at = state->value->begin();; ++at, ++found) {
+    at = std::search(at, state->value->end(), mark.begin(), mark.end());
+    if (at == state->value->end()) return found;
+  }
+}
+
+// What a record has dropped is the record's, not a node's: one that lost its
+// memory catches up with it, and its own writes carry it on.
+TEST(ClusterRecovery, ARestartedNodeHoldsWhatARecordHasDropped) {
+  Cluster cluster(54);
+  ASSERT_TRUE(cluster.found());
+  const std::string key = "n";
+  ASSERT_EQ(cluster.run(0, {"INCR", key}), ":1\r\n");
+  for (const auto& host : cluster.hosts) host->clock.step(121'000);
+  ASSERT_EQ(cluster.run(1, {"INCR", key}), ":2\r\n");
+  ASSERT_EQ(bars_in(cluster.held(1, key)), 1u);
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.joined());
+  ASSERT_TRUE(cluster.until([&] { return cluster.ready(2); })) << "node 2 never caught up";
+  const auto caught = cluster.held(2, key);
+  EXPECT_EQ(bars_in(caught), 1u);
+  EXPECT_TRUE(caught && caught->value == cluster.held(1, key)->value);
+  // Its clocks started again at the world's: the others' 121 s, and 121 more.
+  cluster.hosts[2]->clock.step(242'000);
+  ASSERT_EQ(cluster.run(2, {"INCR", key}), ":3\r\n");
+  EXPECT_EQ(bars_in(cluster.held(2, key)), 1u);
 }
 
 }  // namespace

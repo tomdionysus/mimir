@@ -77,8 +77,15 @@ struct Record {
   // A list value held as a quicklist, not a listpack: DUMP's bytes cannot
   // tell a quicklist of one node from a listpack.
   bool quicklist = false;
+  // How many writes have dropped operations past the horizon, and the newest
+  // issue time among those dropped (the bar): whether a late try that finds no
+  // id may have been applied and forgotten. Stored as one more operation, with
+  // an id no operation has and an issue time that never ages, which a node of
+  // 0.2.1 keeps without knowing it; none is stored while nothing was dropped.
+  uint64_t drops = 0;
+  uint64_t bar_ms = 0;
 
-  bool empty() const noexcept { return !payload && applied.empty(); }
+  bool empty() const noexcept { return !payload && applied.empty() && drops == 0; }
   // The reply recorded for operation `id`, if it was applied here.
   const Applied* find(std::string_view id) const noexcept;
   bool operator==(const Record&) const = default;
@@ -93,10 +100,18 @@ std::optional<Record> decode(std::span<const uint8_t> bytes);
 // none for a value that is not a record.
 std::optional<Record> decode_value(const std::optional<Bytes>& value);
 
+// The record that follows `base`, its value still to be given: all it remembers
+// of the operations applied and dropped, and its writes counted, one more if
+// `wrote`. The only way a change makes a record, so that none forgets.
+Record successor(const Record& base, bool wrote);
+
+// Whether a record remembers that it dropped operations.
+enum class Drops { remembered, unremembered };
+
 // Records `applied` in `record`, after dropping the operations older than the
 // horizon before its issue time. False, with the record unchanged, when it
-// would hold more than max_applied.
-bool note_applied(Record& record, Applied applied);
+// would hold more than max_applied, the drops' own entry counted.
+bool note_applied(Record& record, Applied applied, Drops drops = Drops::remembered);
 
 // The summary Dannan carries for a value (at most max_summary bytes): SHA-256
 // of the value's bytes, so two different records never share one.

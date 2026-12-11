@@ -1,0 +1,697 @@
+//
+// Mimir - The Distributed Database
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+// A write is applied once, or its outcome is told as unknown (0.2.2). A key's
+// record forgets an operation 120 s after it, by a later write's clock; a try
+// that comes after that must not be applied as if it were the first. Two nodes
+// over one store of records, each with its own clocks, and a hook between one
+// try and the next, where a node sleeps and the other writes.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/post.hpp>
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <limits>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "dannan/net/codec.h"
+#include "dannan/test/fixtures/stepped_time.h"
+#include "mimir/cluster/register.h"
+#include "mimir/command/agreements.h"
+#include "mimir/command/database.h"
+#include "mimir/test/fixtures/bed.h"
+
+namespace mimir::command {
+namespace {
+
+using namespace std::chrono_literals;
+
+const std::string unknown = "-CLUSTERDOWN whether this write was applied is not known\r\n";
+const std::string clock_refused = "-CLUSTERDOWN this node's clock does not agree with the cluster's; nothing was written\r\n";
+
+// 0.2.1's record, its decoding and its ageing, as released: what a node not
+// yet upgraded does with a record a newer one wrote. Never brought up to date.
+namespace v021 {
+
+struct Applied {
+  std::string id;
+  uint64_t issued_ms = 0;
+  std::string reply;
+};
+
+struct Record {
+  std::optional<std::string> payload;
+  std::optional<uint64_t> expires_at;
+  std::vector<Applied> applied;
+  uint64_t serial = 0;
+  bool quicklist = false;
+};
+
+constexpr uint64_t horizon_ms = 120'000;
+constexpr size_t most = 1024;
+
+std::string text_of(std::span<const uint8_t> bytes) { return {reinterpret_cast<const char*>(bytes.data()), bytes.size()}; }
+std::span<const uint8_t> bytes_of(std::string_view text) { return {reinterpret_cast<const uint8_t*>(text.data()), text.size()}; }
+
+cluster::Bytes encode(const Record& record) {
+  dannan::net::Writer out;
+  out.u8(1);
+  out.u8(static_cast<uint8_t>((record.payload ? 1 : 0) | (record.expires_at ? 2 : 0) | (record.quicklist ? 4 : 0)));
+  out.u64(record.serial);
+  if (record.expires_at) out.u64(*record.expires_at);
+  if (record.payload) out.bytes(bytes_of(*record.payload));
+  out.u32(static_cast<uint32_t>(record.applied.size()));
+  for (const auto& op : record.applied) {
+    out.bytes(bytes_of(op.id));
+    out.u64(op.issued_ms);
+    out.bytes(bytes_of(op.reply));
+  }
+  return out.take();
+}
+
+std::optional<Record> decode(std::span<const uint8_t> bytes) {
+  try {
+    dannan::net::Reader in(bytes);
+    if (in.u8() != 1) return std::nullopt;
+    const uint8_t flags = in.u8();
+    if (flags & ~7) return std::nullopt;
+    Record record;
+    record.quicklist = (flags & 4) != 0;
+    record.serial = in.u64();
+    if (flags & 2) record.expires_at = in.u64();
+    if (flags & 1) record.payload = text_of(in.view_bytes(512ull * 1024 * 1024));
+    const uint32_t count = in.u32();
+    if (count > most) return std::nullopt;
+    for (uint32_t i = 0; i < count; ++i) {
+      Applied op;
+      op.id = text_of(in.view_bytes(64));
+      op.issued_ms = in.u64();
+      op.reply = text_of(in.view_bytes(512ull * 1024 * 1024));
+      record.applied.push_back(std::move(op));
+    }
+    in.finish();
+    if (!record.payload && record.applied.empty()) return std::nullopt;
+    return record;
+  } catch (const dannan::net::DecodeError&) {
+    return std::nullopt;
+  }
+}
+
+bool note_applied(Record& record, Applied applied) {
+  const auto live = [&applied](const Applied& op) { return op.issued_ms + horizon_ms >= applied.issued_ms; };
+  if (static_cast<size_t>(std::count_if(record.applied.begin(), record.applied.end(), live)) >= most) return false;
+  std::erase_if(record.applied, [&live](const Applied& op) { return !live(op); });
+  record.applied.push_back(std::move(applied));
+  return true;
+}
+
+}  // namespace v021
+
+// The issue time of the entry that holds the bar and the count of drops: the
+// greatest that 0.2.1's test of age does not wrap.
+constexpr uint64_t never_dropped_ms = std::numeric_limits<uint64_t>::max() - v021::horizon_ms;
+
+// The records of a cluster, as the bytes its nodes store.
+struct Store {
+  std::map<std::pair<size_t, std::string>, std::optional<cluster::Bytes>> values;
+  uint64_t commits = 0;
+
+  cluster::Record record(size_t db, const std::string& key) {
+    auto held = cluster::decode_value(values[{db, key}]);
+    if (!held) ADD_FAILURE() << "the record of " << key << " cannot be read";
+    return held.value_or(cluster::Record{});
+  }
+  std::string commit(size_t db, const std::string& key, const cluster::Record& record) {
+    values[{db, key}] = cluster::encode(record);
+    return version(++commits);
+  }
+  // Versions order as commits do: a fixed-width count.
+  static std::string version(uint64_t n) {
+    std::string out(8, '\0');
+    for (int i = 7; i >= 0; --i, n >>= 8) out[static_cast<size_t>(i)] = static_cast<char>(n & 0xff);
+    return out;
+  }
+
+  // The record as a 0.2.1 node reads it.
+  std::optional<v021::Record> older(size_t db, const std::string& key) {
+    const auto& value = values[{db, key}];
+    return value ? v021::decode(*value) : std::optional<v021::Record>(v021::Record{});
+  }
+  // The entries in it that 0.2.1 never drops.
+  std::vector<v021::Applied> bars(size_t db, const std::string& key) {
+    const auto read = older(db, key);
+    if (!read) {
+      ADD_FAILURE() << "0.2.1 cannot read the record of " << key;
+      return {};
+    }
+    std::vector<v021::Applied> out;
+    for (const auto& op : read->applied)
+      if (op.issued_ms == never_dropped_ms) out.push_back(op);
+    return out;
+  }
+  // The string a key holds, as GET answers it.
+  std::string value(size_t db, const std::string& key) {
+    const auto held = record(db, key);
+    if (!held.payload) return test::nil();
+    test::Bed scratch;
+    EXPECT_EQ(scratch.run({"RESTORE", "x", "0", *held.payload}), test::ok());
+    return scratch.run({"GET", "x"});
+  }
+};
+
+// A try whose accept went out and whose answers were missed.
+struct Lost {
+  // Whether a majority took the accept.
+  bool taken = true;
+  // What happens before the next try.
+  std::function<void()> meanwhile;
+  // Told to the database as unknown, for it to propose again; or tried again
+  // within the one change, as Dannan does.
+  bool told = false;
+};
+
+class Agreed final : public Agreements {
+ public:
+  Agreed(boost::asio::io_context& io, Store& store, std::string node) : _io(io), _store(store), _node(std::move(node)) {}
+
+  std::string operation_id() override { return _node + "-" + std::to_string(_next++); }
+
+  void change(size_t db, const std::string& key, Change change, std::function<void(Outcome)> done) override {
+    change_keys(
+        {{db, key}},
+        [change = std::move(change)](const std::vector<cluster::Record>& bases) {
+          auto changed = change(bases.front());
+          return ChangedKeys{{std::move(changed.record)}, std::move(changed.result)};
+        },
+        [done = std::move(done)](KeysOutcome several) {
+          Outcome outcome;
+          outcome.committed = several.committed;
+          outcome.unknown = several.unknown;
+          outcome.why = several.why;
+          outcome.result = several.result;
+          if (several.committed) {
+            outcome.record = several.records.front();
+            outcome.version = several.versions.front();
+          }
+          done(std::move(outcome));
+        });
+  }
+
+  void change_keys(std::vector<Name> names, ChangeKeys change, std::function<void(KeysOutcome)> done) override {
+    ++proposals;
+    boost::asio::post(_io, [this, names = std::move(names), change = std::move(change), done = std::move(done)] {
+      KeysOutcome outcome;
+      for (;;) {
+        std::vector<cluster::Record> bases;
+        for (const auto& [db, key] : names) bases.push_back(_store.record(db, key));
+        auto changed = change(bases);
+        std::optional<Lost> loss;
+        if (!lost.empty()) {
+          loss = std::move(lost.front());
+          lost.pop_front();
+        }
+        std::vector<std::string> versions;
+        if (!loss || loss->taken)
+          for (size_t i = 0; i < names.size(); ++i) versions.push_back(_store.commit(names[i].db, names[i].key, changed.records.at(i)));
+        if (!loss) {
+          outcome.committed = true;
+          outcome.records = std::move(changed.records);
+          outcome.versions = std::move(versions);
+          outcome.result = std::move(changed.result);
+          break;
+        }
+        if (loss->meanwhile) loss->meanwhile();
+        if (loss->told) {
+          outcome.unknown = true;
+          outcome.why = "the answers were lost";
+          break;
+        }
+      }
+      boost::asio::post(_io, [done, outcome] { done(outcome); });
+    });
+  }
+  bool several_keys() const override { return true; }
+  bool clock_in_bounds() const override { return in_bounds; }
+
+  void read(size_t db, const std::string& key, std::function<void(Outcome)> done) override {
+    boost::asio::post(_io, [this, db, key, done = std::move(done)] {
+      Outcome outcome;
+      outcome.committed = true;
+      outcome.record = _store.record(db, key);
+      outcome.version = Store::version(++_store.commits);
+      done(std::move(outcome));
+    });
+  }
+  void on_committed(Committed committed) override { _committed = std::move(committed); }
+  // The notice of the key's last commit reaches this node.
+  void hear(size_t db, const std::string& key) { _committed(db, key, Store::version(_store.commits), _store.record(db, key)); }
+
+  // The next tries' fates, in turn; none: a try commits.
+  std::deque<Lost> lost;
+  bool in_bounds = true;
+  int proposals = 0;
+
+ private:
+  boost::asio::io_context& _io;
+  Store& _store;
+  const std::string _node;
+  uint64_t _next = 1;
+  Committed _committed;
+};
+
+struct Node {
+  Node(Store& store, const std::string& name) : agreed(std::make_shared<Agreed>(io, store, name)) {
+    DatabaseSettings settings;
+    settings.databases = 2;
+    settings.agreements = agreed;
+    settings.time = &steady;
+    settings.latency_tracking = false;
+    database = std::make_unique<Database>(wall, settings);
+    session.id = database->next_client_id();
+  }
+
+  void settle() {
+    io.restart();
+    io.run();
+  }
+
+  std::string run(const std::vector<std::string>& args) {
+    for (;;) {
+      std::string out;
+      std::optional<std::string> woken;
+      const auto executed = database->execute(session, args, out, [&woken](std::string reply) { woken = std::move(reply); });
+      if (!executed.wait) return out;
+      settle();
+      if (executed.postponed && woken && woken->empty()) continue;
+      return woken.value_or("<no reply>");
+    }
+  }
+
+  // Running: both its clocks go on. Suspended: its wall clock alone, put right
+  // as it wakes. Paused, as a virtual machine may be: neither.
+  void running(std::chrono::milliseconds by) {
+    wall.advance(by);
+    steady.advance(by);
+  }
+  void suspended(std::chrono::milliseconds by) { wall.advance(by); }
+
+  boost::asio::io_context io;
+  dannan::test::SteppedWall wall;
+  dannan::test::SteppedTime steady;
+  std::shared_ptr<Agreed> agreed;
+  std::unique_ptr<Database> database;
+  Session session;
+};
+
+struct Two {
+  Store store;
+  Node a{store, "a"};
+  Node b{store, "b"};
+
+  void pass(std::chrono::milliseconds by) {
+    a.running(by);
+    b.running(by);
+  }
+
+  // `args` on node a: taken, its answers lost, and tried again after
+  // `meanwhile`. The client is told the outcome is unknown, and the late try
+  // has changed nothing the cluster holds.
+  void unknown_after(const std::vector<std::string>& args, const std::function<void()>& meanwhile, bool told = false) {
+    std::map<std::pair<size_t, std::string>, std::optional<cluster::Bytes>> before;
+    a.agreed->lost.push_back({true,
+                              [&] {
+                                meanwhile();
+                                before = store.values;
+                              },
+                              told});
+    EXPECT_EQ(a.run(args), unknown) << args[0];
+    EXPECT_TRUE(store.values == before) << args[0] << "'s late try changed what the cluster holds";
+  }
+};
+
+// Clocks together: the node sleeps past the 120 s, and the other writes.
+TEST(CommandAppliedOnce, AWriteForgottenWhileItsNodeSleptIsNotAppliedAgain) {
+  Two two;
+  two.unknown_after({"INCR", "n"}, [&] {
+    two.a.suspended(121s);
+    two.b.running(121s);
+    EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+  });
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+}
+
+// Paused, it wakes with its clocks where they stood: only what the record says
+// was dropped can tell it.
+TEST(CommandAppliedOnce, AWriteForgottenWhileItsNodeWasPausedIsNotAppliedAgain) {
+  for (const bool told : {false, true}) {
+    Two two;
+    two.unknown_after(
+        {"INCR", "n"},
+        [&] {
+          two.b.running(121s);
+          EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+        },
+        told);
+    EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+  }
+}
+
+TEST(CommandAppliedOnce, ClocksFurtherApartThanTheWindowDoNotApplyAWriteTwice) {
+  Two two;
+  two.b.running(115s);
+  two.unknown_after({"INCR", "n"}, [&] {
+    two.pass(10s);
+    EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+  });
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+}
+
+// A try that finds its operation still held answers as the first did, however
+// late: it was applied, and is known to have been.
+TEST(CommandAppliedOnce, AWriteStillHeldAnswersItsFirstReplyHoweverLate) {
+  Two two;
+  two.a.agreed->lost.push_back({true, [&] {
+                                  two.pass(30s);
+                                  two.a.agreed->in_bounds = false;
+                                  EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+                                }});
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n");
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+}
+
+// A node that knows its clock is wrong writes nothing; the others go on.
+TEST(CommandAppliedOnce, ANodeWhoseClockIsOutOfBoundsWritesNothing) {
+  Two two;
+  two.b.running(1h);
+  two.b.agreed->in_bounds = false;
+  for (const std::vector<std::string>& args :
+       {std::vector<std::string>{"INCR", "n"}, {"MSET", "n", "1", "m", "2"}, {"ACL", "SETUSER", "someone", "on"}, {"CONFIG", "SET", "lua-time-limit", "7"}})
+    EXPECT_EQ(two.b.run(args), clock_refused) << args[0];
+  EXPECT_EQ(two.b.agreed->proposals, 0);
+  EXPECT_EQ(two.b.run({"GET", "n"}), test::nil());
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n");
+  two.b.agreed->in_bounds = true;
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+}
+
+TEST(CommandAppliedOnce, AClockFoundOutOfBoundsBetweenTriesLeavesTheOutcomeUnknown) {
+  Two two;
+  two.a.agreed->lost.push_back({false, [&] { two.a.agreed->in_bounds = false; }});
+  EXPECT_EQ(two.a.run({"INCR", "n"}), unknown);
+  EXPECT_EQ(two.store.value(0, "n"), test::nil());
+}
+
+// A node an hour fast, unnoticed, drops its own writes, so the bar stands an
+// hour ahead. That blocks nobody: a first try has never been sent, and a later
+// one with nothing dropped since was not applied.
+TEST(CommandAppliedOnce, ABarFarAheadBlocksNoNewWrite) {
+  Two two;
+  two.b.running(1h);
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":1\r\n");
+  two.pass(121s);
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":3\r\n");
+  two.a.agreed->lost.push_back({false, [&] { two.pass(1s); }});
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":4\r\n");
+  // Lost and told so, then proposed again.
+  two.a.agreed->lost.push_back({false, [&] { two.pass(1s); }, true});
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":5\r\n");
+}
+
+// The same bar, and a try of a write that it did drop: on a node whose clock
+// is right, and on one paused for over 240 s whose clock stands in the past,
+// to which the bar looks as a fast node's would.
+TEST(CommandAppliedOnce, ABarFarAheadStillStopsALateTry) {
+  for (const bool paused : {false, true}) {
+    Two two;
+    two.b.running(1h);
+    two.unknown_after({"INCR", "n"}, [&] {
+      for (const char* reply : {":2\r\n", ":3\r\n"}) {
+        two.b.running(125s);
+        if (!paused) two.a.suspended(125s);
+        EXPECT_EQ(two.b.run({"INCR", "n"}), reply);
+      }
+    });
+    EXPECT_EQ(two.store.value(0, "n"), test::bulk("3")) << (paused ? "paused" : "clock right");
+  }
+}
+
+// Something was dropped between the tries, but older than this write: it is
+// not what was dropped, so it was not applied, and goes on.
+TEST(CommandAppliedOnce, ATryNewerThanWhatWasDroppedGoesOn) {
+  Two two;
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n");
+  two.pass(121s);
+  two.a.agreed->lost.push_back({false, [&] {
+                                  two.pass(1s);
+                                  EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+                                }});
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":3\r\n");
+}
+
+// A try after its 15 s applies nothing, whichever clock shows it, with no
+// other write to have dropped anything; and so does one whose issue time its
+// wall clock, set back, now has in the future.
+TEST(CommandAppliedOnce, ATryPastItsTimeAppliesNothing) {
+  struct Case {
+    const char* name;
+    std::chrono::milliseconds wall;
+    std::chrono::milliseconds steady;
+    bool applied;
+  };
+  for (const auto& [name, wall, steady, applied] :
+       {Case{"the wall clock alone", 15001ms, 0ms, false}, Case{"the steady clock alone", 0ms, 15001ms, false}, Case{"set back past 5 s", -5001ms, 0ms, false},
+        Case{"15 s exactly", 15000ms, 15000ms, true}, Case{"set back 5 s exactly", -5000ms, 0ms, true}}) {
+    Two two;
+    two.a.agreed->lost.push_back({false, [&] {
+                                    two.a.wall.advance(wall);
+                                    two.a.steady.advance(steady);
+                                  }});
+    EXPECT_EQ(two.a.run({"INCR", "n"}), applied ? ":1\r\n" : unknown) << name;
+    EXPECT_EQ(two.store.value(0, "n"), applied ? test::bulk("1") : test::nil()) << name;
+  }
+}
+
+// A blocking pop is an operation from when it is served, not from when it
+// began to wait.
+TEST(CommandAppliedOnce, ABlockingPopThatWaitedLongIsServed) {
+  Two two;
+  std::string out;
+  std::optional<std::string> woken;
+  const auto executed = two.a.database->execute(two.a.session, {"BLPOP", "l", "0"}, out, [&woken](std::string reply) { woken = std::move(reply); });
+  ASSERT_TRUE(executed.wait);
+  two.a.settle();
+  ASSERT_FALSE(woken);
+  two.pass(300s);
+  EXPECT_EQ(two.b.run({"RPUSH", "l", "x"}), ":1\r\n");
+  two.a.agreed->hear(0, "l");
+  two.a.settle();
+  EXPECT_EQ(woken.value_or("<no reply>"), test::array({test::bulk("l"), test::bulk("x")}));
+}
+
+// What was dropped is remembered whatever becomes of the key: each way it can
+// go writes the next record, and the late try must still find the bar there.
+TEST(CommandAppliedOnce, WhatWasDroppedOutlivesTheKey) {
+  struct Way {
+    const char* name;
+    std::function<void(Two&)> go;
+  };
+  const auto by = [](std::vector<std::string> args) {
+    return [args = std::move(args)](Two& two) {
+      const auto reply = two.b.run(args);
+      EXPECT_NE(reply.substr(0, 1), "-") << reply;
+    };
+  };
+  const std::vector<Way> ways{
+      {"deleted", by({"DEL", "n"})},
+      {"written over", by({"SET", "n", "9"})},
+      {"renamed", by({"RENAME", "n", "m"})},
+      {"moved", by({"MOVE", "n", "1"})},
+      {"its database flushed", by({"FLUSHDB"})},
+      {"all flushed", by({"FLUSHALL"})},
+      {"swapped", by({"SWAPDB", "0", "1"})},
+      {"expired",
+       [](Two& two) {
+         EXPECT_EQ(two.b.run({"PEXPIRE", "n", "100"}), ":1\r\n");
+         two.b.running(200ms);
+         EXPECT_EQ(two.b.run({"GET", "n"}), test::nil());
+         two.b.settle();
+         EXPECT_FALSE(two.store.record(0, "n").payload);
+       }},
+      {"migrated",
+       [](Two& two) {
+         MigrateJob job;
+         job.items.push_back({"n", two.store.record(0, "n").payload.value_or(""), 0});
+         std::optional<std::string> reply;
+         two.b.database->finish_migrate(two.b.session, job, {{"+OK", "+OK"}, false, false}, [&reply](std::string bytes) { reply = std::move(bytes); });
+         two.b.settle();
+         EXPECT_EQ(reply.value_or("<no reply>"), test::ok());
+         EXPECT_FALSE(two.store.record(0, "n").payload);
+       }},
+  };
+  for (const auto& [name, go] : ways) {
+    SCOPED_TRACE(name);
+    Two two;
+    two.unknown_after({"INCR", "n"}, [&] {
+      two.b.running(121s);
+      EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+      go(two);
+    });
+    EXPECT_EQ(two.store.bars(0, "n").size(), 1u);
+  }
+}
+
+// MIGRATE's removal of a key it moved is an operation too: tried late, it must
+// not take out a value written since, the same though it be.
+TEST(CommandAppliedOnce, ALateRemovalLeavesWhatWasWrittenSince) {
+  Two two;
+  EXPECT_EQ(two.a.run({"SET", "n", "v"}), test::ok());
+  MigrateJob job;
+  job.items.push_back({"n", two.store.record(0, "n").payload.value_or(""), 0});
+  two.a.agreed->lost.push_back({true, [&] {
+                                  two.b.running(121s);
+                                  EXPECT_EQ(two.b.run({"SET", "n", "v"}), test::ok());
+                                }});
+  two.a.database->finish_migrate(two.a.session, job, {{"+OK", "+OK"}, false, false}, [](std::string) {});
+  two.a.settle();
+  EXPECT_TRUE(two.a.agreed->lost.empty());
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("v"));
+}
+
+// The users, the settings and the function libraries are records as keys are:
+// a late change must not undo one made since.
+TEST(CommandAppliedOnce, TheClustersOwnRecordsFollowTheRule) {
+  const auto library = [](const std::string& name) { return "#!lua name=" + name + "\nserver.register_function('" + name + "_f', function() return 1 end)"; };
+  const std::vector<std::pair<std::vector<std::string>, std::vector<std::string>>> changes{
+      {{"ACL", "SETUSER", "someone", "on"}, {"ACL", "SETUSER", "someone", "off"}},
+      {{"CONFIG", "SET", "lua-time-limit", "7"}, {"CONFIG", "SET", "lua-time-limit", "9"}},
+      {{"FUNCTION", "LOAD", library("one")}, {"FUNCTION", "LOAD", library("two")}},
+  };
+  for (const auto& [late, since] : changes) {
+    Two two;
+    two.unknown_after(late, [&, &change = since] {
+      two.b.running(121s);
+      const auto reply = two.b.run(change);
+      EXPECT_NE(reply.substr(0, 1), "-") << reply;
+    });
+  }
+}
+
+// A script's body gets no bar: a 0.2.1 node reads the newest issue time in its
+// record as when it was last loaded. Loaded twice, it is the same body.
+TEST(CommandAppliedOnce, AScriptsRecordHasNoBar) {
+  Two two;
+  const std::string body = "return 'hi'";
+  const auto sha = test::bulk(sha1_hex(body));
+  two.a.agreed->lost.push_back({true, [&] {
+                                  two.b.running(121s);
+                                  EXPECT_EQ(two.b.run({"SCRIPT", "LOAD", body}), sha);
+                                }});
+  EXPECT_EQ(two.a.run({"SCRIPT", "LOAD", body}), sha);
+  EXPECT_TRUE(two.store.bars(0xffff, "script:" + sha1_hex(body)).empty());
+}
+
+// Of several keys, an operation is in all of its records or was in none: one
+// that still holds it answers for those that have dropped it.
+TEST(CommandAppliedOnce, AnOperationHeldInOneOfItsRecordsWasApplied) {
+  for (const char* dropped : {"from", "to"}) {
+    Two two;
+    EXPECT_EQ(two.a.run({"RPUSH", "from", "1", "2", "3"}), ":3\r\n");
+    two.a.agreed->lost.push_back({true, [&] {
+                                    two.b.running(121s);
+                                    EXPECT_NE(two.b.run({"RPUSH", dropped, "x"}).substr(0, 1), "-");
+                                  }});
+    EXPECT_EQ(two.a.run({"LMOVE", "from", "to", "LEFT", "RIGHT"}), test::bulk("1")) << dropped;
+    EXPECT_EQ(two.store.bars(0, dropped).size(), 1u) << dropped;
+    two.b.agreed->hear(0, "from");
+    two.b.agreed->hear(0, "to");
+    EXPECT_EQ(two.b.run({"LLEN", "from"}), dropped == std::string("from") ? ":3\r\n" : ":2\r\n") << dropped;
+    EXPECT_EQ(two.b.run({"LLEN", "to"}), dropped == std::string("to") ? ":2\r\n" : ":1\r\n") << dropped;
+  }
+}
+
+TEST(CommandAppliedOnce, AnOperationDroppedFromAllItsRecordsIsNotAppliedAgain) {
+  Two two;
+  EXPECT_EQ(two.a.run({"RPUSH", "from", "1", "2", "3"}), ":3\r\n");
+  two.unknown_after({"LMOVE", "from", "to", "LEFT", "RIGHT"}, [&] {
+    two.b.running(121s);
+    EXPECT_EQ(two.b.run({"RPUSH", "from", "x"}), ":3\r\n");
+    EXPECT_EQ(two.b.run({"RPUSH", "to", "x"}), ":2\r\n");
+  });
+}
+
+// A cluster is upgraded one node at a time: 0.2.1 reads the record, never
+// drops the bar, and writes it back as it was.
+TEST(CommandAppliedOnce, AnOlderNodeKeepsTheBar) {
+  Two two;
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n");
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+  EXPECT_TRUE(two.store.bars(0, "n").empty()) << "nothing has been dropped";
+  two.unknown_after({"INCR", "n"}, [&] {
+    two.b.running(121s);
+    EXPECT_EQ(two.b.run({"INCR", "n"}), ":4\r\n");
+    const auto bar = two.store.bars(0, "n");
+    ASSERT_EQ(bar.size(), 1u);
+    auto record = two.store.older(0, "n");
+    ASSERT_TRUE(record);
+    // Every other entry is far past its time by this write's clock.
+    ASSERT_TRUE(v021::note_applied(*record, {"older-1", two.b.wall.unix_ms() + 3'600'000, "+OK\r\n"}));
+    EXPECT_EQ(record->applied.size(), 2u);
+    ++record->serial;
+    two.store.values[{0, "n"}] = v021::encode(*record);
+    const auto kept = two.store.bars(0, "n");
+    ASSERT_EQ(kept.size(), 1u);
+    EXPECT_EQ(kept[0].id, bar[0].id);
+    EXPECT_EQ(kept[0].reply, bar[0].reply);
+  });
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("4"));
+}
+
+// A record 0.2.1 filled is read and written. The bar takes one of the 1,024
+// places, so the first write that drops anything needs two to have aged.
+TEST(CommandAppliedOnce, ARecordAnOlderNodeFilledIsReadAndWritten) {
+  Two two;
+  EXPECT_EQ(two.a.run({"SET", "n", "0"}), test::ok());
+  auto full = two.store.older(0, "n");
+  ASSERT_TRUE(full);
+  full->applied.clear();
+  const uint64_t start = two.a.wall.unix_ms();
+  for (size_t i = 0; i < v021::most; ++i) full->applied.push_back({"older-" + std::to_string(i), start + i, "+OK\r\n"});
+  two.store.values[{0, "n"}] = v021::encode(*full);
+
+  const std::string refused = "-ERR too many writes to this key are in flight; try again\r\n";
+  two.pass(120s);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), refused) << "none has aged";
+  two.pass(1ms);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), refused) << "one has aged, and the bar needs its place";
+  two.pass(1ms);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n") << "two have aged";
+  const auto written = two.store.older(0, "n");
+  ASSERT_TRUE(written);
+  EXPECT_EQ(written->applied.size(), v021::most);
+  EXPECT_EQ(two.store.bars(0, "n").size(), 1u);
+  // With the bar there, one aged entry makes the place.
+  two.pass(1ms);
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
+  EXPECT_EQ(two.store.older(0, "n")->applied.size(), v021::most);
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+}
+
+}  // namespace
+}  // namespace mimir::command

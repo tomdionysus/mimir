@@ -88,6 +88,10 @@ class Agreements {
   // Whether this node's acceptors vote: false while a restarted node catches
   // up. Thread-safe; waits on nothing.
   virtual bool voting() const { return true; }
+  // Whether this node's clock agrees with its peers': false while it is off
+  // from more than half of them by more than Dannan's bound. Thread-safe;
+  // waits on nothing.
+  virtual bool clock_in_bounds() const { return true; }
 
   // A strict read of `key`'s record (ruling 5): committed with the record a
   // majority holds, or not committed and why. `done` is posted once.

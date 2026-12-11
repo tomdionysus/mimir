@@ -126,11 +126,7 @@ for longer than those 12 seconds can, as it wakes, count a vote the restarted no
 before its restart and no longer remembers, and a write could be lost. This was found by
 reading the code and has not been reproduced.
 
-A node suspended or frozen for more than about two minutes in the middle of a write can,
-as it wakes, apply that write a second time, if another node wrote the same key meanwhile:
-an `INCR` counts twice, or a pop removes a second element. Do not suspend a machine that
-runs a node; stop the node first. This too was found by reading the code and has not been
-reproduced.
+Do not suspend a machine that runs a node; stop the node first.
 
 ### Clocks
 
@@ -143,15 +139,18 @@ depends on a clock, but expiry does, and Mimir does not correct for a clock that
   is ahead deletes expiring keys early, for the whole cluster: a lock with a time limit
   ends early by as much, and another client can take it while its first holder still
   believes it holds it.
-- Keep the clocks within a minute of one another. A write whose outcome was lost is tried
-  again for up to 15 seconds, and is recognised by a record the cluster keeps for 120
-  seconds, measured between the clocks of the nodes that took the writes. With clocks more
-  than about 105 seconds apart that record can be dropped too soon, and the write applied
-  twice.
+- A node whose clock is more than two seconds from more than half of the cluster refuses
+  every write: `CLUSTERDOWN this node's clock does not agree with the cluster's; nothing
+  was written`. It logs `this node's clock is more than 2000 ms off`, still answers plain
+  reads, and writes again by itself once its clock is right. In a cluster of two, neither
+  clock can be called the wrong one, and neither node refuses.
 
-A node whose clock is more than two seconds from more than half of the cluster logs a
-warning, `this node's clock is more than 2000 ms off`, and goes on serving. This section
-was written from the code; running with clocks apart has not been tested.
+### When a write's outcome is not known
+
+A write whose answer from the cluster is lost is tried again for up to 15 seconds, and is
+applied once however many times it is tried. If it still cannot be told whether it was
+applied, the reply is `CLUSTERDOWN whether this write was applied is not known`. Read the
+key before trying it again: a second `INCR` is a new one, and counts again.
 
 ## Configure
 
