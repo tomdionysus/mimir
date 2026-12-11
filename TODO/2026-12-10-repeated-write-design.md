@@ -197,7 +197,7 @@ On the simulated network, with each node's clock set by the test:
    away and a node's restart; a late try after each is not applied again.
 8. Several keys: an operation dropped from the second record only.
 
-## 0.2.3: the limit of writes to one key
+## 0.2.4: the limit of writes to one key
 
 A record keeps at most 1,024 operations of the last 120 s, so one key takes
 about 8.5 a second sustained. Nothing batches them but a client's own `MULTI`
