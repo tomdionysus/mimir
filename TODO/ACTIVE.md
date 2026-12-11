@@ -36,11 +36,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
-     **Running since 2026-12-11 12:00Z: asan at 124c8d1**, container
-     `mimir-gate-c` on node-a, cores 2 and 3, under a claim: read
-     `results-c.txt` and `logs/asan.log`, copy them to
-     `build/gate-results-0.2.2/lane-c`, remove the container, release the
-     claim. Then tsan; client; client-asan; package. The commits since 151a14b
+     **Running at 124c8d1, each on two cores under a claim:** asan since
+     12:00Z (node-a, container `mimir-gate-c`, `results-c.txt`) and tsan since
+     12:10Z (node-b, `mimir-gate-d`, `results-d.txt`). When one ends: copy its
+     results and log to `build/gate-results-0.2.2/lane-c` or `lane-d`, remove
+     the container, release the claim. Then client; client-asan; package.
+     The commits since 151a14b
      change `tools/ci.sh` (an empty list of files fails the check, the count
      is printed), one name in a test, and `deb.yml`, so the results above
      stand.
@@ -177,8 +178,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      write counts as replicated only where the state has the serving set's
      version. With `transact()`, call `txn_sweep()`; a value from a notice, a
      repair or `recover()` may be an intent (`agree::is_intent()`).
-     Dannan asks whether 64 MiB ran with `agree.first_round` at 10 s: to be
-     looked up in the limit measurements and answered.
+     64 MiB has not run with a longer `agree.first_round`: the probes and
+     Mimir set no agreement tuning (Dannan told, 2026-12-11).
      A node restored from an older copy of a Dagda store can lose
      acknowledged writes everywhere. The cure is an empty file
      `author-chain-broken` in each space's directory under `heads/` before its
@@ -190,7 +191,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      ceiling far ahead with a right wall clock (the coordinating session,
      from Dannan's clocks guide), and 0.2.2 refuses writes on it. So first
      ask Dannan which call says only whether the wall clocks agree, or for
-     one, and do not build round it. Read each live node's ceiling with
+     one (asked 2026-12-11, no answer yet), and do not build round it. Read each live node's ceiling with
      Dannan's new command before the repin: Dannan 0.9 to 0.11 raised it
      without a stamp. Test that a throw from `now()` inside `transact()`
      fails that one write as unavailable.
