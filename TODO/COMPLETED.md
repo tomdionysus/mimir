@@ -2,6 +2,30 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.2's gate, each step once
+
+In throwaway trixie containers on the build servers, Dannan 0.14.1. The first
+three at 151a14b; the rest at 124c8d1, which differs only in `tools/ci.sh`,
+one name in a test, and `deb.yml`.
+
+| Step | Where | Result |
+|---|---|---|
+| fuzz, four targets, 300 s each | node-c | 31.0 million runs, no crash |
+| release suite | node-a | 475 passed, 34 skipped, no warnings |
+| differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
+| check | node-a | passed, 126 files |
+| clang | node-a | 475 passed, 34 skipped |
+| tidy | node-a | passed, 87 files |
+| tsan | node-b | 475 passed, 34 skipped, no reports |
+| asan with ubsan | node-c | 475 passed, 34 skipped, no errors |
+| client | node-b | 9 passed |
+| client-asan | node-b | 9 passed |
+
+The package step's result goes here when it ends. The 34 skipped are the
+differential's, run apart. One asan run was stopped while it built, to yield
+cores, and has no result. GCC warns twice under asan, from its own `<regex>`
+in Dannan's `upnp.cpp`.
+
 ## 2026-12-11: 0.2.1 installed on the three live nodes
 
 One node at a time, live-c, live-b, live-a, 11:31Z to 11:58Z, with the hosted
@@ -87,7 +111,7 @@ live disks were not part of it.
 ## 2026-12-11: 0.2.1 released, its packages built and staged
 
 - `develop` and `main` at 6aeeec5, the annotated tag 0.2.1 on it, all three on
-  GitHub and the forge. `develop` then took the plan (9ebb6c6), which
+  GitHub and the forge. The commit before it took the plan (9ebb6c6), which
   `LLMS.yaml` points readers to.
 - `LLMS.yaml` read whole against the code, the documents and the packages,
   corrected, and passed by the format's 0.7.0 checker; its links answer.
