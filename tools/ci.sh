@@ -177,7 +177,7 @@ case "$step" in
     CC=clang CXX=clang++ configure fuzz -DCMAKE_PREFIX_PATH="$out/fuzz-dannan" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMIMIR_BUILD_TESTING=OFF -DMIMIR_BUILD_FUZZING=ON -DMIMIR_WARNINGS_AS_ERRORS=OFF \
       -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="$flags" -DCMAKE_SHARED_LINKER_FLAGS="$flags"
     instrumented fuzz __asan_
-    for target in resp_request resp_reply rdb_restore; do
+    for target in resp_request resp_reply rdb_restore cluster_record; do
       mkdir -p "$out/fuzz/corpus/$target"
       "$out/fuzz/${target}_fuzz" -max_total_time="${MIMIR_FUZZ_SECONDS:-300}" -print_final_stats=1 "$out/fuzz/corpus/$target"
     done

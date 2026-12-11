@@ -2,6 +2,36 @@
 
 Releases before 0.2.1 are described in [docs/overview.md](docs/overview.md).
 
+## 0.2.2: a retried write is never applied twice
+
+Fixed:
+
+- A write whose outcome is lost is tried again for up to 15 seconds. 0.2.1 and earlier
+  could apply it a second time, so that an `INCR` counted twice or a pop removed a second
+  element, in two cases: a node suspended or frozen for more than about two minutes in the
+  middle of the write, and nodes whose clocks were more than about 105 seconds apart. Each
+  key now also remembers that it has forgotten old writes, and a late try that could be one
+  of them is refused instead.
+
+Changed:
+
+- **A node whose clock is more than 2 seconds from more than half of the cluster refuses
+  every write**, with `CLUSTERDOWN this node's clock does not agree with the cluster's;
+  nothing was written`. 0.2.1 logged a warning and went on writing. The node still answers
+  plain reads, and writes again by itself once its clock is right. **Check that every
+  node's clock is synchronised before installing this release** (README, Clocks).
+- A write that cannot be told to have been applied or not now always answers `CLUSTERDOWN
+  whether this write was applied is not known`. Before, the text was that of whichever
+  failure came last. Read the key before trying such a write again.
+
+Upgrading:
+
+- One node at a time, as for any restart. 0.2.1 and 0.2.2 run together and read each
+  other's records, but the fix is whole only once every node runs 0.2.2. Going back to
+  0.2.1 needs no conversion.
+
+The other limits listed under 0.2.1 remain, and are in the README.
+
 ## 0.2.1: a restarted node no longer forgets a write
 
 Fixed:

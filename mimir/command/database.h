@@ -17,6 +17,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -293,7 +294,16 @@ class Database {
     std::string key;
     std::string operation;
     uint64_t issued_ms = 0;
-    uint64_t deadline_ms = 0;
+    // When it was first proposed, by the monotonic clock: the wall clock may be
+    // set.
+    dannan::contract::TimePoint begun{};
+    // Whether it has been proposed, and whether a try's outcome was unknown.
+    bool tried = false;
+    bool unsure = false;
+    // The lowest count of drops its tries have been given, of each of its
+    // records: a count above it says that record has dropped operations since,
+    // this one perhaps among them. Empty before the first is given.
+    std::vector<uint64_t> lowest_drops;
     // Every key it names, in its databases, when it names more than one (a
     // change of several keys: rulings 22 and 29); empty for one, `db` and
     // `key` then naming it.
@@ -423,7 +433,24 @@ class Database {
   std::vector<std::string> versions_of_locked(const Proposal& proposal) DANNAN_REQUIRES(_mutex);
   // The outcome of a change of several keys.
   void decided_keys(const std::shared_ptr<Proposal>& proposal, Agreements::KeysOutcome outcome);
-  // Proposes it, and answers its connection once it is decided.
+  // A proposal as a new operation, begun now.
+  void begin(Proposal& proposal) const;
+  // Whether it may still be applied: issued and first proposed no longer ago
+  // than a write may take, each by its own clock, and not issued in this
+  // node's future. Two writes of one operation further apart than a record
+  // remembers it are so ruled out.
+  bool in_time(const Proposal& proposal) const;
+  // Each try's first question, of the records as a majority holds them: the
+  // result to answer with and leave them as they are, when the operation is in
+  // one of them (its first result) or when it may have been applied and since
+  // dropped, its time has passed, or this node's clock is out of bounds (its
+  // outcome is unknown); none when it is to be applied. One try at a time.
+  std::optional<std::string> settled(Proposal& proposal, std::span<const cluster::Record> bases) const;
+  // The error reply to a write not committed: unknown if a try of it may have
+  // been applied, else `why`.
+  static std::string undecided(const Proposal& proposal, const std::string& why);
+  // Proposes it, and answers its connection once it is decided. Refused before
+  // anything is sent while this node's clock is out of bounds.
   void propose(std::shared_ptr<Proposal> proposal) DANNAN_EXCLUDES(_mutex);
   void decided(const std::shared_ptr<Proposal>& proposal, Agreements::Outcome outcome) DANNAN_EXCLUDES(_mutex);
   // A committed record made this node's view of its key, if `version` is newer

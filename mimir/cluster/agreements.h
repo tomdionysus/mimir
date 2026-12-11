@@ -62,6 +62,8 @@ class Agreements final : public command::Agreements {
   bool several_keys() const override { return false; }
   void on_committed(Committed committed) override;
   bool voting() const override { return _space.store().ready(); }
+  // As Dannan judges it, from its clock probes of the peers.
+  bool clock_in_bounds() const override { return _space.context().hlc().issuing(); }
   void close() override { _open->store(false); }
 
   // Catches this node up after a restart that lost its acceptor state (the
