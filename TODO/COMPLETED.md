@@ -10,6 +10,14 @@ The record, newest first. Each entry says what landed, with its gate counts.
   gate's, 124c8d1, but for two lines in `LLMS.yaml`, which the coordinating
   session read and cleared before the tag.
 
+- The arm64 packages, built from the tag on node-b (ea34039): the package step
+  passed in 225 s, lintian clean, installed, checked (`mimir-node 0.2.2`) and
+  purged. sha256:
+  - `mimir_0.2.2_arm64.deb`
+    7f92d8e8ffd631a6d0d736a45f4ae3ca6e946442da1988b13795a633079d0c99
+  - `mimir-dbgsym_0.2.2_arm64.deb`
+    3323c588e4e8a790cca5fb00f9ad748d68caf89eda8a54848f826a0829ad7c8b
+
 ## 2026-12-11: Dannan's signed char fault does not reach Mimir
 
 Dannan 0.9.0 to 0.14.2, where `char` is signed (x86-64, macOS): a move of a
@@ -28,7 +36,10 @@ absent. By reading, nothing run:
 - Shards' names are the database number and the user's key as it is, any byte.
   So a later version that moves shards would be exposed without the mend.
 - In Mimir's own code the slot hash, the shard index, the glob patterns, the
-  key hash, crc64 and `lzf_compress` all walk the bytes as unsigned char.
+  key hash, crc64, LZF both ways, the whole RDB reader, the HyperLogLog code,
+  the Lua struct library, the geohash, MONITOR's quoting and the inline parser
+  were read: each byte compared, shifted, widened or used as an index is
+  unsigned first, or is tested only for equality or a range of ASCII.
 
 ## 2026-12-11: 0.2.2's gate, each step once
 
