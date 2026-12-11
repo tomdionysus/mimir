@@ -2,6 +2,31 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.1 released, its packages built and staged
+
+- `develop` and `main` at 6aeeec5, the annotated tag 0.2.1 on it, all three on
+  GitHub and the forge. `develop` then took the plan (9ebb6c6), which
+  `LLMS.yaml` points readers to.
+- `LLMS.yaml` read whole against the code, the documents and the packages,
+  corrected, and passed by the format's 0.7.0 checker; its links answer.
+- arm64, from the tag on node-a: passed, no lintian errors, installed, ran
+  (`mimir-node 0.2.1`) and purged cleanly.
+- amd64, GitHub run 48682502624 at 6aeeec5: passed, once.
+- Staged in the apt incoming folder, unsigned, not published; sha256:
+
+```
+d6e5ba60bf3988d7e7492fc28e14a2b60a9698991789f50f8a4c20a7445f04a7  mimir_0.2.1_arm64.deb
+7c30c8b5d85d322cb7c9c798e7842d4296a29364c9a932fd97e240093d25e9ed  mimir-dbgsym_0.2.1_arm64.deb
+fe9690fc4fb7d54ddf124c2f2a8428769e55985e96599521c4c00f74258644ad  mimir_0.2.1_amd64.deb
+ed238eb4700eca87ad37cf9aed141d9f71542ea22ffd9b28175799df51b56153  mimir-dbgsym_0.2.1_amd64.deb
+```
+
+- `feature/recovery-0.2.1`, tip 8e4c02c30970d010dafe7914b9a0cb183f49772f,
+  squashed as 6aeeec5 with exactly its files (checked), then deleted by name
+  from GitHub, the forge and the local repository. A bundle of it is in
+  `build/branch-bundles/` (ignored by git).
+- Handoff: 0.2.2 is next; the plan's "Resume here" says where it stands.
+
 ## 2026-12-11: 0.2.1's gate passed, each step once, at e280e6e
 
 Logs are in `build/gate-results/` (ignored by git). The documents committed
