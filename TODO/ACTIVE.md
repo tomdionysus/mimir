@@ -35,15 +35,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
   - 0.2.3's branch is `feature/catch-up-reads`, on ea34039, local, in
-    `build/wt-0.2.3`: five tests in `cluster_space_test.cpp`, not run;
-    to be seen failing before any fix. Next: 2 cores on node-a or node-b,
-    which have the development image and a built tree (`build/dev-run.sh`,
-    filter on the five names). The change then goes where a `CLIENT STRICT`
-    read is chosen (`database.cpp:1026`) and in `read_strictly` (2145); then
-    the named orders, then 0.2.3's gate. One of the five is for a second
-    fault, read in the code and not reproduced: a strict `XREAD
-    BLOCK` that finds nothing is answered at once with no bytes
-    (`Database::read_strictly` ignores `call.blocked`).
+    `build/wt-0.2.3`. Its five tests in `cluster_space_test.cpp` were run once
+    on 3263131 (node-c, 2026-12-11) and all five failed as they should: a node
+    catching up answered nil, 0 and empty lists from its own view, with a
+    majority or without one, and a strict `XREAD BLOCK` was answered at once
+    with no bytes. Next, in order: the fix (its shape is under Decisions), the
+    five tests once; each of the six orders forced already, once with its rule
+    out (`TODO/2026-12-11-named-orders.md` names the change for each); the
+    orders to write; the gate. node-a, node-b and node-c have the development
+    image, and node-c the release build of this tree (`build/dev-run.sh`).
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
@@ -283,6 +283,20 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **How 0.2.3 answers reads while a node catches up (2026-12-11):**
+  - A read naming keys, `SORT` without `STORE` and the read-only script
+    commands that declare keys included, goes through `read_strictly`.
+  - Where it cannot, the answer is an error starting `LOADING`: the commands
+    that read the whole view, `SORT` with a `BY` or `GET` pattern (the keys it
+    reads are not known before the list is), an EXEC that reads and does not
+    write, and a command inside a script that reads a key the script did not
+    declare. Why refuse a reading EXEC whole: confirming its keys across
+    databases is a second path for a state that lasts about a minute.
+  - The check inside scripts is in `run_locked`, the one place every script's
+    command passes, and only when not running by agreement.
+  - A strict blocking read that finds nothing is parked on its keys under the
+    lock that installed what the majority holds, so no write falls between;
+    its timeout is read from its arguments before the read is sent.
 - **A keyspace event is never doubled but can be missing, and the README will
   say so in 0.2.3 (2026-12-11).** Why: only the node that took a write
   announces it, once it knows it committed; if it stops first or never learns,
