@@ -27,18 +27,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      which passed on 0.2.1's code, were seen failing on a build that takes
      either sign of a drop, the count or the bar, for both; the other 17
      passed on it. (The bar alone fails only the first of the two.)
-     The whole suite, once, same build: 474 passed, 34 skipped (the
-     differential, which needs a Valkey), **1 failed**:
-     `CommandServer.LatencyHistogramAsValkeysTracking`. Its clock moves 3 us
-     at each reading, and `begin()` reads the steady clock inside the span
-     LATENCY HISTOGRAM times, so each write counts as one reading longer. The
-     test is right. The fix: `Proposal::begun` is read in `propose()` on the
-     first try, after the run has ended, not in `begin()`; nothing is lost,
-     since a write not yet sent cannot have been applied. **Next:** make it
-     (database.cpp, and the comment on `begun` in database.h), claim 2 cores,
-     sync the worktree to `/root/mimir-work/dev-0.2.1/src` on node-a, then
-     the suite again, for that reason (`dev-run.sh` there, in
-     `mimir-dev:trixie`).
+     The whole suite's first run had one failure,
+     `CommandServer.LatencyHistogramAsValkeysTracking`, caused by the fix:
+     `begin()` read the steady clock inside the span LATENCY HISTOGRAM times.
+     `Proposal::begun` is now read in `propose()` on the first try. The suite
+     again for that change (2026-12-11): **475 passed, 0 failed, 34 skipped**
+     (the differential, which needs a Valkey); clang-format 19 clean.
+     Committed and pushed to both remotes: 151a14b.
   4. Written on the branch, ahead of the gate: the changelog, README (Clocks;
      "When a write's outcome is not known"), overview, version 0.2.2, and
      `LLMS.yaml` with `project.version`, passing the 0.8.0 checker
@@ -47,7 +42,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      Also written, not compiled: a fuzz target for the reader of a key's
      stored record, `cluster_record_fuzz.cpp` (cdc704f), which had none; it
      runs in the gate's fuzz step.
-  5. Then the suite once, the gate (`build/gate-0.2.2.sh`; the branch is
+  5. **Next:** the gate, at 151a14b, the fuzz step first since its new target
+     has never been compiled (`build/gate-0.2.2.sh`; the branch is
      pushed for it), the squash, the tag (messages drafted in
      `build/release-0.2.2/`), the packages; the maintainer is asked for the
      amd64 run.
