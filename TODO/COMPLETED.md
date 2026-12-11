@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.1 installed on the three live nodes
+
+One node at a time, live-c, live-b, live-a, 11:31Z to 11:58Z, with the hosted
+site stopped on each while it was upgraded, as the maintainer approved.
+
+- Caught up 52 to 53 s after each install (the rehearsal's 22 to 26 s).
+- 131 keys, every value equal on all three before and after each node. A test
+  key written through each reached all three, and was deleted.
+- The site was down for about a minute and a half on each node in turn; its
+  checks the same on all three afterwards.
+- Ten minutes of logs after each: no restart, no new line.
+- apt changed mimir alone; Dannan stays at 0.14.1.
+- Not foreseen: live-b's router does not resolve the apt repository's name
+  (installed from live-c's copy, its sha256 equal to the signed index's); and
+  live-b and live-c connect to each other only through live-a's help, so their
+  connection was checked before live-a stopped.
+
 ## 2026-12-11: the install of 0.2.1 rehearsed a second time
 
 Three systemd containers on node-a, 125 test keys, writes, locks and reads
