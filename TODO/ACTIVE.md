@@ -49,6 +49,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      pushed for it), the squash, the tag (messages drafted in
      `build/release-0.2.2/`), the packages; the maintainer is asked for the
      amd64 run.
+     Read through while waiting for cores (2026-12-11): `propose`, `settled`,
+     both `decided`s, the record's codec and every caller; nothing to change.
+     Found on the way, older than 0.2.2 and not part of it: in a cluster
+     MIGRATE answers OK even when the agreement to remove a moved key failed
+     (a clock refused, no majority), so the key is left on both sides and the
+     client is not told. Read from the code, not reproduced; to be scheduled
+     after 0.2.3, with a test first.
 - **Waits on others or on cores:**
   - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
     once it is published. One node at a time: the three exports compared
