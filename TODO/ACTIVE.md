@@ -17,13 +17,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **In progress: 0.2.2's packages.** Tagged 2026-12-11, `develop` and `main`
   at ea34039, on GitHub, not yet on the forge (its hold). The gate and the
   release are in COMPLETED.md.
-  1. arm64, built from the tag on node-b: container `mimir-debs`, cores 1 and
-     3 under the claim named debs, `results-debs.txt` and `logs/package.log`
-     in `/root/mimir-work/gate-0.2.2/`, the debs in `logs/`. When it ends:
-     copy them here, remove the container, release the claim.
-  2. amd64: the maintainer approved one run of the deb workflow on develop
-     (2026-12-11). Dannan's signed char fault does not reach Mimir
-     (COMPLETED.md), which was the coordinating session's condition.
+  1. arm64: built from the tag, in `build/gate-results-0.2.2/lane-debs/`.
+  2. amd64: the one run the maintainer approved, GitHub run 48797717433, on
+     ea34039. Read any failure in its suite before staging.
   3. Stage all four debs unsigned in the apt incoming folder, as 0.2.1's
      were; sha256 into COMPLETED.md and to the coordinating session. The
      maintainer signs and publishes.
@@ -305,8 +301,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   and will not be tolerated." A test runs once; a fault is found by reading
   and shown by a test that forces it. Ours that repeat: the two `ClusterSim`
   linearizability tests loop over five seeds (`cluster_sim_test.cpp:318` and
-  325) and take more from `MIMIR_SIM_SEEDS`. To become one seed each, the
-  variable removed, in 0.2.3.
+  325) and take more from `MIMIR_SIM_SEEDS`. One seed is not the mend
+  (the coordinating session): it is still a random order. Each order the seeds
+  were meant to meet (an answer lost and the write tried again, a node that
+  stops between accept and answer, two writers on one key, a read beside a
+  write, a partition that heals) gets its own test that forces it, red once
+  with its rule taken out; only what is Mimir's own, since Dannan does the
+  protocol's. The list goes to the coordinating session first. The seeded
+  tests stay until the named ones cover them; then their names hold the named
+  cases and the variable goes. Fuzzing once per release stays.
 - **At the repin to Dannan 0.15.0, `nodes().clock_in_bounds()` takes the place
   of `hlc().issuing()` (2026-12-11),** not in 0.2.2. Why: in 0.14.x the two
   answer the same, and a change would have made the finished steps stale.
