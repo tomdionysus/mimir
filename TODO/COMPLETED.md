@@ -2,6 +2,171 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.1's gate passed, each step once, at e280e6e
+
+Logs are in `build/gate-results/` (ignored by git). The documents committed
+after e280e6e change no code, so nothing is rerun for them.
+
+| Step | Where | Result |
+|---|---|---|
+| check | node-a | passed |
+| release suite | node-a | 448 passed, 34 skipped (the differential's, run apart) |
+| differential against Valkey 8.1.1 | node-a | 238 differing replies on one node and on three, reply by reply 0.2.0's but for the random `SPOP s`; the script prints FAILED for 34 cases and exits 0, so the comparison is the gate |
+| clang | node-c | 448 passed, 34 skipped, no warnings |
+| ASan and UBSan | node-c | 448 passed, 34 skipped, no reports |
+| TSan | node-c | 448 passed, 34 skipped, no reports |
+| fuzzing, three targets, 300 s each | node-c | 27.9 million runs, no crash |
+| client tests, three nodes | node-a | 9 passed, no warnings |
+| client tests, every node under ASan and UBSan | node-a | 9 passed, no reports |
+
+## The hand install removed from the build servers (2026-12-10)
+
+`/opt/mimir` (the hand install of 2026-11-16, 4.7 MB each, its old unit and
+settings kept beside it) removed from node-a, node-b and node-c at the
+maintainer's word, with no copy kept. Checked on each machine just before: no
+process, open file, link, unit or scheduled job named it. `mimir.service` kept
+its PID on all three.
+
+## 2026-12-10: squashed branches deleted from both servers
+
+Each had exactly the files of its squash commit (checked), and was deleted by
+name from GitHub, the forge and the local repository:
+
+- `feature/dannan-0.14.1`, tip 3f328f9265e00337c7bb32eec63606e1ee12f20b, one
+  commit, squashed as 88f2449.
+- `feature/release-0.2.0`, tip c9923beb80260df3340addc3f825114b81e23e8f, 13
+  commits, squashed as f376aa3 (0.2.0).
+
+## 2026-12-10: 0.2.0's amd64 packages built and staged
+
+- GitHub run 48629847500, once, at the 0.2.0 tag (f376aa3), Dannan 0.14.1:
+  444 passed, 34 skipped (the differential's cases), the same counts as
+  arm64. lintian, install, check and purge passed.
+- Against the published arm64 package: the same file list; the dependencies
+  differ only in libgcc-s1's minimum version.
+- `mimir` and `mimir-dbgsym` are in the apt staging folder, unsigned, not
+  published. The arm64 files there were not touched.
+
+## 2026-12-10: 0.2.1's recovery tests fail on 0.2.0 and pass with the fix
+
+- node-a, once, 0.2.0's code with only the tests added (f8ead7b), Release,
+  Dannan 0.14.1: 3 tests run, 3 failed, each for its reason. A write one peer
+  missed was forgotten by the restarted node: a second `SET NX` answered OK
+  and a strict GET read the second value. A name a peer had only promised was
+  unknown to the restarted node. It voted 1.3 s after its restart.
+- node-a, once, with the fix (73550b4), Release, the whole suite: 448 passed
+  (0.2.0's 444 and four new), 34 skipped, the differential's cases. The rest
+  of the gate has not run.
+- The fix (73550b4). A restarted node waits
+  12 s (the longest proposer is a catch-up's own read at 10 s, and a margin),
+  then for each shard asks n - n/2 of the other genesis nodes, one after the
+  other so the gathering needs no lock, for every name they have voted on,
+  promises and deletions included (the store's `load`, through a deferred
+  handler). It reads the union at a majority with `catch_up`, and only then
+  votes. A peer that fails starts the shard again a second later from the
+  next one. `loading` stays 0 in INFO, since clients hold back all commands
+  on it and the node still serves them through the others.
+- With three nodes the promise-only case cannot come from a ready proposer,
+  which accepts its own write first; with five it can.
+
+## The recovery defect proven (2026-12-10, feature/checkpoints)
+
+One run on node-a (Release, Dannan 0.14.1) of one new test, three simulated
+nodes: a `SET NX` committed on node 2 and one peer while the other was cut
+off; healed; node 2 alone restarted. It caught up without the key, then, with
+the only other holder cut off, answered a second `SET NX` OK, and a strict
+GET gave the second value. Of the two keys, each missed by a different peer,
+one failed, as expected: one peer is asked. 0.2.0's recovery code is the same
+by comparison; the run on 0.2.0 itself is still to come, as is the fix.
+
+## Large values measured on a real network (2026-12-10)
+
+Three nodes on loopback in one container on node-a (two cores, 10 GB), a
+release binary of 2026-12-08, Dannan 0.14.1; `build/value-probe.sh`, `-2` and
+`-3`, one run each. Nothing was changed.
+
+- Random bytes: 8 MiB stored in 0.6 s. 64, 100, 121, 200, 257 and 512 MiB all
+  refused, "CLUSTERDOWN not committed within the deadline", after 19 to 33 s;
+  strict reads then found none of them. Nothing between 8 and 64 MiB was tried.
+- The writing node's peak memory grew to 1.3 GiB by the 64 MiB write, 2.1 GiB
+  by 121 MiB and 4.9 GiB by 512 MiB. The live nodes' cap is 1 GiB.
+- Small writes through another node went on during each large one: none
+  refused, the slowest 210 ms. Heartbeats were not measured.
+- One repeated byte: every size to 512 MiB was stored (12.4 s for 512), with
+  the peers' peak near 50 MiB, so it was presumably compressed on the way;
+  that run says nothing about large values in general.
+- The writer killed with -9 at once after the answer: every value it had
+  acknowledged, 1 KiB to 8 MiB, was read strictly from the other two.
+- A node restarted over a shard of sixteen 10 MiB values (one repeated byte)
+  caught up in 3 s.
+- Plain reads on another node miss a value over 64 KiB until a strict read or
+  a later commit, as `notice_record_limit` says by design.
+
+## Checkpoints stopped, two restore defects proven (2026-12-10, feature/checkpoints)
+
+The maintainer holds 0.3.0 for Dagda's durable store, so checkpoints are not
+released and the work stops here. Its last run, two new tests on node-a
+(Release, Dannan 0.14.1, Dagda 0.8.2), failed both as written to: two nodes
+restarted beside a running third had not restored 120 s after the third was
+restarted as well, and two restored nodes were voting while the third still
+merged. The fix is written and stashed, never built. Not done: a last
+checkpoint at a clean stop, the full gate, sanitizers.
+
+## One large shard no longer stops a node's checkpoints (2026-12-10, feature/checkpoints)
+
+Proven first: with one shard over 16 MiB, Dagda 0.8.2 refused the object
+("DATA object exceeds configured extent size"), nothing of the turn was named,
+and the shard stayed marked, so every later turn would fail too. Now that
+shard is left out and counted, and the rest are kept. SAVE, BGSAVE,
+BGREWRITEAOF and SHUTDOWN SAVE say that Mimir has no RDB or AOF and
+checkpoints by itself. Development runs on node-a, Release, Dannan 0.14.1: the
+two new tests failed without the fix; with it, ClusterCheckpointer 9 of 9,
+ClusterDagdaCheckpointStore 5 of 5, CommandIntrospection 19 of 19 and
+CommandServer 13 of 13. No full gate and no sanitizers yet: they come once,
+before the squash.
+
+## 2026-12-10: DurableStore brought forward to Dagda; checkpoints kept as the stopgap
+
+- The maintainer: "You need to implement the Dagda based store, not just
+  silly checkpoints, ASAP"; asked how, "Dagda builds it next" and "Ship 0.3.0
+  as the stopgap". Dagda was asked and starts once 0.8.3 is staged, the API
+  shape to Mimir first. Mimir answered its questions: one name is one key held
+  whole, capped at 256 MiB by the ruling of 2026-12-08, which is above the
+  design's 16 MiB frame (Dagda to propose a route); live load well under 100
+  keeps a second; one store per space beside Mimir's own Dagda Node; Dannan
+  0.14.1.
+- The build servers rebooted at about 15:48Z; mimir.service came back on
+  node-a to node-c. The fifth build server has no mimir.service; the
+  coordinating session was told.
+- The hosted site's export, read-only from live-a: 125 keys (73 strings, 34
+  sets, 18 sorted sets), each with DUMP and PTTL, kept in `build/export/`.
+- No builds or gates ran this session; the counts stand as below.
+
+## 2026-12-08: checkpoints to Dagda, and the restore from them (feature/checkpoints, in progress)
+
+For 0.3.0, on the maintainer's "It needs done, now" (design
+`TODO/2026-12-08-checkpoints.md`). On the branch so far:
+
+- The codec, `checkpoint_decode` fuzz target (206aa6d); the Checkpointer
+  and the `CheckpointStore` port; the Dagda adapter (85599da); the root and
+  the package (850cb0d): `persist.*`, custody sealed by postinst and loaded
+  by the unit, Mimir's own Dagda domain, INFO's Persistence lines. 37 tests
+  on node-a; a one-node smoke wrote 257 checkpoints, no failure.
+- The restore (this session): the port's `converge()` and `read_shard()`,
+  with the adapter (Dagda's fresh `caught_up` with a majority of the
+  genesis set's peers compared, then `list_at` at that head);
+  `merge_checkpoints` and `Restorer`; `Agreements::recover(done, restore)`,
+  which probes every other genesis member with `shard_names` and restores
+  only when every one refuses `not_ready`; the root wiring; shared fakes in
+  `mimir/test/checkpoint_fakes.h`. Gate on node-a, run once:
+  `ClusterCheckpoint*:ClusterDagda*:ClusterRestor*:ClusterSim*:ClusterSpace*`,
+  40 tests pass (10 new Restorer, 1 new adapter). A one-node smoke: five
+  strings and a hash written, the node stopped and started, every value
+  read back after "restored 7 names from checkpoints".
+- Left: design tests 1 and 3 to 8 on SimNodes (the probe in `recover()` is
+  covered only by them and the smoke), memory under the 1 GiB cap, the
+  release and the upgrade of live-a to live-c (ACTIVE.md).
+
 ## 2026-12-08: the 0.2.0 gate, the dependency audit, and a cluster on live-a to live-c
 
 - Released 0.2.0 (feature/release-0.2.0, squashed as f376aa3; main fast

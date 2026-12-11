@@ -232,6 +232,11 @@ ruling 43:
     three-node Mimir cluster: HELLO 3 and CLIENT SETINFO, pipelining, RESP3
     maps, sets and pushes, pub/sub in RESP2's subscribed mode, reconnecting
     to another node when one is killed, and Mimir's own errors.
+45. **A plain MGET is local, a strict one is of one moment** (2026-12-10;
+    this settles rulings 22 and 32). Once several keys commit atomically, a
+    plain read of several keys still answers from what its node knows, and
+    may show half of a very recent MSET. With `CLIENT STRICT ON` every key is
+    as of one moment.
 
 ## Waiting on the maintainer
 
