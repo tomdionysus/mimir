@@ -14,21 +14,21 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 Dannan 0.9.0 to 0.14.2, where `char` is signed (x86-64, macOS): a move of a
 slot between replica sets commits names holding a byte of 0x80 or more as
-absent. Read in Dannan 0.14.1 and in Mimir 0.2.2, nothing run:
+absent. By reading, nothing run:
 
 - The comparison is in `Attempt::transfer_accept` alone, reached only by a
   transfer. Plain changes, reads, founding and the catch-up do not use it.
 - A transfer begins only in `Agreement::transfer`, whose one caller is
   `Registers::found_on`. Mimir uses neither: it calls `serve`, `found`,
   `change`, `read` and `catch_up`, always on the genesis set. A node finishes
-  a move another began, but no node begins one. 0.2.0 to 0.2.2 have the same
-  dependency on Dannan; a cluster's members are fixed, so no operator can
-  cause a move.
+  a move another began, but no node begins one. 0.2.0 and 0.2.1 were read
+  too and name neither; Dannan's agreement code is the same in 0.14.1 and
+  0.14.2, the versions the packages allow. A cluster's members are fixed, so
+  no operator can cause a move.
 - Shards' names are the database number and the user's key as it is, any byte.
   So a later version that moves shards would be exposed without the mend.
 - In Mimir's own code the slot hash, the shard index, the glob patterns, the
-  key hash and crc64 all walk the bytes as unsigned char. `lzf_compress` was
-  not read for this.
+  key hash, crc64 and `lzf_compress` all walk the bytes as unsigned char.
 
 ## 2026-12-11: 0.2.2's gate, each step once
 
