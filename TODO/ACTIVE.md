@@ -39,14 +39,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     on 3263131 (node-c, 2026-12-11) and all five failed as they should: a node
     catching up answered nil, 0 and empty lists from its own view, with a
     majority or without one, and a strict `XREAD BLOCK` was answered at once
-    with no bytes. The fix is written there (documents with it), not yet
-    compiled or formatted, with two more tests in `command_agreement_test.cpp`:
-    a strict blocking read's timeout, and what a node catching up refuses.
+    with no bytes. The fix is written and formatted there (documents with it), with two more
+    tests in `command_agreement_test.cpp`: a strict blocking read's timeout,
+    and what a node catching up refuses. Both were seen failing for those
+    reasons on ea34039's `database.cpp` and `database.h`, once, on node-b,
+    2026-12-11. The fix itself did not compile then (two loop variables
+    shadowed a lambda's capture, since renamed), so no test has run on it.
     Next, in order: 2 cores on node-a, node-b or node-c (in line on the board,
-    the claim's name `reads`), where `clang-format` is run from the development
-    image, the two new tests are seen failing on ea34039's `database.cpp` and
-    `database.h`, then all of `ClusterDatabase` and `CommandAgreement` run
-    once on the fix (`build/reads-green.sh` does all three); each of the six
+    the claim's name `reads`), where all of `ClusterDatabase` and
+    `CommandAgreement` run once on the fix (`build/dev-run.sh`; node-b holds
+    the release build); each of the six
     orders forced already, once with its rule out
     (`TODO/2026-12-11-named-orders.md` names the change for each); the orders
     to write; the gate. node-c has the release build of the tree before the
