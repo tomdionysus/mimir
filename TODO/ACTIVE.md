@@ -9,8 +9,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 ## Resume here
 
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
-  apt for arm64 and amd64, signed by the maintainer. live-c and live-b run it
-  since 2026-12-11; live-a still runs 0.2.0.
+  apt for arm64 and amd64, signed by the maintainer. All three live nodes run
+  it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
+- **On 2026-12-18, after 12:10Z: delete every export** in `build/export/`
+  (`tomcully-*.json`), the maintainer's decision of 2026-12-11, and tell them.
+  Then there is no backup until 0.3.0; a fresh one is asked for again.
 - **First: 0.2.2, a write retried late is never applied twice**, alone, before
   0.3.0. Worktree `build/wt-0.2.2`, branch `feature/applied-once` on 0.2.1's
   tag, pushed to both remotes at 124c8d1. The design is
@@ -27,19 +30,20 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | Step | Where | Result |
      |---|---|---|
      | fuzz, four targets, 300 s each | node-c | 31.0 million runs, no crash |
-     | check, again at 9ad1a50 | node-a | passed, 126 files |
-     | clang | node-a | failed at 9ad1a50: a shadowed name in `command_applied_once_test.cpp`, an error in clang only; mended |
+     | check | node-a | passed, 126 files, at 124c8d1 |
+     | clang | node-a | 475 passed, 34 skipped, at 124c8d1 |
+     | tidy | node-a | passed, 87 files, at 124c8d1 |
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
-     **Running since 2026-12-11 11:42Z: check, clang, tidy at 124c8d1**, container
-     `mimir-gate-b` on node-a, cores 2 and 3, under a claim: read
-     `results-b.txt` and `logs/`, copy them to `build/gate-results-0.2.2/lane-b`,
-     remove the container, release the claim. Then asan; tsan; client;
-     client-asan; package. The commits since 151a14b change `tools/ci.sh` (an
-     empty list of files fails the check, the count is printed), one name in
-     a test, and `deb.yml`, so the results above stand. clang-tidy passes on
-     an empty match too: read in its log how many files it ran on.
+     **Running since 2026-12-11 12:00Z: asan at 124c8d1**, container
+     `mimir-gate-c` on node-a, cores 2 and 3, under a claim: read
+     `results-c.txt` and `logs/asan.log`, copy them to
+     `build/gate-results-0.2.2/lane-c`, remove the container, release the
+     claim. Then tsan; client; client-asan; package. The commits since 151a14b
+     change `tools/ci.sh` (an empty list of files fails the check, the count
+     is printed), one name in a test, and `deb.yml`, so the results above
+     stand.
      Dannan 0.14.2 is on apt: the gate script, `deb.yml` and the CI draft name
      `libdannan0.14` at the -dev package's version, or the install fails.
   3. Then the squash onto develop, `LLMS.yaml`'s path to the coordinating
@@ -65,46 +69,6 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     for a second fault, read in the code and not reproduced: a strict `XREAD
     BLOCK` that finds nothing is answered at once with no bytes
     (`Database::read_strictly` ignores `call.blocked`).
-  - **Installing 0.2.1 on the live nodes: approved by the maintainer
-    (2026-12-11), two of three done.** Steps and tools: `build/live-install/`
-    (`steps.md`; `upgrade_node.sh`, then `site_start_and_check.sh`).
-    - Done, every check passed: live-c (voting since 11:32Z, pid 1636502) and
-      live-b (11:45Z, pid 827714). 131 keys, equal on all three.
-    - **Next: live-a**, once live-b's 10 minutes of logs from 11:46Z are clean.
-      Its package is fetched and apt plans mimir alone. Right before: live-c
-      and live-b must have a live connection to each other (`ss`, mimir-node,
-      each other's address). They can set one up only through live-a, the one
-      node reachable from outside; neither rehearsal covered that. Then
-      `sh upgrade_node.sh live-a live-c=1636502 live-b=827714`, then
-      `sh site_start_and_check.sh live-a`, then 10 minutes of logs.
-    - Then tell the maintainer (the CMS is free again; which day the exports
-      go), the site's session (it deploys nothing until told), and the
-      coordinating session (one line per node and the end result).
-    - Expect 53 s to catch up, not the rehearsal's 22 to 26 s.
-    - live-b's router answers no address for the apt repository's name, so apt
-      cannot fetch from it there. Its package was copied from live-c and its
-      sha256 checked against the signed index. Told to the maintainer; no
-      network setting was changed.
-    - After a compaction, read each node's version, `mimir_catching_up` and
-      whether its site runs, first.
-    - The maintainer's answers: the site stopped on the node; no CMS edits or
-      sign-ins until told the last node is done; the test keys
-      `mimir-install:<node>` and no other write; exports before and after each
-      node, **all deleted 7 days after the last node is done**, after which
-      there is no backup until 0.3.0.
-    - 0.2.1 goes in with the site stopped on the node, without waiting for
-      0.2.3: the fault 0.2.1 mends can lose the only copy, and an empty read
-      cannot while the site is stopped. The site caches what it reads with no
-      expiry, so one empty read would stay on its pages.
-    - Caught up is `INFO persistence` with exactly `mimir_catching_up:0`.
-      0.2.0 has no such line, but logs "acceptors vote again".
-    - A lock's NX is tested on the record a majority returned, so a node
-      catching up cannot let in a second owner by its own state. Expiry is
-      judged by the asking node's wall clock, which 0.2.1 does not guard, so
-      the three clocks are measured first: 37.6 ms apart at most, errors
-      included, at 03:17Z; 81.7 ms at 11:29Z, nearly all of it measuring
-      error; the limit is 250 ms.
-    - No way back by reflex: 0.2.0 votes after asking one node only.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
@@ -117,16 +81,23 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     0.2.0 and 0.2.1 are on apt. The maintainer's agreement to run the
     workflow covered those two; 0.2.2's run is asked for again. README and
     docs/packaging.md were checked against that: right as they are.
-- **No live node is restarted outside that install** (the coordinating
-  session's hold, 2026-12-10). If one restarts by itself, tell it at once and
-  compare that node's keys with the other two before any repair is written.
+- **No live node is restarted or upgraded without the maintainer's word**,
+  and never two at once. If one restarts by itself, tell the coordinating
+  session at once and compare that node's keys with the other two before any
+  repair is written. Caught up is `INFO persistence` with exactly
+  `mimir_catching_up:0`; 53 s on the live nodes.
+  live-b and live-c reach each other only by a connection set up through
+  live-a, the one node reachable from outside: before live-a stops, `ss` must
+  show it established. live-b's router gives no address for the apt
+  repository's name, so apt cannot fetch Mimir there (the maintainer told).
+  The steps and tools for the next install: `build/live-install/`.
   A machine's reboot or upgrade restarts Mimir too: live-a's start at 11:25
   GMT on 2026-12-10 was a reboot by hand after an upgrade of its packages.
   Mimir logs no writes, so whether that restart lost one cannot be shown.
 - **The hosted site's only live copy is in memory on live-a to live-c.** Its
   keys are exported read-only into `build/export/` (ignored by git, mode 600,
   never uploaded), approved by the maintainer, and again before any work on
-  those nodes. Last taken 2026-12-11 11:45Z: 131 keys, equal on all three (six
+  those nodes. Last taken 2026-12-11 11:57Z: 131 keys, equal on all three (six
   more than on 2026-12-10, one article with a file by their names). The reader, `build/export/read_store.py`, is
   copied to a temporary directory on the node, run there and removed.
 - **0.3.0 is the durable store (the maintainer, 2026-12-10, through the
