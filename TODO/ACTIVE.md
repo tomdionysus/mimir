@@ -84,6 +84,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     0.2.0 and 0.2.1 are on apt. The maintainer's agreement to run the
     workflow covered those two; 0.2.2's run is asked for again. README and
     docs/packaging.md were checked against that: right as they are.
+- **Hands off the three live nodes since 2026-12-11, 12:20Z**, until the
+  coordinating session says another project's library swap there is finished:
+  no change, reload, restart or login. If the maintainer asks for something
+  there, tell them of the swap, and the coordinating session first.
 - **No live node is restarted or upgraded without the maintainer's word**,
   and never two at once. If one restarts by itself, tell the coordinating
   session at once and compare that node's keys with the other two before any
