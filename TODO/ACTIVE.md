@@ -312,8 +312,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   exports all deleted 7 days after the last node is done. Why now: 0.2.0's
   fault can lose the only copy.
 - **live-b's package was installed from a checked copy (2026-12-11).** Why:
-  its router does not resolve the repository's name, and the node's network
-  settings are not Mimir's to change. The file is the one apt verified on
+  its router did not resolve the repository's name, and the node's network
+  settings are not Mimir's to change (mended the same day, at the
+  maintainer's word: apt works there now). The file is the one apt verified on
   live-c, its sha256 equal to the signed index's.
 - **Dannan's library is pinned beside its -dev package everywhere
   (2026-12-11).** Why: apt takes the newest library, and the -dev package

@@ -14,8 +14,9 @@ site stopped on each while it was upgraded, as the maintainer approved.
   checks the same on all three afterwards.
 - Ten minutes of logs after each: no restart, no new line.
 - apt changed mimir alone; Dannan stays at 0.14.1.
-- Not foreseen: live-b's router does not resolve the apt repository's name
-  (installed from live-c's copy, its sha256 equal to the signed index's); and
+- Not foreseen: live-b's router did not resolve the apt repository's name
+  (installed from live-c's copy, its sha256 equal to the signed index's; the
+  node's resolver was changed afterwards, so apt works there now); and
   live-b and live-c connect to each other only through live-a's help, so their
   connection was checked before live-a stopped.
 
