@@ -36,11 +36,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
-     **Running at 124c8d1, each on two cores under a claim:** asan since
-     12:00Z (node-a, container `mimir-gate-c`, `results-c.txt`) and tsan since
-     12:10Z (node-b, `mimir-gate-d`, `results-d.txt`). When one ends: copy its
-     results and log to `build/gate-results-0.2.2/lane-c` or `lane-d`, remove
-     the container, release the claim. Then client; client-asan; package.
+     **Running at 124c8d1:** tsan since 12:10Z on two cores of node-b under a
+     claim (container `mimir-gate-d`, `results-d.txt`). **asan has no result:**
+     stopped at 12:17Z while it built, to yield node-a's cores when the
+     scheduler asked; it waits in the queue to be started again as lane c.
+     When one ends: copy its results and log to
+     `build/gate-results-0.2.2/lane-c` or `lane-d`, remove the container,
+     release the claim. Then client; client-asan; package.
      The commits since 151a14b
      change `tools/ci.sh` (an empty list of files fails the check, the count
      is printed), one name in a test, and `deb.yml`, so the results above
@@ -89,8 +91,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   `mimir_catching_up:0`; 53 s on the live nodes.
   live-b and live-c reach each other only by a connection set up through
   live-a, the one node reachable from outside: before live-a stops, `ss` must
-  show it established. live-b's router gives no address for the apt
-  repository's name, so apt cannot fetch Mimir there (the maintainer told).
+  show it established. live-b resolves names through a public
+  resolver since 2026-12-11 (the maintainer's change), so the apt repository
+  answers there.
   The steps and tools for the next install: `build/live-install/`.
   A machine's reboot or upgrade restarts Mimir too: live-a's start at 11:25
   GMT on 2026-12-10 was a reboot by hand after an upgrade of its packages.
