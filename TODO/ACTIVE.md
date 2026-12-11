@@ -42,12 +42,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   majority), so the key is left on both sides and the client is not told.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
-  - **Next beside the gate: rehearse the install of 0.2.1**, with the
-    packages on apt, on a throwaway cluster of three. Installing it on the
-    live nodes is the maintainer's decision, asked after that. One
-    node at a time: the three exports compared equal, one restart, its recovery waited for, the exports compared again.
-    The rehearsal runs with writes going on, and its result is
-    sent to the coordinating session before the maintainer is asked.
+  - **Installing 0.2.1 on the live nodes** is the maintainer's decision. The
+    rehearsal passed (2026-12-11, COMPLETED.md) and its result is with the
+    coordinating session, whose answer comes before the maintainer is asked.
+    Then one node at a time: the three exports compared equal,
+    `apt-get install mimir=0.2.1` (never a general upgrade), its recovery
+    waited for, the exports compared again. To tell the maintainer: for about
+    15 s after its restart a plain read on that node may find nothing for a
+    key the cluster holds.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
