@@ -37,50 +37,47 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `build/release-0.2.2/`), the packages staged, the merged branch deleted
      from both remotes after a check; the maintainer is asked for the amd64
      run.
-- **After 0.2.2, a fault to mend (the coordinating session, 2026-12-11):** a
-  plain read on a node catching up answers empty for a key the cluster holds.
-  Proposed, not agreed: while it catches up, a read naming keys takes the path
-  `CLIENT STRICT ON` already has (`Database::read_strictly`, a majority), and
-  a read that cannot (SCAN, KEYS, DBSIZE, RANDOMKEY, an EXEC that only reads,
-  a script declaring no key) is refused with LOADING. Tests first. Recommended
-  as 0.2.3 alone, the limit on one key then 0.2.4. The node that restarts runs
-  the new version, so installing that release would not show the fault.
-- **After 0.2.3, with a test first:** in a cluster MIGRATE answers OK even
+- **0.2.3, straight after 0.2.2 and alone (decided by the coordinating session,
+  2026-12-11):** a plain read on a node catching up answers empty for a key the
+  cluster holds, a wrong answer. While it catches up, a read naming keys takes
+  the path `CLIENT STRICT ON` already has (`Database::read_strictly`, a
+  majority), and a read that cannot (SCAN, KEYS, DBSIZE, RANDOMKEY, an EXEC
+  that only reads, a script declaring no key) is refused with LOADING. Tests
+  first, seen failing. The limit on one key moves to 0.2.4.
+- **After 0.2.4, with a test first:** in a cluster MIGRATE answers OK even
   when the agreement to remove a moved key failed (a clock refused, no
   majority), so the key is left on both sides and the client is not told.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
   - **Installing 0.2.1 on the live nodes** is the maintainer's decision, not
-    asked yet: the coordinating session says when. The first rehearsal passed
-    and is accepted (2026-12-11, COMPLETED.md). The answers and the
-    steps (`build/live-install/steps.md`) are sent; it waits for the second
-    rehearsal and the coordinating session's word. The answers:
-    1. The sign of "caught up": `INFO persistence` with exactly
-       `mimir_catching_up:0`. It turns to 0 only once the node holds every key
-       and votes (`Agreements::finish_recovery`). 0.2.0 has no such line, so a
-       missing one is never taken for caught up.
-    2. The mend for the empty read, under "After 0.2.2" below.
-    3. `SET k v NX PX` at a node catching up cannot let in a second owner by
-       that node's own state: NX is tested on the record a majority returned,
-       and a node catching up refuses prepare and accept, its own included.
-       Expiry is judged by the asking node's wall clock, which 0.2.1 does not
-       guard: a clock ahead by d can grant a lock d early. So the steps check
-       the clocks first.
-    **Next, ahead of the gate's clang step when cores are given** (8 minutes):
-    the second rehearsal, `build/rehearsal-0.2.1/rehearse.py` up, run, back,
-    down. It measures the reads during catch-up, plain and strict, the way
-    back to 0.2.0 on one node, and a restore from an export, with the live
-    install's own tools (`build/live-install/`), and counts the locks, now
-    with PX, asked for at a node catching up. Written, not run.
-    The steps for one node: download the package first, as the site serves
-    apt too; export and compare all three; stop the site there; install
-    mimir=0.2.1 alone, never a general upgrade; wait for caught
-    up; compare all three; start the site; check real pages; then the next.
-    The site caches what it reads with no expiry, so a key read as missing
-    during catch-up stays missing on its pages: hence the stop. If a node has
-    not caught up in time, stop and leave the other two alone.
-    No way back by reflex: 0.2.0 votes after asking one node only, the fault
-    0.2.1 mends, so it needs the site's writes stopped and the exports equal.
+    asked yet. In order: the second rehearsal passes; its result and the final
+    steps go to the coordinating session; it answers; the maintainer is asked.
+    **The second rehearsal is next, before the gate's clang step** (about 15
+    minutes, 2 cores). Staged on node-a in `/root/mimir-work/rehearsal-0.2.1`,
+    not run: `python3 -I rehearse.py` with up, run, stuck, back, down, under
+    the claim the gate's waiter gets, with `CPUS` naming cores no other job
+    is on. It measures how long plain reads answer empty during catch-up and
+    that strict ones never do; counts the locks, with PX, asked for then;
+    shows a node that cannot catch up stopped at 180 s with the others
+    unharmed; the way back to 0.2.0; a restore from an export.
+    The steps, the questions for the maintainer and the tools are in
+    `build/live-install/` (`steps.md`). Decided (the coordinating session,
+    2026-12-11, but for the order, which is Mimir's proposal):
+    - 0.2.1 goes in with the site stopped on the node, without waiting for
+      0.2.3: the fault 0.2.1 mends can lose the only copy, and an empty read
+      cannot while the site is stopped. The site caches what it reads with no
+      expiry, so one empty read would stay on its pages. Both choices are put
+      to the maintainer.
+    - The order is live-c, live-b, live-a. live-c's log no longer reaches its
+      start, so nothing shows that it votes; the other two's logs do.
+    - Caught up is `INFO persistence` with exactly `mimir_catching_up:0`.
+      0.2.0 has no such line, but logs "acceptors vote again".
+    - A lock's NX is tested on the record a majority returned, so a node
+      catching up cannot let in a second owner by its own state. Expiry is
+      judged by the asking node's wall clock, which 0.2.1 does not guard, so
+      the three clocks are measured first: 37.6 ms apart at most, errors
+      included, 2026-12-11; the limit is 250 ms.
+    - No way back by reflex: 0.2.0 votes after asking one node only.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
@@ -165,7 +162,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      Dannan before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
-     **0.2.3, after 0.2.2 and before 0.3.0** (the coordinating session): the
+     **0.2.4, after 0.2.3 and before 0.3.0** (the coordinating session): the
      limit of about 8.5 operations a second on one key. Measure it on 0.2.1's
      code with the drafted test, then send the design.
      **A clock defect left after 0.2.2** (read 2026-12-10, not run; README
