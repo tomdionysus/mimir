@@ -17,6 +17,16 @@ The record, newest first. Each entry says what landed, with its gate counts.
     7f92d8e8ffd631a6d0d736a45f4ae3ca6e946442da1988b13795a633079d0c99
   - `mimir-dbgsym_0.2.2_arm64.deb`
     3323c588e4e8a790cca5fb00f9ad748d68caf89eda8a54848f826a0829ad7c8b
+- The amd64 packages, GitHub run 48797717433, the one run approved, from the tag
+  (ea34039): 475 passed and 34 skipped (the differential tests, which need a
+  Valkey server), none failed, as on arm64; lintian clean, installed, checked
+  and purged. sha256, the same in the run's log and here:
+  - `mimir_0.2.2_amd64.deb`
+    3d77b0b9f6c2c3ac5618c3063a12048218f0e218053e948c8365040123eb4894
+  - `mimir-dbgsym_0.2.2_amd64.deb`
+    a2565ff8b9eb80a5dc2937d8833b79964f384a58f7d17d50fd1de7fe780e97a5
+- All four staged unsigned in the apt incoming folder, for the maintainer to
+  sign and publish.
 - `feature/applied-once` (124c8d1), squashed into the release: compared with
   ea34039, the one file that differs is `LLMS.yaml`, where the release is the
   later. Bundled whole in `build/branch-bundles/` (not tracked), then deleted

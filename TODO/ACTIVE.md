@@ -14,20 +14,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **On 2026-12-18, after 12:10Z: delete every export** in `build/export/`
   (`tomcully-*.json`), the maintainer's decision of 2026-12-11, and tell them.
   Then there is no backup until 0.3.0; a fresh one is asked for again.
-- **In progress: 0.2.2's packages.** Tagged 2026-12-11, `develop` and `main`
-  at ea34039, on GitHub, not yet on the forge (its hold). The gate and the
-  release are in COMPLETED.md.
-  1. arm64: built from the tag, staged unsigned.
-  2. amd64: the one run the maintainer approved, GitHub run 48797717433, on
-     ea34039. Read any failure in its suite before staging.
-  3. Stage the amd64 pair unsigned beside the arm64 pair in the apt
-     incoming folder; sha256 into COMPLETED.md and to the coordinating session. The
-     maintainer signs and publishes.
-  4. Delete `feature/applied-once` from the forge when its hold ends; it is
+- **0.2.2 waits for the maintainer to sign and publish it.** Tagged 2026-12-11,
+  `develop` and `main` at ea34039, on GitHub, not yet on the forge (its hold).
+  All four packages are staged unsigned; the record is in COMPLETED.md. Then:
+  1. Delete `feature/applied-once` from the forge when its hold ends; it is
      checked, bundled and gone from GitHub.
-  5. After the swap, tell the coordinating session whether 0.2.2 is worth its
-     own install on the live nodes or should wait for 0.2.3, so that they
-     restart once. The install needs the maintainer's word.
+  2. Which version goes live next the coordinating session settles; the
+     install needs the maintainer's word.
 - **0.2.3, straight after 0.2.2 and alone (decided by the coordinating session,
   2026-12-11):** a plain read on a node catching up answers empty for a key the
   cluster holds, a wrong answer. While it catches up, a read naming keys takes
@@ -55,8 +48,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     versions of the checkout and upload actions, in `deb.yml` too (v4 of both
     warn about Node.js 20).
   - amd64 packages of every release (the same; `build/intel-packages-order.md`):
-    0.2.0 and 0.2.1 are on apt. The maintainer's agreement to run the
-    workflow covered those two; 0.2.2's run is asked for again. README and
+    0.2.0 and 0.2.1 are on apt, 0.2.2 is staged. Each release's run of the
+    workflow is asked of the maintainer. README and
     docs/packaging.md were checked against that: right as they are.
 - **No push to the forge since 2026-12-11, 13:22Z**, until the coordinating
   session says the swap is finished. GitHub goes on as usual. At its word, push
@@ -307,7 +300,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   write, a partition that heals) gets its own test that forces it, red once
   with its rule taken out; only what is Mimir's own, since Dannan does the
   protocol's. The list is
-  `TODO/2026-12-11-named-orders.md`, with the coordinating session. The seeded
+  `TODO/2026-12-11-named-orders.md`, reviewed and accepted. The seeded
   tests stay until the named ones cover them; then their names hold the named
   cases and the variable goes. Fuzzing once per release stays.
 - **At the repin to Dannan 0.15.0, `nodes().clock_in_bounds()` takes the place
