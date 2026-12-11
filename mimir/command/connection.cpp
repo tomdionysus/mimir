@@ -687,8 +687,11 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   }
   if (wanted("persistence")) {
     section("Persistence");
+    // `loading` stays 0 while a restarted node catches up: clients hold back
+    // every command on it, and this node still serves them.
     text << "loading:0\r\n"
-         << "aof_enabled:0\r\n";
+         << "aof_enabled:0\r\n"
+         << "mimir_catching_up:" << (settings.agreements->voting() ? 0 : 1) << "\r\n";
   }
   if (wanted("replication")) {
     section("Replication");

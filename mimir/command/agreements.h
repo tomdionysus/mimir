@@ -85,6 +85,9 @@ class Agreements {
   // Until Dannan's atomic commit across replica sets (its item 26) the
   // cluster's cannot, and a write of several keys is refused (ruling 35).
   virtual bool several_keys() const = 0;
+  // Whether this node's acceptors vote: false while a restarted node catches
+  // up. Thread-safe; waits on nothing.
+  virtual bool voting() const { return true; }
 
   // A strict read of `key`'s record (ruling 5): committed with the record a
   // majority holds, or not committed and why. `done` is posted once.

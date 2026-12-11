@@ -320,11 +320,14 @@ int main(int argc, char** argv) {
     mimir::command::Database& database = *made;
     // A member that restarted without its acceptor state catches up before
     // it votes (the restart rule); its view fills as it does.
-    if (!space->store().ready())
+    if (!space->store().ready()) {
+      logger.info("waiting " + std::to_string(std::chrono::duration_cast<std::chrono::seconds>(mimir::cluster::recovery_wait).count()) +
+                  " seconds for every write under way at the restart to end, then asking the other nodes for every key they hold");
       agreements->recover([&logger] {
         say("{\"event\":\"caught_up\"}");
         logger.info("caught up with the cluster: this node's acceptors vote again");
       });
+    }
     // PUBLISH and keyspace notifications reach every node's subscribers.
     auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub());
     auto server = std::make_shared<mimir::server::Server>(io, database, logger.child("server"));

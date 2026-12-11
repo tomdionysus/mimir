@@ -1,6 +1,6 @@
 # Packaging
 
-Mimir is packaged for Debian trixie, on arm64, as `mimir` (the
+Mimir is packaged for Debian trixie, on arm64 and amd64, as `mimir` (the
 `mimir-node` binary, its systemd unit, its settings and its manual page) and
 `mimir-dbgsym`. Mimir ships no library: libmimir is built static into
 `/usr/bin/mimir-node`. Dannan comes from its own package, `libdannan<major.minor>`,
@@ -13,7 +13,7 @@ installed `libdannan-dev` (and the Boost it was built with,
 
 ## Building
 
-On Debian trixie, on arm64, from a git checkout, with the stack's apt
+On Debian trixie, on arm64 or amd64, from a git checkout, with the stack's apt
 repository configured:
 
 ```sh

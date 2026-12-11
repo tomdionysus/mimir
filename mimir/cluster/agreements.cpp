@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "dannan/agree/wire.h"
 #include "dannan/net/codec.h"
 #include "mimir/cluster/register.h"
 
@@ -48,8 +49,8 @@ void Agreements::register_types(dannan::Context& context) {
   context.routes().add(shard_names, names);
 }
 
-Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t page)
-    : _space(served), _deadline(deadline), _page(std::clamp<size_t>(page, 1, shard_names_page)) {
+Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t page, std::chrono::milliseconds wait)
+    : _space(served), _deadline(deadline), _page(std::clamp<size_t>(page, 1, shard_names_page)), _wait(wait) {
   _space.context().routes().bind(commit_notice,
                                  [hook = _hook](const dannan::membership::NodeRecord&, dannan::sched::FrameType, const dannan::net::Message& request) {
                                    // Untrusted bytes: every length is bounded before anything is kept.
@@ -77,43 +78,55 @@ Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t
                                      return dannan::net::Handled::failed(400, "bad_notice", "the notice cannot be read");
                                    }
                                  });
-  // A restarted peer's catch-up: a page of the names this node holds in a
-  // shard, after the last name the peer was given. A page resumes from a name,
-  // not an index, so a name removed between pages cannot shift one past the
-  // peer. A node catching up itself has none to give.
-  _space.context().routes().bind(shard_names, [this](const dannan::membership::NodeRecord&, dannan::sched::FrameType, const dannan::net::Message& request) {
-    try {
-      dannan::net::Reader in(request.payload);
-      const uint32_t slot = in.u32();
-      std::optional<agree::Name> after;
-      if (in.u8() != 0) after = in.bytes(max_key + 2);
-      in.finish();
-      if (!_space.store().ready()) return dannan::net::Handled::failed(503, "not_ready", "this node is catching up itself");
-      // One past a page: whether there are more.
-      std::vector<agree::Name> given;
-      _space.store().each_held(slot, after, [this, &given](const agree::Name& name, const agree::AcceptorState&) {
-        given.push_back(name);
-        return given.size() <= _page;
+  // A restarted peer's catch-up: a page of the names this node has voted on in
+  // a shard, after the last name the peer was given. Every name, one only
+  // promised and one deleted included: a promise kept here may still take the
+  // accept it was given for, and count with a vote the peer forgot. A page
+  // resumes from a name, not an index, so a name removed between pages cannot
+  // shift one past the peer. A node catching up itself has none to give.
+  _space.context().routes().bind_deferred(
+      shard_names, [this](const dannan::membership::NodeRecord&, dannan::sched::FrameType, const dannan::net::Message& request, dannan::net::Answer& answer) {
+        try {
+          dannan::net::Reader in(request.payload);
+          const uint32_t slot = in.u32();
+          std::optional<agree::Name> after;
+          if (in.u8() != 0) after = in.bytes(max_key + 2);
+          in.finish();
+          if (!_space.store().ready()) return dannan::net::Handled::failed(503, "not_ready", "this node is catching up itself");
+          auto give = std::make_shared<dannan::net::Answer>(std::move(answer));
+          _space.store().load(slot, {}, true, false, [give, after, page = _page](const agree::Held& held) {
+            std::vector<agree::Name> names;
+            for (const auto& name : held.names)
+              if (!after || agree::name_before(*after, name)) names.push_back(name);
+            const bool more = names.size() > page;
+            const size_t count = std::min(names.size(), page);
+            std::partial_sort(names.begin(), names.begin() + static_cast<std::ptrdiff_t>(count), names.end(), agree::name_before);
+            dannan::net::Writer out;
+            out.u8(more ? 1 : 0);
+            out.u32(static_cast<uint32_t>(count));
+            for (size_t i = 0; i < count; ++i) out.bytes(names[i]);
+            (*give)(dannan::net::Message{dannan::net::message::ok, out.take(), {}});
+          });
+          return dannan::net::Handled::deferred();
+        } catch (const dannan::net::DecodeError&) {
+          return dannan::net::Handled::failed(400, "bad_request", "the request cannot be read");
+        }
       });
-      const bool more = given.size() > _page;
-      if (more) given.pop_back();
-      dannan::net::Writer out;
-      out.u8(more ? 1 : 0);
-      out.u32(static_cast<uint32_t>(given.size()));
-      for (const auto& name : given) out.bytes(name);
-      return dannan::net::Handled::processed(dannan::net::Message{dannan::net::message::ok, out.take(), {}});
-    } catch (const dannan::net::DecodeError&) {
-      return dannan::net::Handled::failed(400, "bad_request", "the request cannot be read");
-    }
-  });
 }
 
 struct Agreements::Recovery {
   std::function<void()> done;
   uint32_t shard = 0;
-  // The genesis set but this node, and which of them is asked now.
+  // The genesis set but this node, and the one a shard's asking starts from.
   std::vector<dannan::identity::NodeId> peers;
-  size_t peer = 0;
+  size_t first = 0;
+  // How many of them must give their names: enough to meet every majority this
+  // node may have voted in.
+  size_t enough = 0;
+  // The shard so far: the peers that gave all their names, the last name given
+  // by the one asked now, and every name together.
+  size_t answered = 0;
+  std::optional<agree::Name> after;
   std::vector<agree::Name> names;
 };
 
@@ -121,64 +134,84 @@ void Agreements::recover(std::function<void()> done) {
   auto recovery = std::make_shared<Recovery>();
   recovery->done = std::move(done);
   const auto self = _space.context().identity().id();
-  for (const auto& node : _space.context().agreement().table().genesis.nodes)
+  const auto& genesis = _space.context().agreement().table().genesis.nodes;
+  for (const auto& node : genesis)
     if (node != self) recovery->peers.push_back(node);
   if (recovery->peers.empty()) return finish_recovery(recovery);
-  recover_shard(std::move(recovery));
+  // Of n nodes a majority is n/2 + 1; with this node in it, any n - n/2 of the
+  // others include one more of it.
+  recovery->enough = std::min(recovery->peers.size(), genesis.size() - genesis.size() / 2);
+  _space.context().time().after(_wait, [this, open = _open, recovery] {
+    if (*open) recover_shard(recovery);
+  });
 }
 
 void Agreements::recover_shard(std::shared_ptr<Recovery> recovery) {
   if (recovery->shard >= _space.shards()) return finish_recovery(recovery);
+  recovery->answered = 0;
+  recovery->after.reset();
   recovery->names.clear();
-  gather_names(std::move(recovery), 0);
+  gather_names(std::move(recovery));
 }
 
-void Agreements::gather_names(std::shared_ptr<Recovery> recovery, size_t asked) {
+void Agreements::retry_shard(std::shared_ptr<Recovery> recovery) {
+  // From the next peer, so one that is down is not always among those asked.
+  ++recovery->first;
+  _space.context().time().after(std::chrono::seconds(1), [this, open = _open, recovery] {
+    if (*open) recover_shard(recovery);
+  });
+}
+
+void Agreements::gather_names(std::shared_ptr<Recovery> recovery) {
+  if (recovery->answered >= recovery->enough) return read_names(std::move(recovery));
   auto& context = _space.context();
-  const auto& peer = recovery->peers[(recovery->peer + asked) % recovery->peers.size()];
+  const auto& peer = recovery->peers[(recovery->first + recovery->answered) % recovery->peers.size()];
   std::optional<dannan::membership::NodeRecord> record;
   for (auto& node : context.nodes().active())
     if (node.id == peer) record = std::move(node);
-  const auto retry = [this, open = _open, recovery] {
-    // Another peer, a second later.
-    ++recovery->peer;
-    _space.context().time().after(std::chrono::seconds(1), [this, open, recovery] {
-      if (*open) recover_shard(recovery);
-    });
-  };
-  if (!record) return retry();
+  if (!record) return retry_shard(std::move(recovery));
   dannan::net::Writer out;
   out.u32(recovery->shard);
-  // After the last name gathered, if any.
-  out.u8(recovery->names.empty() ? 0 : 1);
-  if (!recovery->names.empty()) out.bytes(recovery->names.back());
+  out.u8(recovery->after ? 1 : 0);
+  if (recovery->after) out.bytes(*recovery->after);
   (void)context.routes().call(*record, shard_names, out.take(), dannan::sched::FrameType::control, std::chrono::seconds(5), context.time().executor(),
-                              [this, open = _open, recovery, asked, retry](dannan::net::CallOutcome outcome) {
+                              [this, open = _open, recovery](dannan::net::CallOutcome outcome) {
                                 if (!*open) return;
-                                if (!outcome.reply || dannan::net::refusal_of(*outcome.reply)) return retry();
+                                if (!outcome.reply || dannan::net::refusal_of(*outcome.reply)) return retry_shard(recovery);
                                 try {
                                   dannan::net::Reader in(outcome.reply->payload);
                                   const bool more = in.u8() != 0;
                                   const uint32_t count = in.u32();
-                                  if (count > shard_names_page) return retry();
+                                  // More to come after no names would ask the same page for ever.
+                                  if (count > shard_names_page || (more && count == 0)) return retry_shard(recovery);
                                   for (uint32_t i = 0; i < count; ++i) recovery->names.push_back(in.bytes(max_key + 2));
                                   in.finish();
-                                  if (more) return gather_names(recovery, asked);
+                                  if (more) {
+                                    recovery->after = recovery->names.back();
+                                  } else {
+                                    recovery->after.reset();
+                                    ++recovery->answered;
+                                  }
                                 } catch (const dannan::net::DecodeError&) {
-                                  return retry();
+                                  return retry_shard(recovery);
                                 }
-                                // The names are known: read at a majority of the others and kept here.
-                                auto& agreement = _space.context().agreement();
-                                const auto& genesis = agreement.table().genesis;
-                                agreement.catch_up(std::string(space), recovery->shard, recovery->names, genesis.nodes, genesis.version,
-                                                   std::chrono::seconds(10), _space.context().time().executor(),
-                                                   [this, open, recovery, retry](agree::Outcome caught) {
-                                                     if (!*open) return;
-                                                     if (!caught.committed) return retry();
-                                                     ++recovery->shard;
-                                                     recover_shard(recovery);
-                                                   });
+                                gather_names(recovery);
                               });
+}
+
+void Agreements::read_names(std::shared_ptr<Recovery> recovery) {
+  auto& names = recovery->names;
+  std::sort(names.begin(), names.end(), agree::name_before);
+  names.erase(std::unique(names.begin(), names.end()), names.end());
+  auto& agreement = _space.context().agreement();
+  const auto& genesis = agreement.table().genesis;
+  agreement.catch_up(std::string(space), recovery->shard, names, genesis.nodes, genesis.version, std::chrono::seconds(10), _space.context().time().executor(),
+                     [this, open = _open, recovery](agree::Outcome caught) {
+                       if (!*open) return;
+                       if (!caught.committed) return retry_shard(recovery);
+                       ++recovery->shard;
+                       recover_shard(recovery);
+                     });
 }
 
 void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
