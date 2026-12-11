@@ -178,6 +178,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      (`Database::speculate_keys`, `speculate_expiry`). 0.2.2 bounds it, since
      a node over 2 s off most of the cluster refuses writes. Dannan 0.15.0
      does not change it by itself.
+     At the repin to 0.15.0 (read 2026-12-11): Mimir issues no hybrid stamp
+     today, so a ceiling far ahead touches nothing. Check whether 0.15.0's
+     `issuing()` turns false for a ceiling far ahead alone, since 0.2.2 then
+     refuses writes; and test that a throw from `now()` inside `transact()`
+     fails that one write as unavailable.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's header, which Dagda has written and not merged
      (its branch `feature/durable-store`; it may still change). `max_value_bytes`
