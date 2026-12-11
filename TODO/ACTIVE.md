@@ -188,10 +188,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      the coordinating session.
      At the repin to 0.15.0: Mimir issues no hybrid stamp today, so a ceiling
      far ahead touches nothing. But 0.15.0's `issuing()` is false for a
-     ceiling far ahead with a right wall clock (the coordinating session,
-     from Dannan's clocks guide), and 0.2.2 refuses writes on it. So first
-     ask Dannan which call says only whether the wall clocks agree, or for
-     one (asked 2026-12-11, no answer yet), and do not build round it. Read each live node's ceiling with
+     ceiling far ahead with a right wall clock, and 0.2.2 refuses writes on
+     it (`Agreements::clock_in_bounds`, `mimir/cluster/agreements.h`). Call
+     `context.nodes().clock_in_bounds()` there instead, which judges the wall
+     clocks alone (Dannan, 2026-12-11), with a test first: a ceiling far
+     ahead, a right clock, the write taken. Not in 0.2.2: in 0.14.x the two
+     answer the same, and its gate is under way. True means only "not shown
+     to be wrong": more than half of the roster must disagree, so never false
+     with two nodes; up to 2 s off is in bounds, well inside the retry
+     check's 105 s. Dannan's known fault until 0.16.0: an offset has no age,
+     so a mended clock can read false until most peers return or a restart.
+     Read each live node's ceiling with
      Dannan's new command before the repin: Dannan 0.9 to 0.11 raised it
      without a stamp. Test that a throw from `now()` inside `transact()`
      fails that one write as unavailable.
