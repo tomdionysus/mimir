@@ -152,6 +152,14 @@ applied once however many times it is tried. If it still cannot be told whether 
 applied, the reply is `CLUSTERDOWN whether this write was applied is not known`. Read the
 key before trying it again: a second `INCR` is a new one, and counts again.
 
+### Keyspace notifications
+
+A write's notification reaches the subscribers of every node, once, however many times the
+write was tried. It can also be missing: the node that took the write sends it, once it
+knows the write was applied, so if that node stops first, or answers that the outcome is
+not known, the write can stand with no notification anywhere. A program that must see
+every change reads the keys as well.
+
 ## Configure
 
 Every setting is a key in a YAML file, a `MIMIR_*` variable and a flag, read by the

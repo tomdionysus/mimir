@@ -84,6 +84,11 @@ project:
         A write whose outcome stays unknown after 15 seconds of retries is answered with a CLUSTERDOWN error that says
         so. It was applied once or not at all. Read the key before trying it again.
       - >-
+        A keyspace notification reaches the subscribers of every node, and is never sent twice for one write. It can
+        be missing: the node that took the write sends it once it knows the write was applied, so if that node stops
+        first, or answers that the outcome is not known, nothing announces the write. A program that must see every
+        change reads the keys as well (README.md, Keyspace notifications).
+      - >-
         A key takes about 8 writes a second, sustained, or 1,024 in a burst. Past that its writes are refused with
         "ERR too many writes to this key are in flight; try again". Write commands that change nothing count too,
         such as a refused SET NX. Read from the code, not measured.
