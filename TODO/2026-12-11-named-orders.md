@@ -21,17 +21,29 @@ the work. What it fixed:
 
 ## Forced already
 
-Listed by name and not yet re-read for this. Each is to be checked for having
-been seen red for the rule it stands for.
+Read on 2026-12-11 against 0.2.2's code. Each makes its order by what it does
+(answers lost on purpose, a partition, a restart), not by chance. Not yet run
+with the rule out: that is one run each, with the change named here.
 
-| Order | Test |
-|---|---|
-| A write's answers are lost and it is tried again | `CommandAgreement.ARetryAfterLostAnswersAppliesTheWriteOnce` |
-| A node restarts after its record of a write was dropped | `ClusterRecovery.ARestartedNodeHoldsWhatARecordHasDropped` |
-| A peer missed a write, and the node that took it restarts | `ClusterRecovery.AWriteAPeerMissedIsStillHeldAfterTheNodeThatTookItRestarts` |
-| A peer has promised a name and accepted nothing | `ClusterRecovery.ANameAPeerHasOnlyPromisedIsCaughtUp` |
-| A restarted node is asked to vote while an old proposer may still count it | `ClusterRecovery.ANodeDoesNotVoteUntilEveryEarlierProposerHasGivenUp` |
-| An older commit's notice comes after a newer one | `CommandAgreement.AnOlderNoticeNeverUndoesANewerCommit` |
+| Order | Test | Mimir's rule, and how it is taken out |
+|---|---|---|
+| A write's answers are lost and it is tried again | `CommandAgreement.ARetryAfterLostAnswersAppliesTheWriteOnce` | `Database::settled` looks for the operation in the record first. Take the look out: `INCR` counts three times |
+| A node restarts after its record of a write was dropped | `ClusterRecovery.ARestartedNodeHoldsWhatARecordHasDropped` | What a record dropped is part of its value, so catching up brings it. Vote without catching up: the node holds nothing of the key |
+| A peer missed a write, and the node that took it restarts | `ClusterRecovery.AWriteAPeerMissedIsStillHeldAfterTheNodeThatTookItRestarts` | `Recovery::enough`: names from n - n/2 peers. Make it one: the key that peer missed is not held |
+| A peer has promised a name and accepted nothing | `ClusterRecovery.ANameAPeerHasOnlyPromisedIsCaughtUp` | The page of names gives those only promised too. Leave them out: the node knows nothing of the name |
+| A restarted node is asked to vote while an old proposer may still count it | `ClusterRecovery.ANodeDoesNotVoteUntilEveryEarlierProposerHasGivenUp` | `Agreements::recover` waits `_wait` first. Make it nothing: ready before ten seconds |
+| An older commit's notice comes after a newer one | `CommandAgreement.AnOlderNoticeNeverUndoesANewerCommit` | `install_locked` refuses a version not above the one known. Take the check out: `GET` gives the old value |
+
+Two do less than their names say:
+
+- The voting test measures the wait, and never sends the old proposer's late
+  accept. It holds the rule, not the harm the rule prevents.
+- The dropped-record test's last write, 121 s on, drops an entry of its own. So
+  its last check would pass even if the drops before it were not carried over;
+  the checks straight after the restart are the ones that count.
+
+The `ClusterRecovery` tests take a seed for the simulated network's delays (up
+to 10 ms). Their order does not come from it.
 
 ## To write
 
@@ -86,9 +98,10 @@ Answered by reading 0.2.2's code; nothing here has been run for it.
     and the key stays gone. The record does not go with the key: a deleted key
     keeps its applied writes and what it dropped (`Record::empty()` is false
     while either is there), and Mimir forgets no tombstone.
-    And once the deleted key's
-    record has dropped the first write, the retry is told unknown and never
-    applied again: `WhatWasDroppedOutlivesTheKey`, to be read for exactly that.
+    The second half, that once the deleted key's record has dropped the first
+    write the retry is told unknown and changes nothing, is forced already: the
+    "deleted" case of `CommandAppliedOnce.WhatWasDroppedOutlivesTheKey` checks
+    the reply and that the cluster's values stay as they were.
 11. **Expiry on clocks that differ.** To write, with stepped clocks: `SET k a NX
     PX`, then `SET k b NX` of the node behind (nil) and of the node ahead (OK),
     and a retry of the first that leaves the expiry as it was. The rule is that
@@ -98,7 +111,8 @@ Answered by reading 0.2.2's code; nothing here has been run for it.
 12. **A result the value does not fix.** To write, for `SPOP` and a script that
     uses random and `TIME`: the retry is told the result that was committed. The
     reply is kept in the record. Every try also seeds its random choices from
-    the operation's id; which clock `TIME` reads in a script is not yet read.
+    the operation's id, and `TIME` in a script reads the operation's issue time
+    (`speculate_keys` runs on a `FixedClock`), so every try chooses alike.
 13. **One change of several keys.** Cannot happen in a cluster: a command, a
     transaction or a script that writes two keys is refused there until atomic
     commit (`AChangeOfSeveralKeysIsRefusedUntilItCanBeAtomic`). The path that
