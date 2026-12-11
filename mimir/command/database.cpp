@@ -1056,8 +1056,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       // no read is answered from it: one naming its keys is confirmed as a
       // strict connection's is, and any other refused.
       const bool catching_up = catching_up_locked();
-      const bool names_its_keys =
-          !keys.empty() && ((!has_flag(spec->flags, "write") && reads_its_keys(*spec)) || sort_only_reads(*spec, args) || (catching_up && read_only_script(*spec)));
+      const bool names_its_keys = !keys.empty() && ((!has_flag(spec->flags, "write") && reads_its_keys(*spec)) || sort_only_reads(*spec, args) ||
+                                                    (catching_up && read_only_script(*spec)));
       if (catching_up) {
         const bool exec_reads = spec->name == "exec" && session.in_multi && !session.multi_failed && exec_only_reads_locked(session);
         if (exec_reads || reads_unnamed_keys(*spec, args) || (names_its_keys && !wake)) {
@@ -2269,8 +2269,8 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
           if (call.blocked && !waiter.timed_out) {
             // Nothing to read yet: it waits on its keys from here, under the
             // lock that installed them, so no write falls between.
-            for (const auto& key : call.block_keys) waiter.keys.push_back(scoped(db, key));
-            for (const auto& key : waiter.keys) _waiting_on[key].push_back(wait);
+            for (const auto& named : call.block_keys) waiter.keys.push_back(scoped(db, named));
+            for (const auto& waited : waiter.keys) _waiting_on[waited].push_back(wait);
             if (call.block_args) waiter.args = *call.block_args;
             waiter.null_bulk = call.block_null_bulk;
             waiter.proposal = false;
