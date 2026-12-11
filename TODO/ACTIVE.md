@@ -18,21 +18,26 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   1. Written: 19 tests, `command_applied_once_test.cpp`, with the port's
      `clock_in_bounds()`, which nothing asks yet (9417b2e); and the restart, in
      `cluster_recovery_test.cpp` (eede81d).
-  2. In progress: those tests on 0.2.1's code, to be seen failing, on node-a:
-     container `mimir-red-022`, log `/root/mimir-work/dev-0.2.1/red.log`.
-     Expected to pass there: an operation still held answers late; the bar far
-     ahead blocks no new write; a try newer than what was dropped; the long
-     blocking pop; a script's record without a bar; and the older recovery
-     tests. The second and third are later seen failing against a build that
-     asks the bar alone.
-  3. Then the fix, not started. One function makes a record's successor, and
-     all seven places in `Database` that copy only `.applied` go through it
-     (expiry, keys, users, libraries, scripts without a bar, settings,
-     removal). `Database` asks its monotonic clock (`DatabaseSettings::time`)
-     for the rule's 15 s as well as the wall clock. A blocking pop's times and
-     lowest count start when it is served. The bar may live in fields of
-     `cluster::Record` in memory. `Agreements` answers `clock_in_bounds()`
-     from Dannan's judgement, with a test in `cluster_space_test.cpp`.
+  2. Seen failing on 0.2.1's code (COMPLETED.md, 2026-12-11): 15 fail, and
+     the 8 expected to pass do. `ABarFarAheadBlocksNoNewWrite` and
+     `ATryNewerThanWhatWasDroppedGoesOn` pass there, so they are still to be
+     seen failing, against a build that asks the bar alone.
+  3. In progress: the fix, uncommitted in the worktree and not yet compiled.
+     - Written, in `cluster/register`: `Record::drops` and `Record::bar_ms`,
+       stored as one reserved entry of the applied list; `successor(base,
+       wrote)`, the one way to make a record that follows another; and
+       `note_applied`'s `Drops::unremembered`, for scripts.
+     - Next, in `Database`: all seven places that copy only `.applied` use
+       `successor` (expiry, keys, users, libraries, scripts with
+       `Drops::unremembered`, settings, removal); one helper stamps a
+       proposal's id, issue time, deadline and monotonic start
+       (`DatabaseSettings::time`) and resets its lowest counts, a blocking
+       pop's when it is served; the rule's checks in `propose`, which every
+       proposal goes through, over every base record; the two replies.
+     - Then `cluster::Agreements::clock_in_bounds()` from Dannan's judgement
+       (`hlc().issuing()`), with a test in `cluster_space_test.cpp`; and unit
+       tests of the stored entry in `cluster_register_test.cpp` (round trip;
+       a wrong size, a second one or a zero count refused).
   4. Then the suite once, the changelog (a node over 2 s off refuses writes;
      the install notes say to check the clocks first), `LLMS.yaml` with
      `project.version` (format 0.8.0, whose checker is to be fetched), the
@@ -41,7 +46,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
     once it is published. One node at a time: the three exports compared
     equal, one restart, its recovery waited for, the exports compared again.
-    Rehearsed first on a throwaway cluster with writes running.
+    Rehearsed first on a throwaway cluster with writes running, the result
+    sent to the coordinating session before the maintainer is asked.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
@@ -72,7 +78,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   released. The live nodes stay on 0.2.0, in memory only: restarting all
   three loses every key, and so may losing two. Until then the site's
   protection is the export, and no restart at all until 0.2.1 is installed.
-- **The durable store is Dagda's to build**, straight after its 0.8.3 fix.
+- **The durable store is Dagda's to build**, straight after its 0.8.3 fix;
+  0.3.0 starts from Dagda 0.8.5 or later, since earlier ones can delete live
+  data on a store first written by 0.5.0. No deployed Mimir has a Dagda store.
   It takes MemoryStore's place in `Space`. Dagda has taken Mimir's additions
   (2026-12-10): `fresh`, default false; a slot's names in pages, resumable,
   values within a byte bound; the small-value bound as an option. After a
