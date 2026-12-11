@@ -37,19 +37,43 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      `build/release-0.2.2/`), the packages staged, the merged branch deleted
      from both remotes after a check; the maintainer is asked for the amd64
      run.
+- **After 0.2.2, a fault to mend (the coordinating session, 2026-12-11):** a
+  plain read on a node catching up answers empty for a key the cluster holds.
+  Proposed, not agreed: while it catches up, a read naming keys takes the path
+  `CLIENT STRICT ON` already has (`Database::read_strictly`, a majority), and
+  a read that cannot (SCAN, KEYS, DBSIZE, RANDOMKEY, an EXEC that only reads,
+  a script declaring no key) is refused with LOADING. Tests first. Recommended
+  as 0.2.3 alone, the limit on one key then 0.2.4. The node that restarts runs
+  the new version, so installing that release would not show the fault.
 - **After 0.2.3, with a test first:** in a cluster MIGRATE answers OK even
   when the agreement to remove a moved key failed (a clock refused, no
   majority), so the key is left on both sides and the client is not told.
   Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
-  - **Installing 0.2.1 on the live nodes** is the maintainer's decision. The
-    rehearsal passed (2026-12-11, COMPLETED.md) and its result is with the
-    coordinating session, whose answer comes before the maintainer is asked.
-    Then one node at a time: the three exports compared equal,
-    `apt-get install mimir=0.2.1` (never a general upgrade), its recovery
-    waited for, the exports compared again. To tell the maintainer: for about
-    15 s after its restart a plain read on that node may find nothing for a
-    key the cluster holds.
+  - **Installing 0.2.1 on the live nodes** is the maintainer's decision, not
+    asked yet: the coordinating session says when. The first rehearsal passed
+    and is accepted (2026-12-11, COMPLETED.md). It waits for three answers
+    from Mimir, sent together with the steps:
+    1. The sign of "caught up": `INFO persistence` with exactly
+       `mimir_catching_up:0`. It turns to 0 only once the node holds every key
+       and votes (`Agreements::finish_recovery`). 0.2.0 has no such line, so a
+       missing one is never taken for caught up.
+    2. The mend for the empty read, under "After 0.2.2" below.
+    3. Why `SET k v NX PX` at a node catching up cannot let in a second owner,
+       from the code.
+    **Next, ahead of the gate's clang step when cores are given** (8 minutes):
+    the second rehearsal, `build/rehearsal-0.2.1/rehearse.py` up, run, back,
+    down. It measures the reads during catch-up, plain and strict, the way
+    back to 0.2.0 on one node, and a restore from an export, with the live
+    install's own tools (`build/live-install/`). Written, not run.
+    The steps for one node: export and compare all three; stop the site there;
+    `apt-get install mimir=0.2.1`, never a general upgrade; wait for caught
+    up; compare all three; start the site; check real pages; then the next.
+    The site caches what it reads with no expiry, so a key read as missing
+    during catch-up stays missing on its pages: hence the stop. If a node has
+    not caught up in time, stop and leave the other two alone.
+    No way back by reflex: 0.2.0 votes after asking one node only, the fault
+    0.2.1 mends, so it needs the site's writes stopped and the exports equal.
   - GitHub CI on develop and main, which must pass (the maintainer, through
     the coordinating session; its order is `build/github-ci-order.md`).
     Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
