@@ -27,17 +27,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      | Step | Where | Result |
      |---|---|---|
      | fuzz, four targets, 300 s each | node-c | 31.0 million runs, no crash |
-     | check | node-a | passed; run again at 9ad1a50, see below |
+     | check, again at 9ad1a50 | node-a | passed, 126 files |
+     | clang | node-a | **failed**: `command_applied_once_test.cpp:588`, a shadowed structured binding, an error in clang only |
      | release suite | node-a | 475 passed, 34 skipped, no warnings |
      | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
 
-     Left, in order: check again, clang and tidy; asan; tsan; client;
-     client-asan; package, all at 9ad1a50. That commit changes `tools/ci.sh`
-     only: an empty list of files now fails the check step and the count is
-     printed (a fault another project found in its own; here the clone had
-     its .git, so the first check was not empty, but its log does not prove
-     it). The results above stand. clang-tidy passes on an empty match too:
-     read in its log how many files it ran on.
+     Next: mend that test (a name only), look for more of the same, then
+     clang and tidy; asan; tsan; client; client-asan; package. 9ad1a50
+     changed `tools/ci.sh` only: an empty list of files fails the check step
+     and the count is printed. clang-tidy passes on an empty match too: read
+     in its log how many files it ran on.
   3. Then the squash onto develop, `LLMS.yaml`'s path to the coordinating
      session, the merge to main, the tag (messages drafted in
      `build/release-0.2.2/`), the packages staged, the merged branch deleted
@@ -61,26 +60,26 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     for a second fault, read in the code and not reproduced: a strict `XREAD
     BLOCK` that finds nothing is answered at once with no bytes
     (`Database::read_strictly` ignores `call.blocked`).
-  - **Installing 0.2.1 on the live nodes** is the maintainer's decision, not
-    asked yet. Both rehearsals passed; the second's result and the final
-    steps went to the coordinating session on 2026-12-11. **Next: its answer,
-    then the maintainer is asked** (four questions, in `steps.md`).
-    The steps, the questions for the maintainer and the tools are in
-    `build/live-install/` (`steps.md`). Decided (the coordinating session,
-    2026-12-11):
+  - **Installing 0.2.1 on the live nodes: approved by the maintainer
+    (2026-12-11), in progress.** The steps, with every check and when to
+    stop, and the tools are in `build/live-install/` (`steps.md`). After a
+    compaction, read each node's version and `mimir_catching_up` first, and
+    whether its site is stopped. The maintainer's answers: install now with
+    the site stopped; no CMS edits or sign-ins until told the last node is
+    done; the test keys `mimir-install:<node>` allowed, no other write;
+    exports taken before and after each node, **all deleted 7 days after the
+    last node is done**, after which there is no backup until 0.3.0. Decided
+    with the coordinating session:
     - 0.2.1 goes in with the site stopped on the node, without waiting for
       0.2.3: the fault 0.2.1 mends can lose the only copy, and an empty read
       cannot while the site is stopped. The site caches what it reads with no
-      expiry, so one empty read would stay on its pages. Both choices are put
-      to the maintainer.
+      expiry, so one empty read would stay on its pages.
     - The order is live-c, live-b, live-a. live-c's log no longer reaches its
       start, so nothing shows that it votes; the other two's logs do. Right
       before live-c stops, the other two are checked not to have restarted
       since that line; live-b is not touched until live-c shows it has caught
       up and its test key is read on all three. Until the install, nobody
       restarts live-a or live-b: there may be no spare voter today.
-    - The maintainer is also asked when the exports are deleted; nothing is
-      deleted before the answer.
     - Caught up is `INFO persistence` with exactly `mimir_catching_up:0`.
       0.2.0 has no such line, but logs "acceptors vote again".
     - A lock's NX is tested on the record a majority returned, so a node
@@ -101,8 +100,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     0.2.0 and 0.2.1 are on apt. The maintainer's agreement to run the
     workflow covered those two; 0.2.2's run is asked for again. README and
     docs/packaging.md were checked against that: right as they are.
-- **No live node is restarted, not even one,** until the coordinating session
-  lifts its hold (2026-12-10). If one restarts by itself, tell it at once and
+- **No live node is restarted outside that install** (the coordinating
+  session's hold, 2026-12-10). If one restarts by itself, tell it at once and
   compare that node's keys with the other two before any repair is written.
   A machine's reboot or upgrade restarts Mimir too: live-a's start at 11:25
   GMT on 2026-12-10 was a reboot by hand after an upgrade of its packages.
