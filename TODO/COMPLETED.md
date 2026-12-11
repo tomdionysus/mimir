@@ -2,6 +2,18 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-11: 0.2.2's fix passes its tests and the whole suite
+
+- node-a, release: the 54 tests of `CommandAppliedOnce`, `ClusterRecovery`,
+  `ClusterRegister`, `ClusterSpace` and `ClusterDatabase` pass.
+- `ABarFarAheadBlocksNoNewWrite` and `ATryNewerThanWhatWasDroppedGoesOn`,
+  which pass on 0.2.1's code, were seen failing on a build that takes either
+  sign of a drop, the count or the bar, for both; the other 17 passed on it.
+- The whole suite: 474 passed and 1 failed,
+  `CommandServer.LatencyHistogramAsValkeysTracking`, a defect of the fix (its
+  new clock reading was inside the timed span). Fixed in 151a14b, and the
+  suite again for that change: 475 passed, 34 skipped.
+
 ## 2026-12-11: 0.2.2's tests seen failing on 0.2.1's code
 
 - On node-a at eede81d (`feature/applied-once`), once, Release: the 19

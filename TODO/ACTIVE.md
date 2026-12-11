@@ -13,49 +13,34 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   is the maintainer's (COMPLETED.md). The live nodes still run 0.2.0.
 - **First: 0.2.2, a write retried late is never applied twice**, alone, before
   0.3.0. Worktree `build/wt-0.2.2`, branch `feature/applied-once` on 0.2.1's
-  tag, local only, not pushed. The design is
+  tag, pushed to both remotes at 151a14b. The design is
   `2026-12-10-repeated-write-design.md`.
-  1. Written: 19 tests, `command_applied_once_test.cpp`, with the port's
-     `clock_in_bounds()`, which nothing asks yet (9417b2e); and the restart, in
-     `cluster_recovery_test.cpp` (eede81d).
-  2. Seen failing on 0.2.1's code (COMPLETED.md, 2026-12-11): 15 fail, and
-     the 8 expected to pass do.
-  3. The fix compiles and its tests pass (2026-12-11, node-a, -j2, release):
-     54 of `CommandAppliedOnce`, `ClusterRecovery`, `ClusterRegister`,
-     `ClusterSpace` and `ClusterDatabase`; clang-format 19 changes nothing.
-     `ABarFarAheadBlocksNoNewWrite` and `ATryNewerThanWhatWasDroppedGoesOn`,
-     which passed on 0.2.1's code, were seen failing on a build that takes
-     either sign of a drop, the count or the bar, for both; the other 17
-     passed on it. (The bar alone fails only the first of the two.)
-     The whole suite's first run had one failure,
-     `CommandServer.LatencyHistogramAsValkeysTracking`, caused by the fix:
-     `begin()` read the steady clock inside the span LATENCY HISTOGRAM times.
-     `Proposal::begun` is now read in `propose()` on the first try. The suite
-     again for that change (2026-12-11): **475 passed, 0 failed, 34 skipped**
-     (the differential, which needs a Valkey); clang-format 19 clean.
-     Committed and pushed to both remotes: 151a14b.
-  4. Written on the branch, ahead of the gate: the changelog, README (Clocks;
-     "When a write's outcome is not known"), overview, version 0.2.2, and
-     `LLMS.yaml` with `project.version`, passing the 0.8.0 checker
-     (`build/llms/checker-0.8.0`). Correct them, and the date in the
-     overview, if the tests show anything else.
-     Also a fuzz target for the reader of a key's stored record, which had
-     none: `cluster_record_fuzz.cpp`.
-  5. **In progress:** the gate, each step once, at 151a14b. Done: fuzz (node-c;
-     four targets, 300 s each, 31.0 million runs, no crash; the new target
-     6.6 million). Waiting for cores: check and release with both
-     differentials, then clang, asan, tsan, client, client-asan, tidy,
-     package. Results go to `build/gate-results-0.2.2/` (`build/gate-0.2.2.sh`; the branch is
-     pushed for it), the squash, the tag (messages drafted in
-     `build/release-0.2.2/`), the packages; the maintainer is asked for the
-     amd64 run.
-     Read through while waiting for cores (2026-12-11): `propose`, `settled`,
-     both `decided`s, the record's codec and every caller; nothing to change.
-     Found on the way, older than 0.2.2 and not part of it: in a cluster
-     MIGRATE answers OK even when the agreement to remove a moved key failed
-     (a clock refused, no majority), so the key is left on both sides and the
-     client is not told. Read from the code, not reproduced; to be scheduled
-     after 0.2.3, with a test first.
+  1. Done: the tests, seen failing without the fix; the fix; the whole suite,
+     475 passed, 0 failed, 34 skipped (the differential, run apart); the
+     changelog, README, overview, version and `LLMS.yaml` (it passes the 0.8.0
+     checker). The suite's first run found the fix reading the steady clock
+     inside the span LATENCY HISTOGRAM times; it now reads it in `propose()`.
+  2. **In progress: the gate**, each step once, at 151a14b, one claim a step
+     (`build/gate-0.2.2.sh`, in `/root/mimir-work/gate-0.2.2` on node-a,
+     node-b and node-c; results in `build/gate-results-0.2.2/`).
+
+     | Step | Where | Result |
+     |---|---|---|
+     | fuzz, four targets, 300 s each | node-c | 31.0 million runs, no crash |
+     | check | node-a | passed |
+     | release suite | node-a | 475 passed, 34 skipped, no warnings |
+     | differential against Valkey | node-a | reply by reply 0.2.1's on one node (238 differing) and on three (237: the random `SPOP s` agreed by chance) |
+
+     Left, in order: clang and tidy; asan; tsan; client; client-asan; package.
+  3. Then the squash onto develop, `LLMS.yaml`'s path to the coordinating
+     session, the merge to main, the tag (messages drafted in
+     `build/release-0.2.2/`), the packages staged, the merged branch deleted
+     from both remotes after a check; the maintainer is asked for the amd64
+     run.
+- **After 0.2.3, with a test first:** in a cluster MIGRATE answers OK even
+  when the agreement to remove a moved key failed (a clock refused, no
+  majority), so the key is left on both sides and the client is not told.
+  Read from the code, not reproduced; older than 0.2.2.
 - **Waits on others or on cores:**
   - Installing 0.2.1 on the live nodes is the maintainer's decision, asked
     once it is published. One node at a time: the three exports compared
@@ -146,45 +131,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
      Dannan before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
-     **A write applied twice with the clocks together** (read 2026-12-10, not
-     run; in 0.2.0 too, the same code). Nothing refuses a try of an operation
-     older than the record's 120 s: if its first try was accepted but not
-     heard, its node was then suspended or frozen for over 120 s, and another
-     node wrote the key meanwhile and so dropped its id, the next try finds no
-     id and applies it again. The 15 s limit is checked between attempts only
-     (`Database::decided`, `decided_keys`); within one, Dannan's `Run::begin`
-     checks the steady clock, which a suspend does not advance, so the window
-     there is the rest of the attempt. For a frozen process it is only the gap
-     between a check and the sends. A retry does carry its first issue time.
-     README and CHANGELOG state the limit. **The fix is 0.2.2, alone, the
-     next work after 0.2.1 and before 0.3.0.** Dannan's
-     answer (2026-12-10): 0.15.0 will check the deadline before every accept,
-     on the steady clock, which does not count a suspend, so Mimir keeps its
-     own wall clock check; its window will take wall time, as Mimir's does.
-     **The design is agreed (the coordinating session, 2026-12-10), wall clock
-     included: `2026-12-10-repeated-write-design.md`.** Where it stands is
-     under "First: 0.2.2" above.
-     The changelog says that a node over 2 s off
-     refuses writes, and the install notes to check the clocks first.
      **0.2.3, after 0.2.2 and before 0.3.0** (the coordinating session): the
      limit of about 8.5 operations a second on one key. Measure it on 0.2.1's
      code with the drafted test, then send the design.
-     **Two clock defects; (a) is fixed in 0.2.2, (b) only if the design does it
-     at no extra cost** (read 2026-12-10, not
-     run; 0.2.1's README documents them as limits, which is not the fix):
-     (a) a retried write can be applied twice when clocks are more than about
-     105 s apart: `cluster::note_applied` drops remembered operations by the
-     newer write's issue time, taken from another node's wall clock; (b) a
-     node whose clock is ahead expires keys early for the whole cluster, so a
-     timed lock can have two holders: `Database::speculate_keys` and
-     `speculate_expiry` judge expiry by the proposer's wall clock. First a
-     test of each on the simulated network with clocks apart, seen failing;
-     then a design to the coordinating session. Dannan 0.15.0 (read on its
-     branch) changes neither by itself: `AppliedWindow` drops by the same
-     caller-given time. `transact()` takes the hybrid clock, which gives no
-     stamp on a node more than 2 s off most of the cluster; taking issue
-     times and expiry from that stamp would bound both. 0.14.1 has that
-     clock too, so a fix need not wait for 0.15.0.
+     **A clock defect left after 0.2.2** (read 2026-12-10, not run; README
+     documents it as a limit): a node whose clock is ahead expires keys early
+     for the whole cluster, so a timed lock can have two holders
+     (`Database::speculate_keys`, `speculate_expiry`). 0.2.2 bounds it, since
+     a node over 2 s off most of the cluster refuses writes. Dannan 0.15.0
+     does not change it by itself.
   2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
      against DurableStore's header, which Dagda has written and not merged
      (its branch `feature/durable-store`; it may still change). `max_value_bytes`
