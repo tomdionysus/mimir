@@ -21,6 +21,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   London, a board note, Ilmarinen told, each node's catch-up time, LOADING
   (never an empty read) seen during catch-up, and the digest equal
   afterwards (`build/mesh-digest.sh`).
+- **0.3.0's design is drafted** in `TODO/2026-12-13-0.3.0-design.md` (sent to the coordinating session; questions A and B to Dannan, 1 to 3 to the maintainer). TellingTime retires onto SteppedTime's waits (Dannan 0.16.0, develop a8a193ef).
 - **0.3.0** (folds in 0.2.4's items): Dannan 0.15.0 (wire v3,
   post-quantum only), Dagda's DurableStore v2, the post-quantum client TLS and
   relaxations, MigrateClient's timer mended with a fake, the clock-sync unit
