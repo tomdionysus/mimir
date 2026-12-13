@@ -30,9 +30,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the coordinating session when the served index is clean of 0.2.3 after
   the maintainer's re-sign. The CMake project version on develop still
   reads 0.2.3; it changes only with the coordinating session's yes (ask at
-  the release, naming 0.3.0). tomcully.com was asked whether the sign-in
-  needs atomic multi-key writes in a named release; it answers the
-  coordinating session.
+  the release, naming 0.3.0). Atomic multi-key writes are now in 0.3.0
+  (Decisions): owed first, a design addendum to the coordinating session
+  (MULTI/EXEC and WATCH through Dannan 0.15's transact(), lifting ruling
+  35's refusal; on DurableStore; named size and key-count limits; all or
+  none when a node is lost; reads inside a writing EXEC; input reading),
+  built from tomcully.com's answer on exactly which commands its batches
+  send (asked 2026-12-13). Then tests first, each seen red, with a forced
+  lost-node test that leaves no partial state.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
@@ -407,12 +412,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   batched patch for 0.2.1 in the wild; the IoC check, clock_in_bounds,
   Agreement::recover, the open-time measurement and the memory sum. Docs
   only: the per-key and commit-notice limits. Out: the six orders, the seeds
-  loop and wait_until (first release after Dannan 0.16.0); atomic multi-key
-  writes (new functionality outside the design; a 0.4.0 candidate only if
-  the hosted sign-in needs them); large values; the retired-settings
+  loop and wait_until (first release after Dannan 0.16.0); large values; the retired-settings
   refusal and checkpoint INFO fields. Why: 0.3.0 is worth the release on
   durable storage; everything else in it is needed by something in it, or
   is a fix for software in use.
+- **Atomic multi-key writes go in 0.3.0 (the maintainer, asked directly,
+  through the coordinating session, 2026-12-13), overriding "out".** Why:
+  tomcully.com needs them for every multi-key batch (articles with slugs
+  and index sets, sessions and users, the bundle import, the write lease's
+  owner check in the same step); its stopgap `redis.transactions: false`
+  goes once 0.3.0 is live. The stop-all window is unchanged; CHANGELOG and
+  README say what 0.3.0 adds.
 
 - **0.2.3 is dropped, and releases need a reason (the maintainer,
   2026-12-13, through the coordinating session).** "Drop is completely."
