@@ -330,6 +330,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-13, the coordinator: repin once, onto Dannan 0.16.0.** Each
+  Dannan minor has its own SONAME, so nobody ships on Dannan 0.15. Dagda 0.9.0
+  is cut on Dannan 0.16.0. Mimir 0.3.0 releases on Dannan 0.16.0 and Dagda
+  0.9.0, taking 0.16.0's admin kit, dual listener and dannan-ca listener
+  certificates, with no 0.3.1 afterwards for them. Development goes on
+  against the packaged Dannan 0.15.0, and Dannan develop's headers where
+  0.16 types are needed; only the release waits. No version step without the
+  coordinating session's yes.
+
 - **Version steps wait for the coordinating session's yes (the maintainer,
   2026-12-13, through it: "less version churn").** No tag, version bump,
   release, package build or staging, or announcement without asking it first
