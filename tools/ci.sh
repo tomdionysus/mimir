@@ -11,6 +11,8 @@
 #   tools/ci.sh check      the header block on every source, and clang-format
 #   tools/ci.sh release    g++ release build, warnings as errors, and the tests
 #   tools/ci.sh clang      the same with clang++ (and -Wthread-safety)
+#   tools/ci.sh signed-char  the release suite with char signed, as on
+#                          x86-64, Dannan built from source the same way
 #   tools/ci.sh asan       AddressSanitizer and UndefinedBehaviorSanitizer
 #   tools/ci.sh tsan       ThreadSanitizer
 #   tools/ci.sh coverage   a coverage build's tests; lcov report build-ci/coverage.info
@@ -57,7 +59,7 @@ configure() {
 # and installed under $out/<dir>-dannan for CMAKE_PREFIX_PATH.
 # dannan_from_source <dir> <address|thread> <flags>
 dannan_from_source() {
-  src=${MIMIR_DANNAN_SOURCE:?a sanitizer step needs MIMIR_DANNAN_SOURCE, a Dannan source tree at the pinned release}
+  src=${MIMIR_DANNAN_SOURCE:?a sanitizer or signed-char step needs MIMIR_DANNAN_SOURCE, a Dannan source tree at the pinned release}
   want=$(sed -n 's/^set(MIMIR_DANNAN_VERSION "\(.*\)" CACHE.*/\1/p' "$top/CMakeLists.txt")
   have=$(sed -n 's/^project(dannan VERSION \([0-9.]*\).*/\1/p' "$src/CMakeLists.txt")
   if [ "$have" != "$want" ]; then
@@ -119,6 +121,14 @@ case "$step" in
   clang)
     CXX=clang++ configure clang -DCMAKE_BUILD_TYPE=Release
     "$out/clang/mimir_tests"
+    ;;
+  signed-char)
+    # arm64 Linux's char is unsigned, so no other step can show a fault that
+    # needs it signed. Dannan's C sources take the flag from CFLAGS.
+    flags="-fsigned-char"
+    CFLAGS="$flags" dannan_from_source signed-char "" "$flags"
+    configure signed-char -DCMAKE_PREFIX_PATH="$out/signed-char-dannan" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="$flags"
+    "$out/signed-char/mimir_tests"
     ;;
   asan)
     flags="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
@@ -220,7 +230,7 @@ case "$step" in
     "$tidy" -p "$out/tidy" -j "$jobs" -quiet -checks='-*,bugprone-use-after-move' -warnings-as-errors='*' -header-filter="$ours" "$ours"
     ;;
   *)
-    echo "usage: tools/ci.sh check|release|clang|asan|tsan|coverage|client|client-asan|fuzz|package|tidy" >&2
+    echo "usage: tools/ci.sh check|release|clang|signed-char|asan|tsan|coverage|client|client-asan|fuzz|package|tidy" >&2
     exit 2
     ;;
 esac
