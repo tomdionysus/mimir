@@ -485,6 +485,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **Version steps wait for the coordinating session's yes (the maintainer,
+  2026-12-13, through it: "less version churn").** No tag, version bump,
+  release, package build or staging, or announcement without asking it first
+  and having a fresh yes, even for versions already planned or approved.
+  Feature branches, develop, gates and test runs go on as usual. When a
+  version seems due, say what it carries and why it cannot fold into a later
+  one. 0.2.4 is not planned as a release: its items fold into 0.3.0. 0.2.3's
+  staged packages stay as they are, and the coordinating session sends the
+  signing alerts.
+
 - **Tir Admin plugin (the maintainer, 2026-12-13)**: it comes after 0.3.0,
   because persistent storage for the hosted site is ASAP. Its HTTP comes
   from Dannan's HTTP server, under the stack's no-duplication rule. The
