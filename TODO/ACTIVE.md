@@ -39,7 +39,22 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   2026-12-13 09:44-09:47Z, one core, once each; the results are in
   `TODO/2026-12-11-named-orders.md`). None stayed green. Next: the orders to
   write (1-8, 10's first half, 11, 12, 14), each red with its rule out, then
-  the seeds loop and `MIMIR_SIM_SEEDS` go, then the gate once.
+  the seeds loop and `MIMIR_SIM_SEEDS` go, then the gate once. In progress:
+  - Orders 1, 4, 10, 11 and 12 go in `command_applied_once_test.cpp`, on its
+    `Two` bed. `Lost{taken, meanwhile, told}` holds a try's answers and runs a
+    named step before the retry: no seed, no network.
+  - Orders 2, 3, 5, 6, 7 and 8 need the real agreement with one kind of
+    message held (say, an accept's answers). Dannan's `SimNetwork` only blocks
+    links (`block`, `partition`). Its `sim::Cluster` has `hold`/`release`, but
+    per link, not per message. Ask Dannan for a hold by message type on
+    `SimNetwork`, its fixture to change, not Mimir's.
+  - Order 14 (one keyspace event per retried write) needs a subscriber on the
+    `Two` bed; read `command_notifications_test.cpp` for how.
+  The rule-out for each: order 1 and order 4 use variant 1 (the record's look).
+  Order 10 needs the place that writes a deleted key's record (it keeps
+  `applied`). Order 11 needs the expiry computed on the live clock instead of
+  the issue time (`speculate_keys`' `FixedClock`), with a try not taken.
+  Order 12 uses variant 1 with `SPOP`.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
