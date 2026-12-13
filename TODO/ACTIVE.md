@@ -97,6 +97,27 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     server_test wraps the SteppedTime and signals on reads and watches (the
     coordinating session asks Dannan for a watcher-added signal in
     SteppedTime 0.16.0, after which it can go).
+- **0.2.3's gate, running since 2026-12-13 ~10:30Z, at 978c9be (pushed
+  to origin as `feature/catch-up-reads`), Dannan 0.14.1,
+  `build/gate-0.2.3.sh`, results in `/root/mimir-work/gate-0.2.3/results-<lane>.txt`
+  and `logs/` on each host:** lane a on node-a (claim gate-a): release with
+  the differential on 1 and 3 nodes, check, clang, tidy, signed-char (the new
+  `tools/ci.sh signed-char` step: Dannan from source and Mimir with
+  -fsigned-char, the suite). Release, check, clang, tidy all exit 0 by 11:00Z.
+  Lane c on node-c (gate-c): asan, then fuzz. Lane b on node-b (gate-b,
+  -j1): tsan, client, client-asan, package. Each lane writes
+  `lane-<x>.done`. Release each claim the moment its lane ends. Launching:
+  an ssh that starts a nohup'd job must close stdin (`ssh -n`, `</dev/null`)
+  or use a job file, or it never returns. The park() mend is accepted by
+  the coordinating session (TellingTime too; park()'s read is the only
+  read of the bed's clock, confirmed by reading). After the gate:
+  0.2.3's notes, version and LLMS.yaml are committed on the branch
+  (a57-ish "Describe 0.2.3 and set its version"); send LLMS.yaml's path
+  to the coordinating session; record the gate in COMPLETED.md; squash onto
+  develop as "Release 0.2.3: ..."; push develop; merge to main; tag 0.2.3;
+  push main and the tag; build both architectures' packages from the tag
+  against one Dannan (the package step fails if they differ); stage them
+  unsigned for the maintainer.
 - **For 0.2.4, polls to move onto conditions** (the coordinating session,
   2026-12-13): `ServerBed::wait_until` (server_test.cpp, a 1 ms sleep up to
   5000 times) waits for connections to close, in ~ServerBed after
