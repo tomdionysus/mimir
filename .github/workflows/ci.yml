@@ -1,0 +1,78 @@
+#
+# Mimir - The Distributed Database
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
+# Every push to develop and main: the header and format check, and the release
+# build with the whole test suite, on Debian 13 arm64 as the nodes have it.
+# Dannan comes from the stack's apt repository at the lowest release
+# debian/control admits, so the run follows the pin there. The sanitizers,
+# fuzzing, the differential gate against Valkey and the arm64 packages stay
+# on the build servers (tools/ci.sh); nothing is signed or published here.
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+
+# A newer push to the same branch cancels the run it makes stale.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates clang-format
+
+      - uses: actions/checkout@v7
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Header blocks and format
+        run: tools/ci.sh check
+
+  release:
+    name: gcc release (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates git dpkg-dev g++ ninja-build
+          curl -fsSLo /etc/apt/sources.list.d/tomcully.sources https://tomcully.com/apt/tomcully.sources
+          apt-get update
+
+      - uses: actions/checkout@v7
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # The lowest Dannan debian/control admits, the library with its -dev,
+      # installed before the build's dependencies so apt does not pick another.
+      - name: Install Dannan and the build dependencies
+        run: |
+          dannan=$(sed -nE 's/^ libdannan-dev \(>= ([^)]+)\),?$/\1/p' debian/control)
+          echo "$dannan" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "no Dannan pin in debian/control" >&2; exit 1; }
+          apt-get install -y --no-install-recommends "libdannan-dev=$dannan" "libdannan${dannan%.*}=$dannan"
+          apt-get build-dep -y .
+          dpkg-query -W libdannan-dev
+
+      - name: Build and test
+        run: tools/ci.sh release

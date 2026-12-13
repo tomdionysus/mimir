@@ -6,7 +6,8 @@
 # Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 #
 # One CI step on Debian 13, as the nodes have it, in a throwaway container on
-# a build server. There is no hosted CI.
+# a build server. GitHub runs only check and release on each push to develop
+# and main (.github/workflows/ci.yml); every other step runs here.
 #
 #   tools/ci.sh check      the header block on every source, and clang-format
 #   tools/ci.sh release    g++ release build, warnings as errors, and the tests
