@@ -2,7 +2,11 @@
 
 Releases before 0.2.1 are described in [docs/overview.md](docs/overview.md).
 
-## 0.2.3: a node catching up answers no read it cannot confirm
+## 0.3.0 (unreleased): every committed write survives any restart
+
+Not yet released. 0.2.3 was never released; what it held is folded in here. Each entry is
+written as it lands; the list of what is still to land is at the end of this section and goes
+before the release.
 
 Fixed:
 
@@ -28,19 +32,26 @@ Changed:
 Notes:
 
 - Mimir sends whole values only and its changes are repeatable, so Dannan's need_whole
-  fault (0.10.0 to 0.14.2) cannot reach it. Mimir takes Dannan's mend when it moves to
-  Dannan 0.15.0.
-- Six of the orders of events that the applied-once rules guard against are not yet forced
-  by a test: an accept's answers, or a prepare, held while other messages pass. Each rule
-  already has a test that fails without it. Those six tests come in 0.2.4, with Dannan's
-  simulated network able to hold messages by type.
+  fault (0.10.0 to 0.14.2) cannot reach it. 0.3.0 runs on Dannan 0.15.0, which mends it.
 
 Upgrading:
 
-- One node at a time, as for any restart. 0.2.2 and 0.2.3 run together; nothing stored
-  changes. Going back to 0.2.2 needs no conversion.
+- From 0.2.1 or 0.2.2 there is no rolling upgrade: Dannan 0.15.0 speaks a new wire version
+  and refuses the old one. Stop every node, install 0.3.0, found a new cluster and restore
+  the data from an export (the restore tool, below). The steps come with the release.
 
-The other limits listed under 0.2.1 remain, and are in the README.
+Still to land before the release (removed then):
+
+- Durable acceptor state in Dagda's DurableStore, proven by stopping every node of a
+  three-node cluster and reading every key back; INFO `persistence` shows the store.
+- Post-quantum client TLS (X25519MLKEM768, ML-DSA-65), the negotiated group in INFO, and
+  classical groups only through a named relaxation refused by default; post-quantum links
+  between nodes on Dannan 0.15.0; MIGRATE's TLS post-quantum too.
+- A value over the measured safe size is refused at once, with an error naming the limit.
+- The restore tool and its digest command.
+- The service waits for clock synchronisation (`time-sync.target`).
+- Fixed, tests first: in a cluster, MIGRATE answering OK when removing the moved key failed;
+  DBSIZE, KEYS, SCAN and RANDOMKEY inside a writing EXEC answering for its keys alone.
 
 ## 0.2.2: a retried write is never applied twice
 

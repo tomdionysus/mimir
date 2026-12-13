@@ -27,11 +27,11 @@ project:
     acknowledged writes or hands one lock to two clients.
   kind: service
   status: beta
-  version: "0.2.3"
+  version: "0.2.2"
   license: GPL-3.0-only
   repository: https://github.com/tomdionysus/mimir
   manifest: https://raw.githubusercontent.com/tomdionysus/mimir/HEAD/LLMS.yaml
-  checked_against: "0.2.3"
+  checked_against: "0.2.2"
   intent:
     goals:
       - Any Redis client works unchanged against any node.
