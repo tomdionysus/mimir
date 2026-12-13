@@ -37,22 +37,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   measures its bundle import against the byte limit; if it cannot stay
   under, it and Mimir bring the choice to the coordinating session before
   code. Then tests first, each seen red.
-- **Descopes proposed to the coordinating session (2026-12-13), until
-  ruled** (everything planned is 0.3.0 otherwise; Decisions): retiring the
-  relaxations (needs a release with zero use counts); values over the inline
-  limit (Dagda's collector answer); the 0.16-only test fixtures and the six
-  orders (Dannan 0.16.0); the Tir Admin plugin (Dannan 0.16.0's admin kit,
-  and the maintainer's own "after 0.3.0" for the site's persistence ASAP);
-  routing and following Dannan's placement (slot moves need Dannan 0.16.0's
-  Registers slot function); stages 4 to 6 and the Lugh plugin (no outside
-  blocker: proposed for the site's persistence ASAP, the maintainer's call);
-  stage 5 as written (persistence on Dagda's registers) is struck,
-  superseded by DurableStore (the coordinating session, 2026-12-13). In by this list: the ruled scope, the
-  transactions and repair, the registrar off plaintext AUTH (Mimir's part),
-  what atomic commit unblocks (flushes, SWAPDB, SORT STORE, ACL SETUSER in
-  MULTI, the AthenaSIP scripts), stage 2's owed items, P0 and IoC (Hash and
-  Entropy ports, the root split), the move onto Dannan's shared pieces that
-  0.15.0 has, and GitHub CI.
+- **0.3.0's scope, settled (the coordinating session, 2026-12-13).** The
+  maintainer's rule: "if they need functionality that isn't there, they
+  hold. If they can build on 0.15.0, they should, now." In: the ruled
+  scope; the transactions and active repair; the registrar off plaintext
+  AUTH (Mimir's part); what atomic commit unblocks (flushes, SWAPDB, SORT
+  STORE, ACL SETUSER and DELUSER in MULTI, the AthenaSIP scripts); stage 2's
+  owed items; P0 and IoC (Hash and Entropy ports, the root split); only the
+  Dannan shared pieces 0.15.0 already has; GitHub CI. Held (need what does
+  not exist yet): retiring the relaxations (zero use counts), values over
+  the inline limit (Dagda's collector answer), the 0.16-only fixtures and
+  the six orders, the Tir Admin plugin, routing and placement (Dannan
+  0.16.0). Descoped (the coordinating session, for the site's persistence
+  ASAP): stages 4 and 6 and the Lugh plugin. Struck: stage 5 on Dagda's
+  registers.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
