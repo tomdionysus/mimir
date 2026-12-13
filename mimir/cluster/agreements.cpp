@@ -50,7 +50,7 @@ void Agreements::register_types(dannan::Context& context) {
 }
 
 Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t page, std::chrono::milliseconds wait)
-    : _space(served), _deadline(deadline), _page(std::clamp<size_t>(page, 1, shard_names_page)), _wait(wait) {
+    : _space(served), _log(served.context().logger("mimir.agree")), _deadline(deadline), _page(std::clamp<size_t>(page, 1, shard_names_page)), _wait(wait) {
   _space.context().routes().bind(commit_notice,
                                  [hook = _hook](const dannan::membership::NodeRecord&, dannan::sched::FrameType, const dannan::net::Message& request) {
                                    // Untrusted bytes: every length is bounded before anything is kept.
@@ -225,23 +225,48 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
     return;
   }
   const auto shard = static_cast<agree::Slot>(recovery->filled++);
-  _space.store().load(shard, {}, true, true, [this, open = _open, recovery](agree::Held held) {
+  _space.store().load(shard, {}, true, true, [this, open = _open, recovery, shard](agree::Held held) {
     if (!*open) return;
     Committed committed;
     {
       dannan::contract::Lock lock(_hook->mutex);
       committed = _hook->committed;
     }
-    // A promise or a tombstone holds no value.
+    // A promise or a tombstone holds no value. What the store gives is outside
+    // input (the design's section 3a): a name or record that does not decode
+    // is left out, and its slot's keys are read from a majority from now on.
+    size_t refused = 0;
     for (size_t i = 0; committed && i < held.names.size() && i < held.states.size(); ++i) {
       const auto& state = held.states[i];
       if (!state.value || !agree::holds_value(state)) continue;
       const auto parsed = parse_name(held.names[i]);
-      const auto record = decode_value(*state.value);
-      if (parsed && record) committed(parsed->first, parsed->second, version_text(state.accepted), *record);
+      const auto record = parsed && parsed->second.size() <= max_key ? decode(*state.value) : std::nullopt;
+      if (!record) {
+        ++refused;
+        continue;
+      }
+      committed(parsed->first, parsed->second, version_text(state.accepted), *record);
+    }
+    if (refused) {
+      {
+        dannan::contract::Lock lock(_unsure_mutex);
+        _unsure.insert(shard);
+      }
+      _log.warn("shard " + std::to_string(shard) + ": " + std::to_string(refused) +
+                " stored record(s) did not decode and were left out of the view; its keys are read from a majority");
     }
     finish_recovery(recovery);
   });
+}
+
+bool Agreements::key_settled(const std::string& key) const {
+  dannan::contract::Lock lock(_unsure_mutex);
+  return _unsure.empty() || !_unsure.contains(shard_of(key, _space.shards()));
+}
+
+bool Agreements::view_whole() const {
+  dannan::contract::Lock lock(_unsure_mutex);
+  return _unsure.empty();
 }
 
 Agreements::~Agreements() {

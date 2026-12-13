@@ -72,7 +72,14 @@ class RecordingStore final : public agree::AcceptorStore {
   explicit RecordingStore(std::shared_ptr<agree::MemoryStore> held) : _held(std::move(held)) {}
   void load(agree::Slot slot, std::span<const agree::Name> names, bool every, bool values, std::function<void(agree::Held)> done) override {
     ++loads;
-    _held->load(slot, names, every, values, std::move(done));
+    if (!every || !damaged) return _held->load(slot, names, every, values, std::move(done));
+    // A walk of the whole slot, as a view is filled from disk, with the
+    // damaged name's value replaced by bytes that are no record.
+    _held->load(slot, names, every, values, [name = *damaged, done = std::move(done)](agree::Held held) {
+      for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i)
+        if (held.names[i] == name && held.states[i].value) held.states[i].value = agree::Bytes{0xff, 0xff, 0xff};
+      done(std::move(held));
+    });
   }
   void keep(agree::Slot slot, const agree::Held& held, std::function<void(Kept)> done) override {
     ++keeps;
@@ -87,6 +94,8 @@ class RecordingStore final : public agree::AcceptorStore {
   std::atomic<int> loads{0};
   std::atomic<int> keeps{0};
   std::atomic<int> caught_ups{0};
+  // Set before the walk it damages is asked for.
+  std::optional<agree::Name> damaged;
 
  private:
   std::shared_ptr<agree::MemoryStore> _held;
@@ -609,6 +618,31 @@ TEST(ClusterDatabase, ANodeRestartedWithoutItsStateCatchesUpBeforeItVotes) {
   // Told through the store it was given, whichever store that is.
   EXPECT_EQ(cluster.stores[2]->caught_ups.load(), 1);
   // Its view holds every key, and it serves writes again.
+  for (int i = 0; i < 20; ++i)
+    EXPECT_EQ(cluster.run(2, {"GET", "key:" + std::to_string(i)}), "$" + std::to_string(std::to_string(i).size()) + "\r\n" + std::to_string(i) + "\r\n") << i;
+  EXPECT_EQ(cluster.run(2, {"INCR", "key:3"}), ":4\r\n");
+  EXPECT_TRUE(cluster.eventually(0, {"GET", "key:3"}, "$1\r\n4\r\n"));
+}
+
+// The view filled from the store is outside input (0.3.0's design, section
+// 3a): a record that does not decode is left out and costs only itself. The
+// good keys load, the damaged key is read from a majority, a read of the whole
+// view is refused, and the node goes on voting.
+TEST(ClusterDatabase, ADamagedRecordInTheStoreIsReadFromAMajority) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  cluster.stores[2]->damaged = name_of(0, "key:7");
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_TRUE(cluster.spaces[2]->store().ready());
+  EXPECT_TRUE(cluster.run(2, {"DBSIZE"}).starts_with("-LOADING ")) << cluster.run(2, {"DBSIZE"});
+  EXPECT_TRUE(cluster.run(2, {"SCAN", "0"}).starts_with("-LOADING "));
+  EXPECT_EQ(cluster.run(2, {"GET", "key:7"}), "$1\r\n7\r\n");
   for (int i = 0; i < 20; ++i)
     EXPECT_EQ(cluster.run(2, {"GET", "key:" + std::to_string(i)}), "$" + std::to_string(std::to_string(i).size()) + "\r\n" + std::to_string(i) + "\r\n") << i;
   EXPECT_EQ(cluster.run(2, {"INCR", "key:3"}), ":4\r\n");

@@ -1054,13 +1054,16 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       }
       // While this node catches up its view lacks keys the cluster holds, so
       // no read is answered from it: one naming its keys is confirmed as a
-      // strict connection's is, and any other refused.
-      const bool catching_up = catching_up_locked();
-      const bool names_its_keys = !keys.empty() && ((!has_flag(spec->flags, "write") && reads_its_keys(*spec)) || sort_only_reads(*spec, args) ||
-                                                    (catching_up && read_only_script(*spec)));
-      if (catching_up) {
+      // strict connection's is, and any other refused. A slot whose stored
+      // records did not all decode is the same for its own keys alone.
+      const bool partial = !view_whole_locked();
+      bool unsettled = false;
+      for (const auto key : keys) unsettled = unsettled || !key_settled_locked(key);
+      const bool names_its_keys =
+          !keys.empty() && ((!has_flag(spec->flags, "write") && reads_its_keys(*spec)) || sort_only_reads(*spec, args) || (partial && read_only_script(*spec)));
+      if (partial) {
         const bool exec_reads = spec->name == "exec" && session.in_multi && !session.multi_failed && exec_only_reads_locked(session);
-        if (exec_reads || reads_unnamed_keys(*spec, args) || (names_its_keys && !wake)) {
+        if (exec_reads || reads_unnamed_keys(*spec, args) || (names_its_keys && unsettled && !wake)) {
           if (exec_reads) {
             session.in_multi = false;
             session.queued.clear();
@@ -1073,7 +1076,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       }
       // A strict connection's read (ruling 37) is confirmed with a majority
       // first; a read naming no key (DBSIZE, SCAN) is served plain.
-      if ((session.strict || catching_up) && wake && !session.in_multi && names_its_keys) {
+      if ((session.strict || unsettled) && wake && !session.in_multi && names_its_keys) {
         const uint64_t wait = _next_wait++;
         Waiter waiter{&session, args, {}, false, std::move(wake), false, true};
         waiter.in_flight = true;
@@ -2195,7 +2198,11 @@ Database::ExecKey Database::exec_key_locked(const Session& session) {
   return out;
 }
 
-bool Database::catching_up_locked() const { return _settings.agreements && !_settings.agreements->voting(); }
+bool Database::view_whole_locked() const { return !_settings.agreements || (_settings.agreements->voting() && _settings.agreements->view_whole()); }
+
+bool Database::key_settled_locked(std::string_view key) const {
+  return !_settings.agreements || (_settings.agreements->voting() && _settings.agreements->key_settled(std::string(key)));
+}
 
 bool Database::exec_only_reads_locked(const Session& session) {
   if (exec_key_locked(session).writes) return false;
@@ -2389,10 +2396,10 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
     // reads, and a write must be made by agreement on a declared key.
     out.error("ERR a script that writes a key must declare it: Mimir commits the write by agreement on that key");
     return;
-  } else if (catching_up_locked()) {
+  } else if (!view_whole_locked()) {
     // Only what a majority confirmed for this run may be read here.
     bool confirmed = !reads_unnamed_keys(*spec, args);
-    for (const auto key : keys) confirmed = confirmed && _confirmed.count(scoped(db, key));
+    for (const auto key : keys) confirmed = confirmed && (key_settled_locked(key) || _confirmed.count(scoped(db, key)));
     if (!confirmed) {
       out.error(loading_refusal);
       return;

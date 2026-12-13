@@ -11,9 +11,11 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "dannan/contract/thread_safety.h"
+#include "dannan/status/log.h"
 #include "mimir/cluster/space.h"
 #include "mimir/command/agreements.h"
 
@@ -62,6 +64,8 @@ class Agreements final : public command::Agreements {
   bool several_keys() const override { return false; }
   void on_committed(Committed committed) override;
   bool voting() const override { return _space.store().ready(); }
+  bool key_settled(const std::string& key) const override;
+  bool view_whole() const override;
   // As Dannan judges it, from its clock probes of the peers.
   bool clock_in_bounds() const override { return _space.context().hlc().issuing(); }
   void close() override { _open->store(false); }
@@ -86,6 +90,7 @@ class Agreements final : public command::Agreements {
   void notify(size_t db, const std::string& key, const std::string& version, const cluster::Record& record);
 
   Space& _space;
+  const dannan::status::ScopedLogger _log;
   const std::chrono::milliseconds _deadline;
   const size_t _page;
   const std::chrono::milliseconds _wait;
@@ -99,6 +104,9 @@ class Agreements final : public command::Agreements {
   // Shared with every callback given to Dannan: once closed (or destroyed),
   // none touches this or its caller again.
   std::shared_ptr<std::atomic<bool>> _open = std::make_shared<std::atomic<bool>>(true);
+  // The slots whose stored records did not all decode into the view.
+  mutable dannan::contract::Mutex _unsure_mutex;
+  std::set<dannan::agree::Slot> _unsure DANNAN_GUARDED_BY(_unsure_mutex);
 };
 
 }  // namespace mimir::cluster

@@ -88,6 +88,14 @@ class Agreements {
   // Whether this node's acceptors vote: false while a restarted node catches
   // up. Thread-safe; waits on nothing.
   virtual bool voting() const { return true; }
+  // Whether this node's view may answer for `key` by itself: false for a key
+  // in a slot whose stored records did not all decode when the view was
+  // filled (0.3.0's design, section 3a), so its reads are confirmed with a
+  // majority. Thread-safe; waits on nothing.
+  virtual bool key_settled(const std::string& /*key*/) const { return true; }
+  // Whether every slot's view is whole, so a read of the whole view may be
+  // answered. Thread-safe; waits on nothing.
+  virtual bool view_whole() const { return true; }
   // Whether this node's clock agrees with its peers': false while it is off
   // from more than half of them by more than Dannan's bound. Thread-safe;
   // waits on nothing.

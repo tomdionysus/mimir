@@ -473,9 +473,11 @@ class Database {
   // WATCH in a cluster: each key's write count read from a majority, then the
   // watch taken; the connection waits for it.
   void watch_strictly(uint64_t wait, size_t db, std::vector<std::string> keys) DANNAN_EXCLUDES(_mutex);
-  // Whether this node is still catching up: its view lacks keys the cluster
-  // holds, so no read may be answered from it alone.
-  bool catching_up_locked() const DANNAN_REQUIRES(_mutex);
+  // Whether this node's view holds every key the cluster does: not while it
+  // catches up, nor while a slot's stored records did not all decode.
+  bool view_whole_locked() const DANNAN_REQUIRES(_mutex);
+  // Whether this node's view may answer for `key` by itself.
+  bool key_settled_locked(std::string_view key) const DANNAN_REQUIRES(_mutex);
   // Whether an EXEC writes nothing and reads keys, by name or the whole view.
   bool exec_only_reads_locked(const Session& session) DANNAN_REQUIRES(_mutex);
   // A read on a CLIENT STRICT connection (ruling 37), or on a node catching
