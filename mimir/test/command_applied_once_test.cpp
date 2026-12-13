@@ -557,6 +557,158 @@ TEST(CommandAppliedOnce, WhatWasDroppedOutlivesTheKey) {
   }
 }
 
+// The named orders (TODO/2026-12-11-named-orders.md), each made by a lost try
+// and what happens before the next, never by chance.
+
+// Order 1: a write is taken, its answers lost, another node's write commits on
+// top, and the first is tried again. Each counts once, and each client is told
+// its own result: the record is read before a write is applied.
+TEST(CommandAppliedOnce, ARetryAfterAnotherWriteAppliesEachOnce) {
+  for (const bool told : {false, true}) {
+    SCOPED_TRACE(told ? "told unknown" : "tried within the change");
+    Two two;
+    two.a.agreed->lost.push_back({true, [&] { EXPECT_EQ(two.b.run({"INCRBY", "n", "10"}), ":15\r\n"); }, told});
+    EXPECT_EQ(two.a.run({"INCRBY", "n", "5"}), ":5\r\n");
+    EXPECT_EQ(two.store.value(0, "n"), test::bulk("15"));
+  }
+}
+
+// Order 4: the release script commits and its answers are lost, another client
+// takes the lock, and the release is tried again. The new owner keeps it, and
+// the first is told 1: the record holds for scripts as for commands.
+TEST(CommandAppliedOnce, AReleaseTriedAgainAfterTheLockChangedHandsKeepsTheNewOwner) {
+  const std::string release = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
+  Two two;
+  ASSERT_EQ(two.a.run({"SET", "lock", "a", "NX"}), test::ok());
+  two.a.agreed->lost.push_back({true, [&] { EXPECT_EQ(two.b.run({"SET", "lock", "b", "NX"}), test::ok()); }});
+  EXPECT_EQ(two.a.run({"EVAL", release, "1", "lock", "a"}), ":1\r\n");
+  EXPECT_EQ(two.store.value(0, "lock"), test::bulk("b"));
+}
+
+// Order 10, its first half: the key is deleted between the tries. The retry is
+// told its first result and the key stays gone: the record does not go with
+// the key.
+TEST(CommandAppliedOnce, ARetryAfterTheKeyWasDeletedLeavesItGone) {
+  Two two;
+  two.a.agreed->lost.push_back({true, [&] { EXPECT_EQ(two.b.run({"DEL", "n"}), ":1\r\n"); }});
+  EXPECT_EQ(two.a.run({"INCRBY", "n", "5"}), ":5\r\n");
+  EXPECT_EQ(two.store.value(0, "n"), test::nil());
+}
+
+// Order 11: an expiry is judged at the time the write was issued, by the clock
+// of the node that took it. A node behind finds the lock held, a node ahead
+// finds it expired; and a try made later keeps the expiry the first set.
+TEST(CommandAppliedOnce, AnExpiryIsJudgedByTheIssuingNodesClockAtItsIssue) {
+  {
+    Two two;
+    two.b.running(11s);
+    ASSERT_EQ(two.a.run({"SET", "k", "a", "NX", "PX", "10000"}), test::ok());
+    EXPECT_EQ(two.a.run({"SET", "k", "c", "NX"}), test::nil()) << "the node behind";
+    EXPECT_EQ(two.b.run({"SET", "k", "b", "NX"}), test::ok()) << "the node ahead";
+    EXPECT_EQ(two.store.value(0, "k"), test::bulk("b"));
+  }
+  for (const bool taken : {false, true}) {
+    SCOPED_TRACE(taken ? "the first try taken" : "the first try not taken");
+    Two two;
+    const auto issued = two.a.wall.unix_ms();
+    two.a.agreed->lost.push_back({taken, [&] { two.a.running(3s); }});
+    EXPECT_EQ(two.a.run({"SET", "k", "a", "NX", "PX", "10000"}), test::ok());
+    EXPECT_EQ(two.store.record(0, "k").expires_at, std::optional<uint64_t>(issued + 10'000));
+  }
+}
+
+// Order 12: a result the value does not fix. The retry is told the result
+// that was committed, and nothing more is taken: the reply is kept in the
+// record.
+TEST(CommandAppliedOnce, ARetryIsToldTheResultThatWasCommitted) {
+  for (const std::vector<std::string>& pop : {std::vector<std::string>{"SPOP", "s"}, {"EVAL", "return redis.call('SPOP', KEYS[1])", "1", "s"}}) {
+    SCOPED_TRACE(pop[0]);
+    Two two;
+    ASSERT_EQ(two.a.run({"SADD", "s", "x", "y", "z"}), ":3\r\n");
+    two.a.agreed->lost.push_back({true, {}});
+    const auto taken = two.a.run(pop);
+    ASSERT_EQ(taken.substr(0, 1), "$") << taken;
+    two.b.agreed->hear(0, "s");
+    two.b.settle();
+    EXPECT_EQ(two.b.run({"SCARD", "s"}), ":2\r\n");
+    EXPECT_EQ(two.b.run({"SISMEMBER", "s", taken.substr(taken.find("\r\n") + 2, 1)}), ":0\r\n") << "the member told is still there";
+  }
+}
+
+// The keyspace events a node pushes to a pattern subscriber, as "channel message".
+struct Heard {
+  explicit Heard(Node& node) {
+    session.id = node.database->next_client_id();
+    session.push = [this](std::string bytes) {
+      std::vector<std::string> parts;
+      for (size_t at = 0; (at = bytes.find('$', at)) != std::string::npos;) {
+        const size_t end = bytes.find("\r\n", at);
+        const size_t n = std::stoul(bytes.substr(at + 1, end - at - 1));
+        parts.push_back(bytes.substr(end + 2, n));
+        at = end + 2 + n;
+      }
+      if (parts.size() == 4 && parts[0] == "pmessage") events.push_back(parts[2] + " " + parts[3]);
+    };
+    EXPECT_EQ(node.run({"CONFIG", "SET", "notify-keyspace-events", "KEA"}), test::ok());
+    std::string out;
+    node.database->execute(session, {"PSUBSCRIBE", "__key*@*__:*"}, out, [](std::string) {});
+    node.settle();
+  }
+  std::vector<std::string> take() { return std::exchange(events, {}); }
+
+  Session session;
+  std::vector<std::string> events;
+};
+
+// Order 14: a write tried again raises one event, on the node that took it,
+// once it knows the write committed. A node that hears of the commit by notice
+// raises none, and a write whose outcome stays unknown raises none anywhere.
+TEST(CommandAppliedOnce, AWriteTriedAgainRaisesOneEvent) {
+  const std::vector<std::string> once{"__keyspace@0__:n incrby", "__keyevent@0__:incrby n"};
+  for (const std::vector<std::string>& write : {std::vector<std::string>{"INCRBY", "n", "5"}, {"EVAL", "return redis.call('INCRBY', KEYS[1], 5)", "1", "n"}}) {
+    SCOPED_TRACE(write[0]);
+    for (const bool taken : {false, true}) {
+      SCOPED_TRACE(taken ? "the first try taken" : "the first try not taken");
+      Two two;
+      Heard on_a(two.a);
+      Heard on_b(two.b);
+      two.a.agreed->lost.push_back({taken, [&] { two.pass(1s); }});
+      EXPECT_EQ(two.a.run(write), ":5\r\n");
+      EXPECT_EQ(on_a.take(), once);
+      two.b.agreed->hear(0, "n");
+      two.b.settle();
+      EXPECT_EQ(on_b.take(), std::vector<std::string>{}) << "a node that heard by notice announced it";
+    }
+    // Taken and told unknown to the database, which proposes again and finds
+    // it applied: known after all, and announced once.
+    {
+      Two two;
+      Heard on_a(two.a);
+      two.a.agreed->lost.push_back({true, {}, true});
+      EXPECT_EQ(two.a.run(write), ":5\r\n");
+      EXPECT_EQ(on_a.take(), once) << "told unknown, then found applied";
+    }
+    // Taken, and forgotten by its record before the retry: the write stands,
+    // its outcome stays unknown, and nobody announces it.
+    // A script's body is shared once it has run, by a load of its own; loaded
+    // first, the late try is the only thing that could change the store.
+    Two two;
+    if (write[0] == "EVAL") {
+      EXPECT_EQ(two.a.run({"SCRIPT", "LOAD", write[1]}), test::bulk(sha1_hex(write[1])));
+    }
+    Heard on_a(two.a);
+    Heard on_b(two.b);
+    two.unknown_after(write, [&] {
+      two.b.running(121s);
+      EXPECT_EQ(two.b.run({"INCR", "n"}), ":6\r\n");
+    });
+    EXPECT_EQ(on_a.take(), std::vector<std::string>{}) << "an unknown outcome was announced";
+    // INCR's event is "incrby", as Valkey's is.
+    EXPECT_EQ(on_b.take(), once);
+    EXPECT_EQ(two.store.value(0, "n"), test::bulk("6"));
+  }
+}
+
 // MIGRATE's removal of a key it moved is an operation too: tried late, it must
 // not take out a value written since, the same though it be.
 TEST(CommandAppliedOnce, ALateRemovalLeavesWhatWasWrittenSince) {
