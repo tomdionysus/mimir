@@ -31,11 +31,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the maintainer's re-sign. The CMake project version on develop still
   reads 0.2.3; it changes only with the coordinating session's yes (ask at
   the release, naming 0.3.0). Atomic multi-key writes are now in 0.3.0
-  (Decisions): owed first, a design addendum to the coordinating session
-  (MULTI/EXEC and WATCH through Dannan 0.15's transact(), lifting ruling
-  35's refusal; on DurableStore; named size and key-count limits; all or
-  none when a node is lost; reads inside a writing EXEC; input reading),
-  written and accepted (3a6c6cd: EXEC and multi-key EVAL through
+  (Decisions). Their design addendum is accepted
+  (`TODO/2026-12-13-0.3.0-transactions.md`, 3a6c6cd: EXEC and multi-key EVAL through
   transact(), limits 256 shards, 65,536 keys, max_value_bytes). tomcully.com
   measures its bundle import against the byte limit; if it cannot stay
   under, it and Mimir bring the choice to the coordinating session before
