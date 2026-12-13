@@ -454,7 +454,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Dannan is asked whether staged records installed by digest work on
   0.15.0 or are 0.16.0 protocol. If 0.16, the lift is held, and the site
   fits under the cap or brings its per-article fallback to the coordinating
-  session. Mimir writes no commit layer of its own.
+  session. Mimir writes no commit layer of its own. Dannan answered: in
+  Dannan it is 0.16.0 protocol (about a week; collection racing a finisher
+  is the risk). On 0.15.0 the same comes from references in Mimir's value
+  format: large values written first under their digest, the transaction
+  switching keys to references, a sweep of unreferenced blobs. The same
+  design as values over the inline limit; proposed as one held item
+  (asked). The site's import is about 100 KB (its estimate), so 0.3.0
+  needs neither. Bounds that stay: 256 parts and 4096 names per part
+  (refused by name).
 - **Everything planned is 0.3.0 unless descoped (the maintainer, through
   the coordinating session, 2026-12-13).** "for Mimir, ALL new
   functionality planned until the end of time is 0.3.0. We MIGHT descope
