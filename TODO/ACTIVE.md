@@ -44,8 +44,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (`Wants=`/`After=time-sync.target`, docs naming chrony-wait and
   systemd-time-wait-sync, read back with `systemctl show` in the package
   step), `ServerBed::wait_until` replaced by a closed-connections signal,
-  named orders 2, 3, 5, 6, 7 and 8 on Dannan 0.16.0's hold by message type
-  (the seeds loop stays until then), the one-Dannan check moved into
+  named orders 2, 3, 5, 6, 7 and 8 on Dannan's hold by message type (on
+  Dannan develop 74eb39ad, unversioned: `nodes.network().hold({type,
+  SimNetwork::Leg::request|answer, from?, to?})`, then held/release/drop/end,
+  released messages 1 ms later in send order, notifications count as
+  requests; `dannan/test/sim_hold_test.cpp`; Mimir uses it once a Dannan
+  version carrying it is served; the seeds loop stays until then), the one-Dannan check moved into
   `tools/ci.sh package`. The DurableStore contract is
   `../dagda/build/durable-contract.md`: `max_value_bytes` 256 MiB,
   `max_queued_bytes` sized to the nodes' memory, `fresh` only from Mimir's
