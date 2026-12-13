@@ -137,8 +137,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   client, never parsed loosely; CORS from the start; plugin source in
   `admin/`, built on the build servers, shipped in the deb. Its design note
   goes to the coordinating session first; the token and request readers go
-  in the input read. Tir Admin waits on nothing; tell it the scopes when the
-  plugin builds.
+  in the input read. Under `mimir:read`, CONFIG GET and the ACL list never
+  return secrets (passwords, hashes, TLS key paths, anything that signs in):
+  the API redacts them, not the plugin (Tir Admin, 2026-12-13). Tir Admin
+  waits on nothing; tell it the scopes when the plugin builds.
 - **For 0.2.4, the unit waits for clock sync** (Dagda, through the
   coordinating session, 2026-12-13): the packaged unit gets
   `Wants=time-sync.target` and `After=time-sync.target` (Wants, not
