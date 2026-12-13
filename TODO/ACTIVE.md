@@ -208,22 +208,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
        mimir_store_damaged_records, mimir_store_repairs and
        mimir_store_repair_failed. Agreements gets a fifth ctor argument,
        repair_wait (store_repair_wait 60 s; tests use 2 s).
-     - The red build is running on node-b, claim repair-red. node-b's
-       mimir-dev:trixie is now on Dannan 0.15.0 (old kept as trixie-d14).
-       Configure needs -DMIMIR_DANNAN_VERSION=0.15.0, because the old cache
-       holds 0.14.1.
-     - Implementation, half written in agreements.cpp/.h: Recovery gains
-       `damaged` (names by shard), `repair_began` and `repair_said`. Still
-       to write:
-       - finish_recovery collects the refused names;
-       - once the shards are filled, repair() runs before caught_up();
-       - repair() does catch_up of a shard's damaged names, reloads them
-         with values, decodes them into the view, then drops the shard from
-         `_unsure` and `_repair_failed` and counts a repair;
-       - repair_later() retries after 1 s within the bound. Past the bound
-         it says the failure once in the log and in `_repair_failed`, and
-         retries each repair_wait;
-       - store_health().
+     - Red seen (node-b, Dannan 0.15.0): both tests fail on the missing
+       INFO lines. node-b's mimir-dev:trixie is now on Dannan 0.15.0 (old
+       kept as trixie-d14); configure needs -DMIMIR_DANNAN_VERSION=0.15.0.
+     - Implementation written in agreements.cpp, not yet built:
+       finish_recovery collects the refused names; repair() catches up a
+       shard's damaged names, reloads and decodes them into the view, then
+       drops the shard from `_unsure` and `_repair_failed`; repair_later()
+       retries after 1 s, and past the bound says it once and retries each
+       repair_wait; store_health(). CHANGELOG and LLMS.yaml say it.
+     - Next: format, build, the cluster tests once (green), commit on
+       feature/durable-store, push.
      - No store wrapper is needed yet. The only fill of the view is in
        recover(), where the store is still not ready, so the node already
        abstains (Decisions). A fill at a ready start (DurableStore) will need
