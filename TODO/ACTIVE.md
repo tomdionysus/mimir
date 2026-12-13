@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~14:20Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~15:30Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is staged; next, the live roll.** All four packages are staged
@@ -36,22 +36,18 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   5. The restore tool and its digest command, against a fake.
   Dagda 0.9.0 is not out: write against MemoryStore behind the interface
   until DurableStore can be linked (the build servers have Dagda 0.8.2).
-- **0.3.0** (folds in 0.2.4's items): Dannan 0.15.0 (wire v3,
-  post-quantum only), Dagda's DurableStore v2, the post-quantum client TLS and
-  relaxations, MigrateClient's timer mended with a fake, the clock-sync unit
-  (`Wants=`/`After=time-sync.target`, docs naming chrony-wait and
-  systemd-time-wait-sync, read back with `systemctl show` in the package
-  step), `ServerBed::wait_until` replaced by a closed-connections signal,
-  named orders 2, 3, 5, 6, 7 and 8 on Dannan's hold by message type (on
-  Dannan develop 74eb39ad, unversioned: `nodes.network().hold({type,
-  SimNetwork::Leg::request|answer, from?, to?})`, then held/release/drop/end,
-  released messages 1 ms later in send order, notifications count as
-  requests; `dannan/test/sim_hold_test.cpp`; Mimir uses it once a Dannan
-  version carrying it is served; the seeds loop stays until then), the one-Dannan check moved into
-  `tools/ci.sh package`. The DurableStore contract is
-  `../dagda/build/durable-contract.md`: `max_value_bytes` 256 MiB,
-  `max_queued_bytes` sized to the nodes' memory, `fresh` only from Mimir's
-  own record of founding or a new node id.
+- **0.3.0's scope** (folds in 0.2.4's items; the design is the detail):
+  Dannan 0.15.0 (wire v3, post-quantum only), Dagda's DurableStore, the
+  post-quantum client TLS and relaxations, MigrateClient's timer mended with
+  a fake, the clock-sync unit (`Wants=`/`After=time-sync.target`, read back
+  with `systemctl show` in the package step), `ServerBed::wait_until`
+  replaced by a closed-connections signal, the one-Dannan check moved into
+  `tools/ci.sh package`. The store's `max_value_bytes` is the measured
+  inline limit, at most 64 MiB (the maintainer, 2026-12-13); `fresh` only
+  from Mimir's own record of founding or a new node id
+  (`../dagda/build/durable-contract.md`). After 0.3.0, on Dannan 0.16.0:
+  TellingTime onto SteppedTime's waits, and named orders 2, 3, 5, 6, 7 and 8
+  on `SimNetwork::hold` (the seeds loop stays until then).
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
@@ -78,22 +74,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   return secrets (passwords, hashes, TLS key paths, anything that signs in):
   the API redacts them, not the plugin (Tir Admin, 2026-12-13). Tir Admin
   waits on nothing; tell it the scopes when the plugin builds.
-- **0.3.0's work may start, on Dannan 0.15.0.** Dannan 0.15.0 is served
-  and checked (2026-12-13): 0.3.0's work may build against the packaged
-  0.15.0 on its feature branch, with no version step. DurableStore waits for
-  Dagda 0.9.0. Dannan's
-  answer on the client TLS port: 0.15.0's listener does all of it, and Mimir
-  sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` has no default:
-  Mimir's root passes the Suite's `crypto::TlsAlgorithms` groups
-  ("X25519MLKEM768") and signature_algorithms explicitly (empty fails the
-  build); any classical group
-  needs `tuning.classical.groups`, a `crypto::Relaxation`, which Mimir names
-  "mimir.resp.classical_groups". Left unset it is refused, and Dannan WARNs on
-  each classical handshake itself, so Mimir writes no second WARN.
-  The Suite's signature algorithms are "mldsa65". The certificate is an ML-DSA-65
-  leaf through `CertificatePaths`, made with openssl 3.5 until 0.16.0's
-  dannan-ca issues listener certificates. `Stream::group()` gives the
-  negotiated group for INFO.
+- **The client TLS port on Dannan 0.15.0** (Dannan's answer): the listener
+  does all of it and Mimir sets nothing on the OpenSSL context. The root
+  passes the Suite's `crypto::TlsAlgorithms` groups ("X25519MLKEM768") and
+  signature algorithms ("mldsa65") explicitly; a classical group needs
+  `tuning.classical.groups`, the Relaxation "mimir.resp.classical_groups",
+  refused when unset, and Dannan WARNs each classical handshake itself. The
+  certificate is an ML-DSA-65 leaf made with openssl 3.5, through
+  `CertificatePaths`. `Stream::group()` gives the negotiated group for INFO.
 - **Post-quantum direction (the maintainer, 2026-12-13, through the
   coordinating session):** everything with both ends ours goes
   post-quantum-only in the next minor release (X25519MLKEM768 or ML-KEM,
