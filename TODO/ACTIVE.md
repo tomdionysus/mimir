@@ -18,8 +18,28 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   only to live-a. Since 2026-12-12 the nodes reboot for updates at 03:00,
   03:30 and 04:00 Europe/London: while live-a reboots there is no majority,
   so writes fail; if live-a stays down, the next two reboots lose the store.
-  A guard was asked of the coordinating session (reboot only when the other
-  two are up and caught up), 2026-12-13.
+  The maintainer (2026-12-13, through the coordinating session): keep the
+  automatic reboots as they are, no guard; the risk stands until 0.3.0. What
+  a full mesh needs was sent to the coordinating session, which puts it to the
+  maintainer: TCP 16379 forwarded at live-b's and live-c's routers, and each
+  node advertising its public name (today bare host names), by the staged
+  route. tomcully.com's session: the site waits for 0.2.3 to close the
+  catch-up window, no `CLIENT STRICT ON` (the maintainer's decision); its lock
+  (`SET NX PX`, released by a script) holds across nodes.
+- **Next: the six orders forced already, each once with its rule out**
+  (`TODO/2026-12-11-named-orders.md`), one core, one job that applies each
+  change in turn, builds, runs only that order's test and puts the code back.
+  The changes, located 2026-12-13 in `build/wt-0.2.3`:
+  1. `Database::settled` (`database.cpp`): skip the `base.find` loop.
+  2. `Agreements::recover` (`cluster/agreements.cpp`): finish the recovery at
+     once (votes without catching up).
+  3. The same: `recovery->enough = 1`.
+  4. The `shard_names` route's `_space.store().load(slot, {}, true, false, ...)`:
+     leave out names only promised (the flag's meaning is to be read in
+     Dannan's `dannan/agree/agreement.h:59` first).
+  5. The same file: `after(_wait, ...)` with no wait.
+  6. `Database::install_locked`: drop `version <= known`.
+  A test still green with its rule out goes to the coordinating session.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
