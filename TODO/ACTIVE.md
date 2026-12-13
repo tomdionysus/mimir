@@ -332,7 +332,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   1. The value limit is Redis's, 512 MiB (Decisions), and it does not work
      today. Measured 2026-12-10 (COMPLETED.md): random values of 64 MiB and
      over are refused after about 20 s ("not committed within the
-     deadline"); 8 MiB works; nothing between was tried. Dannan advises
+     deadline"); 8 MiB works; nothing between was tried. Cause found by
+     Dannan (2026-12-13, develop d614ba65, for 0.16.0): its 16 MiB control
+     queue refused the 64 MiB accept; capacity's first part removes it.
+     Mimir's own part: the per-try deadline (5 s) and the write window
+     (proposal_window_ms, 15 s) grow with the value's size, the allowance
+     per byte measured by Mimir's three-node 64 MiB SET test at the 0.16.0
+     repin (Dannan's two-node run: under 4.5 s, too near 5 s). Dannan advises
      against one accept carrying the value (its cap is 256 MiB, a constant):
      put a large value into Dagda in immutable pieces, durable on a majority
      first, then commit a small record with its reference, length and digest;
