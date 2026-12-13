@@ -8,140 +8,48 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-- **The live nodes, read 2026-12-13 09:38Z (reads only, the hold lifted):**
-  all three run 0.2.1 and hold the same 133 keys (a digest of each key's
-  name, type, value and TTL, `build/export/digest_store.py`, copied to a
-  temporary directory on each node, run and removed). live-b and live-c
-  rebooted 2026-12-12 at 17:20Z and 17:23Z and caught up from live-a within a
-  minute each. The maintainer says the fault is the memory-only risk, not a
-  symptom (2026-12-13). The cluster is a star: live-b and live-c each connect
-  only to live-a. Since 2026-12-12 the nodes reboot for updates at 03:00,
-  03:30 and 04:00 Europe/London: while live-a reboots there is no majority,
-  so writes fail; if live-a stays down, the next two reboots lose the store.
-  The maintainer (2026-12-13, through the coordinating session): keep the
-  automatic reboots as they are, no guard; the risk stands until 0.3.0. What
-  a full mesh needs was sent to the coordinating session, which puts it to the
-  maintainer, who said yes (2026-12-13): they set the two forwards (TCP
-  16379 at live-b's and live-c's routers, limited to peer addresses where the
-  router allows); Mimir does the rest by the staged route. First to the
-  coordinating session: each node's config change, the order, the way back,
-  and Dannan's answer on whether a node redials a peer whose advertised
-  address changed without its own restart. Then, once the forwards are
-  confirmed: test each from the peers with a temporary listener; change and
-  restart one node at a time, never 02:45-04:30 London and never with apt or
-  dpkg running; before the next, that node caught up, DBSIZE and digests equal
-  on all three, and links to both others (`ss`, inbound_capable=true). Done
-  when every pair is linked and the digests are equal.
-  route. tomcully.com's session: the site waits for 0.2.3 to close the
-  catch-up window, no `CLIENT STRICT ON` (the maintainer's decision); its lock
-  (`SET NX PX`, released by a script) holds across nodes.
-- **The named orders for 0.2.3** (`TODO/2026-12-11-named-orders.md`):
-  - The six forced already: each red with its rule out (node-c, 2026-12-13
-    09:44-09:47Z).
-  - Orders 1, 4, 10 (first half), 11 and 12 are written in
-    `command_applied_once_test.cpp` (worktree `build/wt-0.2.3`, uncommitted),
-    on its `Two` bed. Each is green on the code as it is and red with its rule
-    out (2026-12-13, about 09:55Z). The variants are in `build/mutants/1`
-    (no record lookup), `7` (a deleted key's record cleared) and `8` (the
-    expiry on the live clock). The coordinating session accepted the results.
-  - Order 14 (`AWriteTriedAgainRaisesOneEvent`): the told-flag case, kept by
-    the coordinating session's condition, asserts :5 with one event. The real
-    unknown case (taken, then forgotten after b's write 121 s on, stepped)
-    raises nothing on a, and b raises its own `incrby` (Valkey's event for
-    INCR). Its EVAL form loads the body first: EVAL shares its body by a
-    SCRIPT LOAD of its own after the write, which otherwise changes the store
-    after the snapshot. Green as it is and red with variant 9 (node-c,
-    2026-12-13 10:03Z). All six orders are committed as 08fab36 on
-    `feature/catch-up-reads`. The coordinating session accepted order 14 and
-    asked for one more assertion: in the EVAL case the script cache holds the
-    body exactly once after the retry.
-  - The assertion is done: green once on node-c, committed as 718eda1. The
-    input-handling read and the need_whole reading went to the coordinating
-    session, which accepted both (held accepts included).
-  - **In progress, the park() mend (the coordinating session, 2026-12-13: in
-    0.2.3, before the gate).** `server.cpp` park() casts a double count of
-    seconds to steady_clock nanoseconds. block_timeout allows up to
-    LLONG_MAX/1000 s, so the cast overflows (undefined; it saturates on
-    aarch64). The mend:
-    1. Server takes `const dannan::contract::TimeSource&`. The root passes
-       `steady_time_source()`, as it passes `system_wall_clock()`.
-    2. park() waits with Dannan's `TimeWait`, not a raw asio timer.
-    3. Before any cast, the double is checked against the largest whole-second
-       count the clock can still reach from now(). At or above it means no
-       timeout. No arbitrary cut: a 400-day BLPOP waits 400 days. The parse
-       bounds stay as Valkey's.
-    4. `LocalAgreements` gets a `votes` switch.
-    5. server_test, on a `SteppedTime`: park for LLONG_MAX/1000 s, step a year,
-       still parked (a push wakes it with the element). Repeat at the boundary
-       count. Do the same for XREADGROUP BLOCK, and XREAD BLOCK on a node that
-       is catching up. Also 400 days stepped 399 (parked) and 401 (answered
-       null).
-    6. Red run: that test built with `-fsanitize=float-cast-overflow`, the
-       clamp taken out (a variant). Then green with it, once each.
-    Written, uncommitted in `build/wt-0.2.3`: `timeout_at(now, seconds)` in
-    server.h (zero or less, or at or past the clock's whole-second reach
-    from now, is no timeout), park() on TimeWait, the root on
-    `steady_time_source()`, the 0.05 s test stepped, and the two new tests
-    `ATimeoutPastWhatTheClockCanCountNeverRunsOut` and
-    `ALongTimeoutRunsItsFullLength`. Each covers BLPOP, XREADGROUP, and
-    XREAD on a node that is catching up. Red (UBSan: "9.22337e+24 is outside the range of representable
-    values of type 'long int'", variant 10) and green (Server.* 18/18,
-    mimir-node built) on node-c, 2026-12-13 10:15-10:25Z; committed on
-    `feature/catch-up-reads`. The runs were (`build/orders-out6.sh`: UBSan float-cast-overflow, a
-    build of its own in /t/build-ci/ubsan, variant 10 = the reach check out,
-    log /root/mimir-work/park1.log, claim park1). Then: commit on
-    `feature/catch-up-reads`; report to the coordinating session, naming
-    MigrateClient's own raw steady_timer (server.cpp, a pre-existing IoC
-    breach, not mended here); the gate once with the -fsigned-char run.
-    The parked wait is a condition, not a poll: `TellingTime` in
-    server_test wraps the SteppedTime and signals on reads and watches (the
-    coordinating session asks Dannan for a watcher-added signal in
-    SteppedTime 0.16.0, after which it can go).
-- **0.2.3 released on GitHub (2026-12-13):** the gate passed once, every
-  step (COMPLETED.md); squashed onto develop as 51df872, main fast-forwarded,
-  annotated tag 0.2.3, all pushed to origin (not the forge: its hold). Then
-  5e18bc2 on develop: `deb.yml` takes a `dannan` input, installs exactly it,
-  and fails if the package's Depends asks for another; docs/packaging.md says
-  so. Packages, both against Dannan 0.14.2 (what the live nodes run):
-  arm64 on node-b (claim `pkg`, `build/pkg-0.2.3-arm64.sh`, log and debs in
-  `/root/mimir-work/pkg-0.2.3/`, `done` when finished); amd64 GitHub run
-  49116847610 (the maintainer approved this one run). arm64's first build passed
-  (490 passed, 34 skipped, Depends right) but lost its debs: node-b's docker
-  remaps users and `out` was not opened (`chmod a+rwX`); the wrapper now
-  opens it and the build runs once more. amd64's run has finished. Next: check both
-  sha256s and Depends, stage all four unsigned in
-  `../tomcully-apt/incoming/mimir/0.2.3/`, record in COMPLETED.md, and send
-  the coordinating session the sha256s, the package-build test counts and
-  the input-handling read (park()'s timeout, the catching-up reads; the
-  cluster record's decoder is unchanged since 0.2.2, `mimir/cluster/`
-  untouched, and was fuzzed again). For 0.2.4: move the one-Dannan check
-  into `tools/ci.sh package` so the arm64 side needs no wrapper.
-- **Post-quantum direction (the maintainer, 2026-12-13, through the
-  coordinating session):** everything with both ends ours goes
-  post-quantum-only in the next minor release (X25519MLKEM768 or ML-KEM,
-  ML-DSA, through Dannan's ports), certificates we run go to ML-DSA, each
-  fallback a named Relaxation (WARN on use, a setting that refuses it, a
-  retirement step). The inventory was accepted for 0.3.0 as written
-  (2026-12-13): every relaxation refused by default, retired in 0.4.0;
-  MigrateClient's raw timer mended in the same change, with its fake in a
-  test; the registrar's TLS client is the claim board's work, in the
-  coordinating session's plan; mimir.service stays reserved to it.
-- **0.3.0's design, may start; builds wait.** It depends on (1) Dannan
-  0.15.0 being served from apt (signed, not yet copied; build nothing
-  against it until the coordinating session says so) and (2) Dagda's
-  DurableStore release (v2, after 0.8.6), which persistence needs. Dannan's
-  answer on the client TLS port: 0.15.0's listener does all of it, and Mimir
-  sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` has no default:
-  Mimir's root passes the Suite's `crypto::TlsAlgorithms` groups
-  ("X25519MLKEM768") and signature_algorithms explicitly (empty fails the
-  build); any classical group
-  needs `tuning.classical.groups`, a `crypto::Relaxation`, which Mimir names
-  "mimir.resp.classical_groups". Left unset it is refused, and Dannan WARNs on
-  each classical handshake itself, so Mimir writes no second WARN.
-  The Suite's signature algorithms are "mldsa65". The certificate is an ML-DSA-65
-  leaf through `CertificatePaths`, made with openssl 3.5 until 0.16.0's
-  dannan-ca issues listener certificates. `Stream::group()` gives the
-  negotiated group for INFO.
+State at 2026-12-13 ~14:20Z. Version steps (tags, bumps, packages, staging,
+announcements) wait for the coordinating session's fresh yes (Decisions).
+
+- **In progress: the site's handling of LOADING** (the coordinating session
+  asked, 2026-12-13). The code has been read (the site's tree is read-only to
+  Mimir). In `tomcully.com` `src/store/redis_store.cpp`, an error reply
+  becomes `Result::failure("LOADING ...")`. No retry and no wait: it answers
+  at once, well inside the 2000 ms deadline. `store.h:70` says a failure is
+  answered 503; `public_routes.cpp:204-209` writes 503
+  `store_unavailable`, "the site cannot answer at the moment", no-store,
+  never cached. A page already in the page cache is still served (looked up
+  before any read). Under 0.2.1, an empty read is a success with nothing,
+  read as "not found". A forced test out of the site's tree,
+  `build/site-loading/loading_test.cpp` (the site's own redis_store.cpp
+  against a fake RESP3 node: LOADING as 0.2.3, empty as 0.2.1), is built and
+  run once on node-d (claim `siteload`, log
+  `/root/mimir-work/site-loading/run.log`). Next: read the result, release
+  the claim, report to the coordinating session (retries, waits, what a
+  visitor sees, and what should change and in whose repository: a short
+  Retry-After on the 503 would be the site's), and record it.
+- **0.2.3 is staged; next, the live roll.** All four packages are staged
+  unsigned in `../tomcully-apt/incoming/mimir/0.2.3/`; the coordinating
+  session has the sha256s and sent the signing alert. Rolling 0.2.3 onto the
+  live nodes needs three things: the packages signed and served, Mimir's
+  check of the served packages (InRelease, the four sha256s, Depends
+  libdannan0.14 0.14.2), and the maintainer's go through the coordinating
+  session. Bring the plan then: one node at a time outside 02:45-04:30
+  London, a board note, Ilmarinen told, each node's catch-up time, LOADING
+  (never an empty read) seen during catch-up, and the digest equal
+  afterwards (`build/mesh-digest.sh`).
+- **0.3.0** (folds in 0.2.4's items): Dannan 0.15.0 (wire v3,
+  post-quantum only), Dagda's DurableStore v2, the post-quantum client TLS and
+  relaxations, MigrateClient's timer mended with a fake, the clock-sync unit
+  (`Wants=`/`After=time-sync.target`, docs naming chrony-wait and
+  systemd-time-wait-sync, read back with `systemctl show` in the package
+  step), `ServerBed::wait_until` replaced by a closed-connections signal,
+  named orders 2, 3, 5, 6, 7 and 8 on Dannan 0.16.0's hold by message type
+  (the seeds loop stays until then), the one-Dannan check moved into
+  `tools/ci.sh package`. The DurableStore contract is
+  `../dagda/build/durable-contract.md`: `max_value_bytes` 256 MiB,
+  `max_queued_bytes` sized to the nodes' memory, `fresh` only from Mimir's
+  own record of founding or a new node id.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
@@ -168,99 +76,48 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   return secrets (passwords, hashes, TLS key paths, anything that signs in):
   the API redacts them, not the plugin (Tir Admin, 2026-12-13). Tir Admin
   waits on nothing; tell it the scopes when the plugin builds.
-- **For 0.2.4, the unit waits for clock sync** (Dagda, through the
-  coordinating session, 2026-12-13): the packaged unit gets
-  `Wants=time-sync.target` and `After=time-sync.target` (Wants, not
-  Requires: if sync never comes the node still starts, and its clock-offset
-  refusal guards it). The package enables no wait service; docs/packaging.md
-  says to enable chrony-wait.service (chrony) or
-  systemd-time-wait-sync.service (timesyncd). The package step reads the
-  ordering back with `systemctl show`. Live nodes take it at the next
-  deploy, not before.
-- **For 0.2.4, polls to move onto conditions** (the coordinating session,
-  2026-12-13): `ServerBed::wait_until` (server_test.cpp, a 1 ms sleep up to
-  5000 times) waits for connections to close, in ~ServerBed after
-  close_all() and in `CloseAllFinishesEveryConnection`. Give the Server a
-  closed-connections signal and remove wait_until.
-  - Then 0.2.3's gate once on Dannan 0.14.1 (with one `-fsigned-char` run). 0.2.3's notes say that Mimir sends whole
-    values only and its changes are repeatable, so Dannan's need_whole fault
-    (0.10.0 to 0.14.2) cannot reach it, and that Mimir takes the mend at 0.15.0.
-  - Orders 2, 3, 5, 6, 7 and 8 are owed to 0.2.4, on Dannan 0.16.0's hold by
-    message type on `SimNetwork` (see Decisions, 2026-12-13). The seeds loop
-    stays in `cluster_sim_test.cpp` until then.
-- **0.3.0's store:** Dagda's DurableStore contract, version 2, is in
-  `../dagda/build/durable-contract.md` (read only). It takes the node's Suite,
-  is built on Dannan 0.15.0, and comes after Dagda 0.8.6. Set
-  `max_value_bytes` to 256 MiB and size `max_queued_bytes` to the nodes'
-  memory (up to 3 x max_value_bytes at work). Set `fresh` only from Mimir's
-  own record of founding the space or of a new node id.
-- **Mesh, in progress (go from the coordinating session, 2026-12-13;
-  classical-encrypted Dannan links accepted until 0.3.0):** before, 133 keys
-  and one digest (d23cf490...) on all three, every peer reaching every other on
-  16379. live-b: `advertise:` added (backup `config.yaml.pre-mesh-2026-12-13`
-  beside it), restarted 13:45:15Z; live-c dialled it at once; afterwards 133
-  keys, the same digest on all three; one WARN (bbr unavailable, as before).
-  Next: live-c the same way, then the links and digests on all three, and the
-  results per node to the coordinating session. Way back per node: restore
-  the backup, restart that node. `build/mesh-digest.sh` prints the digests.
-- **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
-  apt for arm64 and amd64, signed by the maintainer. All three live nodes run
-  it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
+- **0.3.0's design, may start; builds wait.** It depends on (1) Dannan
+  0.15.0 being served from apt (signed, not yet copied; build nothing
+  against it until the coordinating session says so) and (2) Dagda's
+  DurableStore release (v2, after 0.8.6), which persistence needs. Dannan's
+  answer on the client TLS port: 0.15.0's listener does all of it, and Mimir
+  sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` has no default:
+  Mimir's root passes the Suite's `crypto::TlsAlgorithms` groups
+  ("X25519MLKEM768") and signature_algorithms explicitly (empty fails the
+  build); any classical group
+  needs `tuning.classical.groups`, a `crypto::Relaxation`, which Mimir names
+  "mimir.resp.classical_groups". Left unset it is refused, and Dannan WARNs on
+  each classical handshake itself, so Mimir writes no second WARN.
+  The Suite's signature algorithms are "mldsa65". The certificate is an ML-DSA-65
+  leaf through `CertificatePaths`, made with openssl 3.5 until 0.16.0's
+  dannan-ca issues listener certificates. `Stream::group()` gives the
+  negotiated group for INFO.
+- **Post-quantum direction (the maintainer, 2026-12-13, through the
+  coordinating session):** everything with both ends ours goes
+  post-quantum-only in the next minor release (X25519MLKEM768 or ML-KEM,
+  ML-DSA, through Dannan's ports), certificates we run go to ML-DSA, each
+  fallback a named Relaxation (WARN on use, a setting that refuses it, a
+  retirement step). The inventory was accepted for 0.3.0 as written
+  (2026-12-13): every relaxation refused by default, retired in 0.4.0;
+  MigrateClient's raw timer mended in the same change, with its fake in a
+  test; the registrar's TLS client is the claim board's work, in the
+  coordinating session's plan; mimir.service stays reserved to it.
+- **Bugs to show by a test, read in the code and not reproduced, both older
+  than 0.2.2:** (1) in a cluster, MIGRATE answers OK even when the agreement
+  to remove the moved key failed, leaving it on both sides; (2) in an EXEC
+  that writes, DBSIZE, KEYS, SCAN and RANDOMKEY answer for the transaction's
+  named keys alone (`Database::run_locked`).
+- **GitHub CI on develop and main** (`build/github-ci-order.md`; draft
+  `build/github-ci/ci.yml`): run it in a trixie container on a claimed build
+  server, land it on develop, watch the first run; fix the comment in
+  `tools/ci.sh` saying there is no hosted CI; current major versions of the
+  checkout and upload actions, in `deb.yml` too.
 - **On 2026-12-18, after 12:10Z: delete every export** in `build/export/`
   (`tomcully-*.json`), the maintainer's decision of 2026-12-11, and tell them.
-  Then there is no backup until 0.3.0; a fresh one is asked for again.
-- **0.2.2 waits for the maintainer to sign and publish it,** which waits for the
-  live nodes' swap; the coordinating session asks the maintainer then. Tagged 2026-12-11,
-  `develop` and `main` at ea34039, on GitHub and the forge.
-  All four packages are staged unsigned; the record is in COMPLETED.md. Then:
-  1. Delete `feature/applied-once` from the forge when its hold ends; it is
-     checked, bundled and gone from GitHub.
-  2. Which version goes live next the coordinating session settles; the
-     install needs the maintainer's word.
-- **0.2.3, straight after 0.2.2 and alone (decided by the coordinating session,
-  2026-12-11):** a plain read on a node catching up answers empty for a key the
-  cluster holds, a wrong answer. While it catches up, a read naming keys takes
-  the path `CLIENT STRICT ON` already has (`Database::read_strictly`, a
-  majority), and a read that cannot (SCAN, KEYS, DBSIZE, RANDOMKEY, an EXEC
-  that only reads, a script declaring no key) is refused with LOADING. Tests
-  first, seen failing. The limit on one key moves to 0.2.4.
-- **After 0.2.4, with a test first:** in a cluster MIGRATE answers OK even
-  when the agreement to remove a moved key failed (a clock refused, no
-  majority), so the key is left on both sides and the client is not told.
-  Read from the code, not reproduced; older than 0.2.2.
-- **Waits on others or on cores:**
-  - 0.2.3's branch is `feature/catch-up-reads`, on ea34039, local, in
-    `build/wt-0.2.3`. Its five tests in `cluster_space_test.cpp` were run once
-    on 3263131 (node-c, 2026-12-11) and all five failed as they should: a node
-    catching up answered nil, 0 and empty lists from its own view, with a
-    majority or without one, and a strict `XREAD BLOCK` was answered at once
-    with no bytes. The fix is written and formatted there (documents with it), with two more
-    tests in `command_agreement_test.cpp`: a strict blocking read's timeout,
-    and what a node catching up refuses. Both were seen failing for those
-    reasons on ea34039's `database.cpp` and `database.h`, once, on node-b,
-    2026-12-11. On the fix, `ClusterDatabase.*:CommandAgreement.*` passed
-    once, 51 of 51, on node-c, 2026-12-13. Next, in order: each of the six
-    orders forced already, once with its rule out
-    (`TODO/2026-12-11-named-orders.md` names the change for each); the orders
-    to write; the gate. node-c has the release build of the tree before the
-    fix (`build/dev-run.sh`).
-  - To be shown by a test after 0.2.3, read in the code and not reproduced: in
-    an EXEC that writes, `DBSIZE`, `KEYS`, `SCAN` and `RANDOMKEY` run on the
-    agreement's own keyspace (`Database::run_locked`), which holds only the keys
-    the transaction names, so they answer for those keys alone. Older than
-    0.2.2, and the same on every node.
-  - GitHub CI on develop and main, which must pass (the maintainer, through
-    the coordinating session; its order is `build/github-ci-order.md`).
-    Drafted, not run: `build/github-ci/ci.yml`. Run its commands in a
-    debian:trixie container on a claimed build server, then land it on
-    develop, watch the first run and report. Change the comment in
-    `tools/ci.sh` that says there is no hosted CI, and take the current major
-    versions of the checkout and upload actions, in `deb.yml` too (v4 of both
-    warn about Node.js 20).
-  - amd64 packages of every release (the same; `build/intel-packages-order.md`):
-    0.2.0 and 0.2.1 are on apt, 0.2.2 is staged. Each release's run of the
-    workflow is asked of the maintainer. README and
-    docs/packaging.md were checked against that: right as they are.
+- **Live nodes:** all three run 0.2.1, 133 keys, digest d23cf490..., full
+  mesh on 16379 since 2026-12-13 13:50Z (COMPLETED.md). Nightly reboots at
+  03:00, 03:30 and 04:00 London stay (the maintainer); the memory-only risk
+  stands until 0.3.0.
 - **No push to the forge** until the coordinating session lifts the hold. It
   released one push, made 2026-12-11, 14:51Z: `develop`, `main`,
   `feature/checkpoints` (5143933) and the tag 0.2.2. When the hold ends: push
@@ -269,11 +126,9 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **No live node is restarted or upgraded without the maintainer's word**,
   and never two at once. If one restarts by itself, tell the coordinating
   session at once and compare that node's keys with the other two before any
-  repair is written. Caught up is `INFO persistence` with exactly
-  `mimir_catching_up:0`; 53 s on the live nodes.
-  live-b and live-c reach each other only by a connection set up through
-  live-a, the one node reachable from outside: before live-a stops, `ss` must
-  show it established. live-b resolves names through a public
+  repair is written. Caught up is the log line "caught up with the cluster"; about 100 s on
+  the live nodes (2026-12-13).
+  Every pair has its own link since the mesh (2026-12-13). live-b resolves names through a public
   resolver since 2026-12-11 (the maintainer's change), so the apt repository
   answers there.
   The steps and tools for the next install: `build/live-install/`.

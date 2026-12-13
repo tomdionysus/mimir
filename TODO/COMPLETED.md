@@ -2,6 +2,54 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: the live mesh
+
+The coordinating session gave the go, and accepted classical-encrypted
+Dannan links until 0.3.0. Ilmarinen was told first; board notes were posted
+before and after.
+- Before (13:44Z): 133 keys and one digest (d23cf490..., `build/mesh-digest.sh`)
+  on all three; every peer reached every other's 16379; no apt or dpkg
+  running.
+- live-b: `advertise:` added (backup `config.yaml.pre-mesh-2026-12-13`
+  beside it), restarted 13:45:15Z, caught up 13:46:53Z.
+- live-c: the same, restarted 13:50:06Z, caught up 13:51:45Z. It dialled
+  both peers at once.
+- live-a: not touched.
+- After (13:52Z): 133 keys, the same digest on all three; every pair linked
+  (2 sockets each, control and data lanes); NRestarts 0. One WARN on each
+  restarted node: bbr unavailable, as before (accepted).
+- Finding: 0.2.1 answers a restarted node's local reads from an empty
+  keyspace for about 100 s while it catches up (live-c showed 0 keys at
+  13:51). Nothing was lost; the digest is unchanged. 0.2.3 answers LOADING
+  instead. Reported to the coordinating session, with the roll of 0.2.3 as
+  the recommendation.
+- Way back, per node: restore the backup and restart that one node.
+
+## 2026-12-13: 0.2.3 released on GitHub, packages staged
+
+- Squashed onto develop as 51df872 (tree identical to c82ffbb on
+  `feature/catch-up-reads`); main fast-forwarded; annotated tag 0.2.3; all
+  pushed to origin, not to the forge (its hold).
+- 5e18bc2 on develop: `deb.yml` takes a `dannan` input, installs exactly it,
+  and fails if the package's Depends asks for another; docs/packaging.md
+  says so.
+- Packages from the tag (51df8723), both against Dannan 0.14.2, Depends
+  `libdannan0.14 (>= 0.14.2)` checked:
+  - arm64 on node-b (`build/pkg-0.2.3-arm64.sh`): 524 tests, 490 passed, 34
+    skipped. The first build passed the same but lost its debs: node-b's
+    docker remaps users and `out` was not opened; the wrapper now runs
+    `chmod a+rwX` on it, and the second build gave the same counts.
+  - amd64, GitHub run 49116847610 (the maintainer approved it), checked out
+    at refs/tags/0.2.3, HEAD 51df8723: 524 tests, 490 passed, 34 skipped.
+  - sha256: mimir arm64 7bce7e63...c98769, dbgsym arm64 26307989...bf8a8,
+    mimir amd64 0228107b...6c9d4, dbgsym amd64 644f44f8...207f6.
+- Staged unsigned in `../tomcully-apt/incoming/mimir/0.2.3/`. The
+  coordinating session matched the sha256s, accepted the provenance, the
+  counts and the input read, and sent the signing alert.
+- What came before the gate (the named orders 1, 4, 10, 11, 12 and 14, the
+  park() mend with its red UBSan run and green run, the catch-up reads) is
+  in the gate's entry below and in `build/resume-old-2026-12-13.md`.
+
 ## 2026-12-13: 0.2.3's gate, each step once
 
 At 978c9be on `feature/catch-up-reads` (the catch-up reads, the park()
