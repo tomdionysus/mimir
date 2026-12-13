@@ -108,12 +108,40 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      token check is answered (Decisions).
   1d. The 0.15.0 move is done and pushed (4e69440, IoC check 0f00f0b,
      feature/durable-store; full suite on node-a 531 ran, 497 passed, 34
-     Differential skipped, 0 failed). Next in order: the command table against
-     Valkey 8.1.1's COMMAND LIST and COMMAND DOCS (in progress: a probe,
-     build/cmd-probe.sh, takes COMMAND DOCS as JSON from Valkey 8.1.1 and a
-     one-node mimir-node in one container on node-a, then a diff of commands,
-     subcommands and argument tokens); GitHub CI; the active store
-     repair; then the transactions.
+     Differential skipped, 0 failed). Next in order: GitHub CI; the active
+     store repair; then the transactions.
+  1g. The command table against Valkey 8.1.1, probed 2026-12-13
+     (build/cmd-probe.sh and cmd-probe2.sh, one container on node-a; the
+     dumps are in build/cmd-probe/). Commands: Valkey's 242 all present,
+     plus MIMIR. Subcommands: Valkey's 137 all answer except MEMORY STATS.
+     Argument tokens added in 7.x and 8.x: all present except SET IFEQ
+     (already a known gap). COMMAND INFO is where the gaps are, and they
+     matter to clients that take key positions from it:
+     - no key specs (element 8) on 180 commands, and no subcommand entries
+       (element 9) on any container command;
+     - movablekeys missing on the 25 commands where Valkey derives it from
+       key specs (EVAL family, FCALL family, the MPOP and Z-set
+       set-operation families, SINTERCARD, XREAD, XREADGROUP, MIGRATE);
+     - first, last and step: GEORADIUS, GEORADIUSBYMEMBER, SORT and SORT_RO
+       give 0 0 0 where Valkey gives 1 1 1; OBJECT, XGROUP and XINFO give
+       2 2 1 where Valkey, a container, gives 0 0 0;
+     - container flags are the union of their subcommands' (CONFIG adds
+       admin, loading, noscript and stale; MEMORY, OBJECT and XINFO add
+       readonly; XGROUP adds write; SCRIPT and FUNCTION add noscript), where
+       Valkey's container carries only its own;
+     - flags otherwise: EXEC says skip_slowlog where 8.1 says
+       skip_commandlog; MULTI and WATCH lack no_multi; WAIT and WAITAOF lack
+       blocking; ECHO lacks loading and stale; EVAL, EVALSHA, FCALL, PFCOUNT,
+       PUBLISH and SPUBLISH say may_replicate, which Valkey does not;
+     - request and response tips missing on 42 commands.
+     COMMAND DOCS answers an empty map on purpose (connection.cpp: Valkey's
+     text is not copied). The argument structure without the summaries is
+     not Valkey's text and could be served; a question for the maintainer
+     through the coordinating session. Smaller: CLIENT NO-EVICT, CLIENT
+     NO-TOUCH and MEMORY USAGE with no argument say "syntax error" where
+     Valkey reports the wrong number of arguments. The fix: one table change,
+     key specs, tips and subcommand rows written from Valkey's documented
+     specification, tests first. It is placed after GitHub CI.
   1e. Four design drafts in build/designs/, all written and reviewed:
      m5-keyspace-view (views converge on Dannan's notices and anti-entropy; a
      shard not whole here paged from a replica; strict reads need
