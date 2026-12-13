@@ -152,9 +152,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      limits set out against Valkey's. The gate is a test client, the
      differential check against Valkey 8.1.1, and valkey-cli -c and
      valkey-cli --cluster check on three nodes driven from GoogleTest, with
-     a membership change mid-run. redis-py RedisCluster waits on the
-     maintainer's exception to "No Python tests" (asked through the
-     coordinating session). Shard-aligned slot ranges are a later
+     a membership change mid-run. redis-py RedisCluster is in the gate too,
+     run as a subprocess (the maintainer's exception, Decisions). Shard-aligned slot ranges are a later
      speed-up, not part of M15. The design, Mimir only, for 0.3.0:
      - every node derives one slot map from the agreed membership, the
        slots split evenly in node-id order and the other members as
@@ -497,6 +496,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-13, the maintainer through the coordinating session, on M15's
+  gate.** redis-py's RedisCluster (Debian's python3-redis) is allowed in the
+  M15 gate as an external client: GoogleTest runs it as a subprocess, as it
+  runs valkey-cli, with only a short driver script in the tree and no
+  Python test code. An exception to "No Python tests" for this use only;
+  CLAUDE.md is unchanged. Also ruled the same day: COMMAND DOCS serves the
+  full argument structure with summaries in Mimir's own words (1g). Reason:
+  a real cluster client proves more than a client written for the test.
 - **2026-12-13, the maintainer, on M2 and M5 (asked from this session).**
   (1) Ruling 36 is rescinded: a script may touch and write keys it did not
   declare, as on standalone Valkey 8, by footprint closure inside
