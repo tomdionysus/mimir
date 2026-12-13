@@ -2,6 +2,26 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: the store repair
+
+- A damaged stored record is repaired from a majority before the node votes
+  (acc839a, feature/durable-store). The view's fill leaves out a record
+  that does not decode; repair() catches up its names with Dannan's
+  catch_up, reloads and decodes them, then the node votes. Past
+  store_repair_wait (60 s) a repair not done is logged as ERROR at every
+  try, named in INFO persistence (mimir_store_repair_failed) and retried
+  each store_repair_wait, the node abstaining meanwhile. INFO persistence
+  counts mimir_store_damaged_records and mimir_store_repairs. The
+  coordinating session confirmed the reading of the bound.
+- Tests ADamagedRecordInTheStoreIsRepairedFromAMajority and
+  ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid replace the
+  step-2 test. Seen red on node-b (both on the missing INFO lines).
+- Finding: recovery's catch-up writes every name the others hold whole
+  before the fill, so damage present at restart is healed there; the first
+  test therefore models a store that misses one write.
+- Gate: the cluster suites once on node-b, mimir-dev:trixie (now Dannan
+  0.15.0), -j2: 87 ran, 87 passed.
+
 ## 2026-12-13: Dannan 0.15.0, the IoC check, the four gap designs, LLMS.yaml
 
 - The move to Dannan 0.15.0 (4e69440, feature/durable-store). The root

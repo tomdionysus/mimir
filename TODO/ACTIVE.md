@@ -195,36 +195,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      slot), catch_up the damaged slot's names, ready() true. The first half
      leaves the damaged bytes in the acceptor state, so they can still win a
      prepare: a defect the second half closes, its test first.
-     In progress (2026-12-13, feature/durable-store, wt-durable): the
-     second half. Where it sits:
-     - The red tests are written (uncommitted in wt-durable):
-       ADamagedRecordInTheStoreIsRepairedFromAMajority and
-       ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid. They replace
-       the step-2 test, whose assertions they keep. The fake store's damage
-       now shows on every load with values; a keep over the name clears it,
-       unless it sticks. Snapshot of the red tree: build/repair-red/.
-     - Interface in place: command::Agreements::StoreHealth (damaged
-       records, repairs, repair_failed). INFO persistence prints
-       mimir_store_damaged_records, mimir_store_repairs and
-       mimir_store_repair_failed. Agreements gets a fifth ctor argument,
-       repair_wait (store_repair_wait 60 s; tests use 2 s).
-     - Red seen (node-b, Dannan 0.15.0): both tests fail on the missing
-       INFO lines. node-b's mimir-dev:trixie is now on Dannan 0.15.0 (old
-       kept as trixie-d14); configure needs -DMIMIR_DANNAN_VERSION=0.15.0.
-     - Implementation written in agreements.cpp, not yet built:
-       finish_recovery collects the refused names; repair() catches up a
-       shard's damaged names, reloads and decodes them into the view, then
-       drops the shard from `_unsure` and `_repair_failed`; repair_later()
-       retries after 1 s, and past the bound says it once and retries each
-       repair_wait; store_health(). CHANGELOG and LLMS.yaml say it.
-     - Next: format, build, the cluster tests once (green), commit on
-       feature/durable-store, push.
-     - No store wrapper is needed yet. The only fill of the view is in
-       recover(), where the store is still not ready, so the node already
-       abstains (Decisions). A fill at a ready start (DurableStore) will need
-       one.
-     - Later: kept-aside bytes (16 at most, 1 MiB each, a debug command),
-       and LOADING naming the failed repair.
+     Second half done (acc839a, feature/durable-store): the repair, green,
+     in COMPLETED. Recovery's own catch-up already writes every name the
+     others hold whole, so damage on disk at restart is healed there unseen;
+     the repair takes what that misses. Still to do here: kept-aside bytes
+     (16 at most, 1 MiB each, a debug command), and LOADING naming the
+     failed repair. A fill at a ready start (DurableStore) will need a store
+     wrapper.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
