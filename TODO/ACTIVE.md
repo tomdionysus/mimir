@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~18:15Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~19:30Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
@@ -120,9 +120,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      Dannan tree is develop, past 0.15.0); its fixtures give RootPorts,
      load_cluster_key and StandardSuite (crypto/openssl/standard.h).
      Manannan's daemon/node.cpp is a sibling root already on 0.15.0.
-  1e. Four design drafts being written by helpers into build/designs/
-     (m2-script-keys, m3-flush-swap-move, m4-write-rate, m5-keyspace-view):
-     review each, then bring them to the coordinating session before code.
+     Since: cluster_space_test's fixture owns a StandardSuite, RootPorts, a
+     written cluster key and a sink and Ports per node; cluster_store_test's
+     agreements take a steady time source. Left before the all-targets
+     build: command_agreement_test (a SystemWallClock member), server_test
+     (a NullSink object, StreamListener with a time source), then the root.
+  1e. Four design drafts by helpers in build/designs/ (m2-script-keys,
+     m3-flush-swap-move, m4-write-rate, m5-keyspace-view): review each, then
+     bring them to the coordinating session before code. M5 is in: plain
+     whole-keyspace reads converge on Dannan 0.15.0's own notices and
+     anti-entropy (replacing Mimir's best-effort notice); a shard not whole
+     here is paged from a replica over a new bounded route; strict reads need
+     one Dannan call (a majority's page of a slot's names); proposes an
+     overlay, not the addendum's refusal, inside a writing EXEC (reopens a
+     ruling: the maintainer's). M2, M3 and M4 still being written.
+  1f. The rest of the audit's gaps: M1 (multi-key writes) goes with the
+     transaction step; M6 to M14 follow the transactions, in table order
+     (build/cap-audit-2026-12-13.md), each test first.
   2. The disk view reader (section 3a). First half done, b4e1298: a record
      that does not decode is refused, its shard logged and kept unsure,
      named reads of it strict, whole-view reads LOADING (test
