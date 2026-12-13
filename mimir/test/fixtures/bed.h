@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/stepped_time.h"
 #include "mimir/command/database.h"
 #include "mimir/test/fixtures/local_agreements.h"
@@ -24,7 +25,9 @@
 namespace mimir::test {
 
 struct Bed {
-  explicit Bed(command::DatabaseSettings settings = {}) : database(wall, settings_with(agreements, time, std::move(settings))) { session = make_session(); }
+  explicit Bed(command::DatabaseSettings settings = {}) : database(wall, settings_with(agreements, time, entropy, std::move(settings))) {
+    session = make_session();
+  }
   Bed(const Bed&) = delete;
   Bed& operator=(const Bed&) = delete;
 
@@ -32,15 +35,17 @@ struct Bed {
   std::shared_ptr<LocalAgreements> agreements = std::make_shared<LocalAgreements>(io);
   dannan::test::SteppedWall wall;
   dannan::contract::SteadyTimeSource time;
+  dannan::test::SeededEntropy entropy{1};
   command::Database database;
   command::Session session;
 
-  // The settings with this bed's agreements, and its time source unless they
-  // name one.
+  // The settings with this bed's agreements, and its time source and entropy
+  // unless they name their own.
   static command::DatabaseSettings settings_with(std::shared_ptr<LocalAgreements> agreements, const dannan::contract::TimeSource& time,
-                                                 command::DatabaseSettings settings = {}) {
+                                                 dannan::crypto::Entropy& entropy, command::DatabaseSettings settings = {}) {
     settings.agreements = std::move(agreements);
     if (!settings.time) settings.time = &time;
+    if (!settings.entropy) settings.entropy = &entropy;
     return settings;
   }
 

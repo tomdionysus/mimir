@@ -26,11 +26,16 @@
 #include <vector>
 
 #include "dannan/agree/memory_store.h"
+#include "dannan/crypto/openssl/standard.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/node_identity.h"
 #include "dannan/net/codec.h"
 #include "dannan/net/message.h"
 #include "dannan/node.h"
+#include "dannan/ports.h"
+#include "dannan/test/fixtures/cluster_key.h"
+#include "dannan/test/fixtures/crypto_fakes.h"
+#include "dannan/test/fixtures/root_ports.h"
 #include "dannan/test/fixtures/stepped_time.h"
 #include "dannan/test/fixtures/temp_dir.h"
 #include "mimir/cluster/agreements.h"
@@ -48,20 +53,15 @@ using namespace std::chrono_literals;
 
 constexpr uint32_t shards = 8;
 
-dannan::identity::ClusterKey cluster_key() {
-  std::array<uint8_t, 32> master{};
-  for (size_t i = 0; i < master.size(); ++i) master[i] = static_cast<uint8_t>(i * 7 + 1);
-  return dannan::identity::ClusterKey::from_master(master);
-}
-
 // The machine's wall clock, set off by as much as a test says.
 class OffsetWall final : public dannan::contract::WallClock {
  public:
   uint64_t unix_ms() const noexcept override { return unix_us() / 1000; }
-  uint64_t unix_us() const noexcept override { return dannan::contract::system_wall_clock().unix_us() + static_cast<uint64_t>(_offset_us.load()); }
+  uint64_t unix_us() const noexcept override { return _system.unix_us() + static_cast<uint64_t>(_offset_us.load()); }
   void set(std::chrono::microseconds offset) noexcept { _offset_us.store(offset.count()); }
 
  private:
+  const dannan::contract::SystemWallClock _system;
   std::atomic<int64_t> _offset_us{0};
 };
 
@@ -111,7 +111,7 @@ class Cluster {
     std::vector<dannan::identity::NodeId> genesis;
     for (size_t i = 0; i < size; ++i) {
       _dirs.push_back(std::make_unique<dannan::test::TempDir>());
-      genesis.push_back(dannan::identity::load_or_create_node_id(_dirs.back()->path()));
+      genesis.push_back(dannan::identity::load_or_create_node_id(_dirs.back()->path(), _root.files(), _suite.suite().entropy));
     }
     ids = genesis;
     for (size_t i = 0; i < size; ++i) walls.push_back(std::make_unique<OffsetWall>());
@@ -130,7 +130,7 @@ class Cluster {
   void start(size_t i, bool ready) {
     dannan::NodeConfig config;
     config.state_path = _dirs[i]->path();
-    config.key = cluster_key();
+    config.key = _key;
     config.listen_host = "127.0.0.1";
     config.advertise_host = "127.0.0.1";
     config.port = 0;
@@ -142,11 +142,13 @@ class Cluster {
     config.heartbeat = 100ms;
     config.dead_after = 3s;
     config.telemetry_interval = 1s;
-    config.wall = walls[i].get();
     config.agreement_slots = shards;
     config.agreement_genesis = ids;
-    config.log = dannan::status::console_sink(dannan::status::LogFormat::text, dannan::status::LogLevel::error);
-    nodes[i] = std::make_unique<dannan::Node>(_io, config);
+    if (_logs.size() <= i) _logs.resize(i + 1);
+    if (_ports.size() <= i) _ports.resize(i + 1);
+    _logs[i] = dannan::status::console_sink(dannan::status::LogFormat::text, dannan::status::LogLevel::error, *walls[i]);
+    _ports[i] = std::make_unique<dannan::Ports>(_root.ports({.wall = walls[i].get(), .log = _logs[i].get()}));
+    nodes[i] = std::make_unique<dannan::Node>(_io, *_ports[i], config);
     Agreements::register_types(nodes[i]->context());
     nodes[i]->start();
     stores[i] = std::make_shared<RecordingStore>(std::make_shared<agree::MemoryStore>(nodes[i]->context().time().executor(), ready));
@@ -156,6 +158,7 @@ class Cluster {
     settings.agreements = agreements[i];
     settings.notify_keyspace_events = "KA";
     settings.time = &steady;
+    settings.entropy = &_suite.suite().entropy;
     databases[i] = std::make_unique<command::Database>(*walls[i], settings);
     fanouts[i] = std::make_unique<Fanout>(nodes[i]->context(), databases[i]->pubsub(), steady);
     sessions[i] = command::Session{};
@@ -299,6 +302,16 @@ class Cluster {
     return false;
   }
 
+  // Declared first, so they outlive every node built over them.
+ private:
+  dannan::crypto::openssl::StandardSuite _suite;
+  dannan::test::RootPorts _root{_suite.suite()};
+  dannan::test::TempDir _key_dir;
+  dannan::identity::ClusterKey _key = dannan::test::write_cluster_key(_key_dir.path() / "cluster.key", "the cluster test's shared secret");
+  std::vector<std::shared_ptr<dannan::status::LogSink>> _logs;
+  std::vector<std::unique_ptr<dannan::Ports>> _ports;
+
+ public:
   dannan::contract::SteadyTimeSource steady;
   std::vector<dannan::identity::NodeId> ids;
   std::vector<std::unique_ptr<OffsetWall>> walls;
@@ -498,6 +511,8 @@ TEST(ClusterSpace, EveryNodeListsWhereEveryNodeTakesClients) {
   settings.users = {"user watcher on nopass +@all -mimir|nodes"};
   dannan::contract::SteadyTimeSource steady;
   settings.time = &steady;
+  dannan::test::SeededEntropy entropy{1};
+  settings.entropy = &entropy;
   command::Database database(wall, settings);
   command::Session session;
   session.id = database.next_client_id();

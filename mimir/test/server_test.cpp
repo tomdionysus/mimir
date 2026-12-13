@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "dannan/listen/listener.h"
+#include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/stepped_time.h"
 #include "mimir/test/fixtures/bed.h"
 
@@ -96,10 +97,12 @@ struct ServerBed {
   TellingTime time{stepped};
   std::shared_ptr<test::LocalAgreements> agreements = std::make_shared<test::LocalAgreements>(io);
   dannan::contract::SteadyTimeSource steady;
-  command::Database database{wall, test::Bed::settings_with(agreements, steady)};
+  dannan::test::SeededEntropy entropy{1};
+  command::Database database{wall, test::Bed::settings_with(agreements, steady, entropy)};
   asio::executor_work_guard<asio::io_context::executor_type> work{io.get_executor()};
-  std::shared_ptr<Server> server = std::make_shared<Server>(io, database, time, dannan::status::ScopedLogger(dannan::status::null_sink(), "server"));
-  dannan::listen::StreamListener listener{io, loopback()};
+  std::shared_ptr<dannan::status::LogSink> quiet = std::make_shared<dannan::status::NullSink>();
+  std::shared_ptr<Server> server = std::make_shared<Server>(io, database, time, dannan::status::ScopedLogger(quiet, "server"));
+  dannan::listen::StreamListener listener{io, loopback(), &steady};
 
   static dannan::listen::ListenerConfig loopback() {
     dannan::listen::ListenerConfig config;

@@ -56,7 +56,7 @@ cmake --build build -j2
 
 or `tools/ci.sh release`, which does the same. Dannan is the installed
 `libdannan-dev` from the stack's apt repository (`MIMIR_DANNAN_VERSION`, a cache
-variable, names the release; 0.14.1 by default), never fetched or copied in.
+variable, names the release; 0.15.0 by default), never fetched or copied in.
 Run the test binary rather than `ctest`. Sanitizers run once a feature is
 complete, or to hunt a bug that cannot be pinned any other way. There is no
 hosted CI: every gate runs on the build servers. `tools/ci.sh client` builds `mimir_client_tests` (libhiredis-dev), which drives

@@ -99,11 +99,12 @@ class Bed {
             if (auto now = _nodes[target]->serve_request(_ids[i], dannan::net::Message{type, std::move(payload), {}}, answer)) answer(std::move(*now));
           });
         },
-        [](const dannan::identity::NodeId&, const std::string&) { return true; });
+        [](const dannan::identity::NodeId&, const std::string&) { return true; }, &_steady);
     _nodes[i]->serve(std::string(space), std::string(space), stores[i]);
   }
 
   boost::asio::io_context _io;
+  const dannan::contract::SteadyTimeSource _steady;
   std::vector<dannan::identity::NodeId> _ids;
   agree::ReplicaSet _genesis;
   std::vector<std::unique_ptr<agree::Agreement>> _nodes;

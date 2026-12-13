@@ -69,12 +69,18 @@
 
 #include "dannan/agree/memory_store.h"
 #include "dannan/config/config.h"
+#include "dannan/config/environment.h"
+#include "dannan/contract/time_source.h"
+#include "dannan/crypto/algorithm.h"
+#include "dannan/crypto/openssl/adapters.h"
+#include "dannan/crypto/openssl/standard.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/durable_file.h"
 #include "dannan/identity/node_identity.h"
 #include "dannan/listen/listener.h"
 #include "dannan/node.h"
+#include "dannan/ports.h"
 #include "dannan/status/log.h"
 #include "dannan/storage/file_system.h"
 #include "mimir/cluster/agreements.h"
@@ -89,9 +95,10 @@ namespace {
 namespace asio = boost::asio;
 using namespace std::chrono_literals;
 
-dannan::config::Reader reader() {
+dannan::config::Reader reader(const dannan::config::Environment& environment) {
   using dannan::config::Setting;
   dannan::config::Reader r;
+  r.environment = &environment;
   r.config_variable = "MIMIR_CONFIG";
   r.default_path = "/usr/local/etc/mimir/config.yaml";
   r.settings = {
@@ -189,11 +196,23 @@ class TemporaryState {
   std::filesystem::path _path;
 };
 
+// The cluster key's derivations: version 2, SHA-384 and HKDF-SHA384, Dannan's suite.
+std::shared_ptr<const dannan::crypto::Kdf> cluster_kdf() { return std::make_shared<const dannan::crypto::openssl::EvpHkdf>(dannan::crypto::algorithm::sha384); }
+
 }  // namespace
 
 int main(int argc, char** argv) {
   try {
-    const auto settings = reader().read(std::vector<std::string>(argv + 1, argv + argc));
+    // The ports, made once here and handed to everything built below (the
+    // composition root): nothing else names a clock, the environment, the
+    // disk or a source of randomness.
+    const dannan::config::ProcessEnvironment environment;
+    const dannan::crypto::openssl::StandardSuite crypto;
+    const auto& suite = crypto.suite();
+    dannan::storage::PosixFileSystem files;
+    const dannan::contract::SteadyTimeSource steady;
+    const dannan::contract::SystemWallClock wall;
+    const auto settings = reader(environment).read(std::vector<std::string>(argv + 1, argv + argc));
     if (settings.toggle("version").value_or(false)) {
       std::cout << "mimir-node " << mimir::version << std::endl;
       return 0;
@@ -205,14 +224,14 @@ int main(int argc, char** argv) {
       if (std::filesystem::exists(state / "node-id")) throw dannan::config::ConfigError("cluster.state already holds a node id: " + state.string());
       // The id first: a crash between the two leaves a node that counts as
       // restarted, which catches up before it votes, never the reverse.
-      const auto id = dannan::identity::load_or_create_node_id(state);
-      dannan::identity::durable_replace_file(state / never_started, "");
+      const auto id = dannan::identity::load_or_create_node_id(state, files, suite.entropy);
+      dannan::identity::durable_replace_file(state / never_started, "", files);
       std::cout << "{\"event\":\"initialised\",\"id\":\"" << dannan::identity::to_string(id) << "\"}" << std::endl;
       return 0;
     }
     const auto level = dannan::status::parse_log_level(settings.text("log.level").value_or("INFO"));
     const auto format = dannan::status::parse_log_format(settings.text("log.format").value_or("text"));
-    auto sink = std::make_shared<dannan::status::AsyncSink>(dannan::status::console_sink(format, level));
+    auto sink = std::make_shared<dannan::status::AsyncSink>(dannan::status::console_sink(format, level, wall), wall);
     dannan::status::ScopedLogger logger(sink, "mimir");
     for (const auto& warning : settings.warnings) logger.warn(warning);
 
@@ -238,7 +257,8 @@ int main(int argc, char** argv) {
       const auto key = settings.path_of("cluster.key");
       if (!key) throw dannan::config::ConfigError("cluster.state needs cluster.key");
       node_config.state_path = *state;
-      node_config.key = dannan::identity::load_cluster_key(*key);
+      const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
+      node_config.key = dannan::identity::load_cluster_key(files, *key, hash, cluster_kdf(), dannan::identity::cluster_key_v2);
       node_config.listen_host = settings.text("cluster.listen").value_or("0.0.0.0");
       node_config.port = static_cast<uint16_t>(settings.number("cluster.port", 0, 65535).value_or(16379));
     } else {
@@ -247,10 +267,10 @@ int main(int argc, char** argv) {
       // A throwaway cluster of one: nothing outside this host can reach it.
       temporary.emplace();
       node_config.state_path = temporary->path();
-      const auto master = dannan::identity::random_bytes(32);
-      std::array<uint8_t, 32> bytes{};
-      std::copy(master.begin(), master.end(), bytes.begin());
-      node_config.key = dannan::identity::ClusterKey::from_master(bytes);
+      std::array<uint8_t, 32> master{};
+      suite.entropy.fill(master);
+      node_config.key = dannan::identity::ClusterKey(dannan::identity::Secret(master), cluster_kdf(), dannan::identity::cluster_key_v2);
+      dannan::identity::cleanse(master);
       node_config.listen_host = "127.0.0.1";
       node_config.port = 0;
     }
@@ -258,13 +278,12 @@ int main(int argc, char** argv) {
     // one with no id yet, or one made by --init-state and never started.
     const auto unstarted = node_config.state_path / never_started;
     const bool fresh = !std::filesystem::exists(node_config.state_path / "node-id") || std::filesystem::exists(unstarted);
-    const auto self = dannan::identity::load_or_create_node_id(node_config.state_path);
+    const auto self = dannan::identity::load_or_create_node_id(node_config.state_path, files, suite.entropy);
     // Spent, durably, before this node can vote: started once, it is never new
     // again.
     if (std::filesystem::exists(unstarted)) {
-      if (!dannan::storage::posix_file_system().remove(unstarted))
-        throw std::runtime_error("cannot remove " + unstarted.string() + ": the node would vote as new at its next start");
-      dannan::identity::durable_sync_directory(node_config.state_path);
+      if (!files.remove(unstarted)) throw std::runtime_error("cannot remove " + unstarted.string() + ": the node would vote as new at its next start");
+      dannan::identity::durable_sync_directory(node_config.state_path, files);
     }
     if (genesis.empty() && bootstrap.empty()) genesis.push_back(self);
     const bool founder = std::find(genesis.begin(), genesis.end(), self) != genesis.end();
@@ -273,7 +292,6 @@ int main(int argc, char** argv) {
     node_config.node_name = settings.text("cluster.name").value_or("");
     node_config.failure_domain = settings.text("cluster.domain").value_or("");
     node_config.version = "mimir-node " + std::string(mimir::version);
-    node_config.log = sink;
     node_config.agreement_slots = shards;
     node_config.agreement_genesis = genesis;
     // One rule for every node, a cluster of one included (the maintainer, 2026-11-20: no
@@ -286,8 +304,9 @@ int main(int argc, char** argv) {
     IoThreads threads(io, 2);
     // Destroyed before the io threads end: a node destroyed after its io
     // stopped never returns.
+    const dannan::Ports ports{steady, wall, environment, files, *sink, suite};
     std::optional<dannan::Node> node;
-    node.emplace(io, node_config);
+    node.emplace(io, ports, node_config);
     mimir::cluster::Agreements::register_types(node->context());
     node->start();
     // The acceptors' store, held in memory until 0.3.0's DurableStore; the
@@ -315,10 +334,11 @@ int main(int argc, char** argv) {
     database_settings.agreements = agreements;
     // MIMIR NODES (ruling 40): every node's client address, read from the roster.
     database_settings.nodes = [&space] { return space->client_addresses(); };
-    database_settings.time = &dannan::contract::steady_time_source();
+    database_settings.time = &steady;
+    database_settings.entropy = &suite.entropy;
     std::unique_ptr<mimir::command::Database> made;
     try {
-      made = std::make_unique<mimir::command::Database>(dannan::contract::system_wall_clock(), database_settings);
+      made = std::make_unique<mimir::command::Database>(wall, database_settings);
     } catch (const std::invalid_argument& e) {
       throw dannan::config::ConfigError(e.what());
     }
@@ -334,15 +354,15 @@ int main(int argc, char** argv) {
       });
     }
     // PUBLISH and keyspace notifications reach every node's subscribers.
-    auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub(), dannan::contract::steady_time_source());
-    auto server = std::make_shared<mimir::server::Server>(io, database, dannan::contract::steady_time_source(), logger.child("server"));
+    auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub(), steady);
+    auto server = std::make_shared<mimir::server::Server>(io, database, steady, logger.child("server"));
     const auto accepted = [server](std::shared_ptr<dannan::listen::Stream> stream) { server->serve(std::move(stream)); };
 
     dannan::listen::ListenerConfig plain_config;
     plain_config.name = "resp";
     plain_config.host = host;
     plain_config.port = port;
-    dannan::listen::StreamListener plain(io, plain_config);
+    dannan::listen::StreamListener plain(io, plain_config, &steady);
     plain.start(io.get_executor(), accepted);
 
     std::unique_ptr<dannan::listen::StreamListener> tls;
@@ -359,7 +379,7 @@ int main(int argc, char** argv) {
       config.certificates = std::make_shared<dannan::listen::Certificates>(paths);
       config.tls.minimum = dannan::listen::TlsVersion::tls12;
       if (!paths.client_ca.empty()) config.tls.client_certificates = dannan::listen::ClientCertificates::required;
-      tls = std::make_unique<dannan::listen::StreamListener>(io, config);
+      tls = std::make_unique<dannan::listen::StreamListener>(io, config, &steady);
       tls->start(io.get_executor(), accepted);
     }
     // Where clients may reach this node, for every node's MIMIR NODES: the

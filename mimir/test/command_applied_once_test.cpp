@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "dannan/net/codec.h"
+#include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/stepped_time.h"
 #include "mimir/cluster/register.h"
 #include "mimir/command/agreements.h"
@@ -281,6 +282,7 @@ struct Node {
     settings.databases = 2;
     settings.agreements = agreed;
     settings.time = &steady;
+    settings.entropy = &entropy;
     settings.latency_tracking = false;
     database = std::make_unique<Database>(wall, settings);
     session.id = database->next_client_id();
@@ -314,6 +316,7 @@ struct Node {
   boost::asio::io_context io;
   dannan::test::SteppedWall wall;
   dannan::test::SteppedTime steady;
+  dannan::test::SeededEntropy entropy{1};
   std::shared_ptr<Agreed> agreed;
   std::unique_ptr<Database> database;
   Session session;

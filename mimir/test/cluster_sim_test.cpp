@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "dannan/agree/memory_store.h"
+#include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/sim/history.h"
 #include "dannan/test/fixtures/sim/linearizable.h"
 #include "dannan/test/fixtures/sim/nodes.h"
@@ -104,12 +105,14 @@ struct Host {
     command::DatabaseSettings settings;
     settings.agreements = agreements;
     settings.time = &clock;
+    settings.entropy = &entropy;
     settings.latency_tracking = false;
     database = std::make_unique<command::Database>(clock, settings);
     // A node that lost its acceptors catches up before it votes.
     if (!space.store().ready()) agreements->recover([] {});
   }
   sim::NodeClock clock;
+  dannan::test::SeededEntropy entropy{1};
   std::shared_ptr<agree::MemoryStore> store;
   cluster::Space space;
   std::shared_ptr<cluster::Agreements> agreements;

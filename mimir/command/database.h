@@ -25,6 +25,7 @@
 
 #include "dannan/contract/thread_safety.h"
 #include "dannan/contract/time_source.h"
+#include "dannan/crypto/ports.h"
 #include "mimir/command/acl.h"
 #include "mimir/command/agreements.h"
 #include "mimir/command/args.h"
@@ -80,6 +81,9 @@ struct DatabaseSettings {
   bool latency_tracking = true;
   // The monotonic clock commands are timed by. Required; the root hands it in.
   const dannan::contract::TimeSource* time = nullptr;
+  // Where every random choice is drawn from: the root's Entropy port.
+  // Required; the root hands it in.
+  dannan::crypto::Entropy* entropy = nullptr;
   // SHUTDOWN's way to stop the node (ruling 31), called on the command's
   // thread under the database's lock: it must only post the stop. None: a
   // client cannot stop this node.
@@ -272,6 +276,10 @@ class Database {
 
   // Publish and subscribe on this node: its own lock, never the keyspace's.
   PubSub& pubsub() noexcept { return _pubsub; }
+
+  // The root's Entropy port, for a command that draws random bytes (ACL
+  // GENPASS). Thread-safe, as the port is.
+  dannan::crypto::Entropy& entropy() const noexcept { return _entropy; }
 
   const DatabaseSettings& settings() const noexcept { return _settings; }
   // When this database began, in Unix ms (LASTSAVE, INFO's uptime).
@@ -543,6 +551,7 @@ class Database {
   const DatabaseSettings _settings;
   const uint64_t _started_ms;
   const dannan::contract::TimeSource& _time;
+  dannan::crypto::Entropy& _entropy;
   PubSub _pubsub;
   std::atomic<int64_t> _next_client{1};
   dannan::contract::Mutex _mutex;

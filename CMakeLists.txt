@@ -29,7 +29,7 @@ option(MIMIR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # local source tree and named by CMAKE_PREFIX_PATH (tools/ci.sh does both).
 # Never fetched or copied in. The version is a cache variable so a build may
 # try another release of the same minor without editing this file.
-set(MIMIR_DANNAN_VERSION "0.14.1" CACHE STRING "The Dannan release Mimir is built against")
+set(MIMIR_DANNAN_VERSION "0.15.0" CACHE STRING "The Dannan release Mimir is built against")
 find_package(dannan ${MIMIR_DANNAN_VERSION} CONFIG REQUIRED)
 # Boost is the one Dannan was built with, exactly (1.92.0, from
 # dannan-boost1.92-dev): its types cross Dannan's interface. Dannan's config

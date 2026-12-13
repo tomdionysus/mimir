@@ -196,7 +196,9 @@ void acl(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     }
     // Four bits a hex digit, rounded up.
     const size_t chars = static_cast<size_t>((bits + 3) / 4);
-    std::string text = dannan::identity::hex(dannan::identity::random_bytes((chars + 1) / 2));
+    std::vector<uint8_t> drawn((chars + 1) / 2);
+    call.database.entropy().fill(drawn);
+    std::string text = dannan::identity::hex(drawn);
     text.resize(chars);
     call.reply.bulk(text);
   } else if (sub == "log") {

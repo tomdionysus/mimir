@@ -12,8 +12,8 @@ Build-Depends:
  lua-cjson-dev,
  lua-bitop-dev,
  lua-cmsgpack,
- libdannan-dev (>= 0.14.1),
- libdannan-dev (<< 0.15~),
+ libdannan-dev (>= 0.15.0),
+ libdannan-dev (<< 0.16~),
  libgtest-dev <!nocheck>,
 Standards-Version: 4.7.0
 Homepage: https://github.com/tomdionysus/mimir

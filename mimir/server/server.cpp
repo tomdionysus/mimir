@@ -398,7 +398,7 @@ dannan::listen::StreamConnector& Server::connector() {
   if (!_connector) {
     dannan::listen::ConnectorConfig config;
     config.name = "migrate";
-    _connector = std::make_unique<dannan::listen::StreamConnector>(_io, config);
+    _connector = std::make_unique<dannan::listen::StreamConnector>(_io, config, &_time);
   }
   return *_connector;
 }

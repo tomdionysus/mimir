@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "dannan/contract/time_source.h"
+#include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/stepped_time.h"
 #include "mimir/command/agreements.h"
 #include "mimir/command/database.h"
@@ -155,7 +156,8 @@ class AgreementBed {
     settings.databases = 2;
     settings.agreements = registers;
     settings.time = &steady;
-    database = std::make_unique<Database>(stepped ? static_cast<const dannan::contract::WallClock&>(wall) : dannan::contract::system_wall_clock(), settings);
+    settings.entropy = &entropy;
+    database = std::make_unique<Database>(stepped ? static_cast<const dannan::contract::WallClock&>(wall) : system_wall, settings);
     session.id = database->next_client_id();
   }
 
@@ -166,7 +168,9 @@ class AgreementBed {
   }
 
   dannan::test::SteppedWall wall;
+  const dannan::contract::SystemWallClock system_wall;
   dannan::contract::SteadyTimeSource steady;
+  dannan::test::SeededEntropy entropy{1};
 
   // The command's reply, waiting for its agreement if it has one.
   // A postponed command woken with no bytes is run again, as the connection

@@ -24,6 +24,7 @@
 
 #include "dannan/agree/memory_store.h"
 #include "dannan/net/codec.h"
+#include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/sim/nodes.h"
 #include "mimir/cluster/agreements.h"
 #include "mimir/cluster/register.h"
@@ -49,11 +50,13 @@ struct Host {
     command::DatabaseSettings settings;
     settings.agreements = agreements;
     settings.time = &clock;
+    settings.entropy = &entropy;
     settings.latency_tracking = false;
     database = std::make_unique<command::Database>(clock, settings);
     if (!space.store().ready()) agreements->recover([] {});
   }
   sim::NodeClock clock;
+  dannan::test::SeededEntropy entropy{1};
   std::shared_ptr<agree::MemoryStore> store;
   cluster::Space space;
   std::shared_ptr<cluster::Agreements> agreements;

@@ -321,6 +321,21 @@ const dannan::contract::TimeSource& time_of(const DatabaseSettings& settings) {
   return *settings.time;
 }
 
+// The settings' entropy: a database without one cannot be made.
+dannan::crypto::Entropy& entropy_of(const DatabaseSettings& settings) {
+  if (!settings.entropy) throw std::invalid_argument("a database needs an entropy source: random choices are drawn from it");
+  return *settings.entropy;
+}
+
+// A seed for the database's own generator, drawn from `entropy`.
+uint64_t seed_from(dannan::crypto::Entropy& entropy) {
+  std::array<uint8_t, 8> bytes{};
+  entropy.fill(bytes);
+  uint64_t seed = 0;
+  for (const auto byte : bytes) seed = (seed << 8) | byte;
+  return seed;
+}
+
 }  // namespace
 
 Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings settings)
@@ -328,7 +343,8 @@ Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings set
       _settings(std::move(settings)),
       _started_ms(wall.unix_ms()),
       _time(time_of(_settings)),
-      _random(std::random_device{}()),
+      _entropy(entropy_of(_settings)),
+      _random(seed_from(_entropy)),
       _scripting(ScriptingNames{_settings.server_name, _settings.compatible_version, _settings.redis_version}) {
   // Every write commits by agreement (ruling 34): a database without the
   // cluster's agreements cannot be made.
