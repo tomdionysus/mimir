@@ -50,12 +50,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     raises nothing on a, and b raises its own `incrby` (Valkey's event for
     INCR). Its EVAL form loads the body first: EVAL shares its body by a
     SCRIPT LOAD of its own after the write, which otherwise changes the store
-    after the snapshot. Variant 9 (speculative events published) was red.
-    Running now: the rewritten case once as it is and once with variant 9
-    (node-c, claim `orders5`, log `/root/mimir-work/orders5.log`; the job
-    clang-formats the test there, so copy the file back after).
-  - Next: commit the tests on `feature/catch-up-reads`; then 0.2.3's gate once
-    (with one `-fsigned-char` run).
+    after the snapshot. Green as it is and red with variant 9 (node-c,
+    2026-12-13 10:03Z). All six orders are committed as 08fab36 on
+    `feature/catch-up-reads`. The coordinating session accepted order 14 and
+    asked for one more assertion: in the EVAL case the script cache holds the
+    body exactly once after the retry.
+  - Next: that assertion; the input-handling read of the changed files, sent
+    to the coordinating session; then 0.2.3's gate once on Dannan 0.14.x
+    (with one `-fsigned-char` run). 0.2.3's notes say that Mimir sends whole
+    values only and its changes are repeatable, so Dannan's need_whole fault
+    (0.10.0 to 0.14.2) cannot reach it, and that Mimir takes the mend at 0.15.0.
   - Orders 2, 3, 5, 6, 7 and 8 are owed to 0.2.4, on Dannan 0.16.0's hold by
     message type on `SimNetwork` (see Decisions, 2026-12-13). The seeds loop
     stays in `cluster_sim_test.cpp` until then.
