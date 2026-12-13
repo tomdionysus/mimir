@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~17:00Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~17:30Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
@@ -76,8 +76,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   writing EXEC. Cut: the retired-settings refusal and the checkpoint INFO
   fields (never released).
   1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
-     (the maintainer's global rule; Mimir has none). Expect more breaches;
-     report them to the coordinating session before fixing.
+     (`mimir/test/ioc_check_test.cpp`, uncommitted). Seen red: 12 hits
+     (Fanout's steady_clock, Database's steady_time_source fallback and
+     random_device, bare std::mutex in three Gathered structs). Fixed, all
+     but random_device: Database requires a time source, Fanout takes one,
+     the Gathered structs use Dannan's Mutex; build and check on node-a
+     (log dev/ioc2.log). The random_device and random_bytes callers move
+     onto Dannan 0.15.0's Entropy port at the move, and the check lands
+     green with it.
   2. The disk view reader (section 3a). First half done, b4e1298: a record
      that does not decode is refused, its shard logged and kept unsure,
      named reads of it strict, whole-view reads LOADING (test
@@ -457,8 +463,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Dannan (the coordinating session tells Dannan), Mimir's side in 0.3.0;
   whether 0.3.0 waits for Dannan is the coordinating session's call. An
   audit of every such cap, with its cause and the layer that fixes it, goes
-  to the coordinating session before any fix. Supersedes the transaction
-  size entry below where they differ.
+  to the coordinating session before any fix (running), with every command
+  of Valkey 8's table Mimir lacks. SCAN and its kin exist (checked on
+  live-a, 0.2.1), against tomcully.com's audit. Then (the coordinating
+  session, 2026-12-13): Dannan 0.16.0 carries all of it: values in pieces
+  inside Dannan, transactions of any size, long keys, fanout topic length,
+  interest bound and payloads; Registers and transact() keep their
+  signatures. So Mimir builds no blob or reference layer and has no
+  4096-name refusal or byte cap of its own. Until Mimir runs on that Dannan
+  the remaining limits are Dannan's, named so in the addendum and the
+  errors as defects with a fix scheduled; the parts of 0.3.0 that need them
+  wait for it. Whether 0.3.0 waits is the coordinating session's and the
+  maintainer's call. Mimir's own defect: Fanout drops publish()'s refusal;
+  fixed red first. Supersedes the transaction size entry below.
 - **Transaction size (tomcully.com, on the maintainer's decision, and the
   coordinating session, 2026-12-13).** The site asked for Redis's bound on
   one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
@@ -471,11 +488,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Dannan it is 0.16.0 protocol (about a week; collection racing a finisher
   is the risk). On 0.15.0 the same comes from references in Mimir's value
   format: large values written first under their digest, the transaction
-  switching keys to references, a sweep of unreferenced blobs. The same
-  design as values over the inline limit; proposed as one held item
-  (asked). The site's import is about 100 KB (its estimate), so 0.3.0
-  needs neither. Bounds that stay: 256 parts and 4096 names per part
-  (refused by name).
+  switching keys to references, a sweep of unreferenced blobs. Superseded: Dannan
+  0.16.0 does it inside Dannan (entry above). The site's import is about
+  100 KB (its estimate).
 - **Everything planned is 0.3.0 unless descoped (the maintainer, through
   the coordinating session, 2026-12-13).** "for Mimir, ALL new
   functionality planned until the end of time is 0.3.0. We MIGHT descope
