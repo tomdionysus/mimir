@@ -35,9 +35,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (MULTI/EXEC and WATCH through Dannan 0.15's transact(), lifting ruling
   35's refusal; on DurableStore; named size and key-count limits; all or
   none when a node is lost; reads inside a writing EXEC; input reading),
-  built from tomcully.com's answer on exactly which commands its batches
-  send (asked 2026-12-13). Then tests first, each seen red, with a forced
-  lost-node test that leaves no partial state.
+  written and accepted (3a6c6cd: EXEC and multi-key EVAL through
+  transact(), limits 256 shards, 65,536 keys, max_value_bytes). tomcully.com
+  measures its bundle import against the byte limit; if it cannot stay
+  under, it and Mimir bring the choice to the coordinating session before
+  code. Then tests first, each seen red.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
@@ -56,27 +58,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
      (the maintainer's global rule; Mimir has none). Expect more breaches;
      report them to the coordinating session before fixing.
-  2. The disk view reader (section 3a), with a damaged page. In progress:
-     test ADamagedRecordInTheStoreIsReadFromAMajority written and seen red
-     on node-a (empty GET, DBSIZE served); the fix is being written.
-     Read 2026-12-13: `Agreements::finish_recovery` (agreements.cpp ~219)
-     skips a record that fails `parse_name`/`decode_value` silently, so the
-     key is missing from the view once catching-up ends and a plain read
-     answers empty: the defect 3a names. `parse_name` (register.cpp:50)
-     checks neither the database under `databases` nor the key under
-     `max_key`. Catching-up is one flag today, `!voting()`
-     (`Database::catching_up_locked`, database.cpp:2198). Approach: add to
-     `command::Agreements` `settled(db, key)` (false for a key in a slot
-     that held a damaged record) and `settled()` (no such slot); Agreements
-     keeps the unsure slots under a lock and logs each once with its slot;
-     Database reads an unsettled key strictly and refuses whole-view reads
-     with LOADING while any slot is unsure. Test in
-     `cluster_space_test.cpp`: RecordingStore damages one name's value on
-     `every` loads only (bytes 0xff), restart node 2 and recover; good keys
-     read plainly, the damaged key reads from a majority, DBSIZE answers
-     LOADING, writes go on. Tell the coordinating session that a slot stays
-     unsure until restart (SCAN and the rest refused on that node), with
-     the choice of tracking names instead where the name parses.
+  2. The disk view reader (section 3a). First half done, b4e1298: a record
+     that does not decode is refused, its shard logged and kept unsure,
+     named reads of it strict, whole-view reads LOADING (test
+     ADamagedRecordInTheStoreIsReadFromAMajority, seen red; cluster 52/52,
+     full 526 ran, 492 passed, 34 skipped, 0 failed, node-a). Second half,
+     ruled: active repair with no restart (addendum
+     `2026-12-13-0.3.0-transactions.md`, section 8, accepted), the excess
+     over 16 kept-aside records counted and logged. Its code waits on
+     Dannan's answer (asked 2026-12-13): must the damaged acceptor abstain,
+     and does catch_up install over a held state. Copy the coordinating
+     session on it.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
@@ -110,7 +102,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   built on tir-admin-ui 0.1.6 and served at `/.well-known/tir-admin.json`.
   Read: `../tir-admin/docs/plugins.md`, `docs/architecture.md`,
   `spike/service/`, and Lugh's dashboard plugin. Ruled (see Decisions):
-  after 0.3.0, as 0.4.0; one shape shared by every Tir project
+  after 0.3.0, unnumbered backlog; one shape shared by every Tir project
   (`../lir-develop-cluster/TODO/2026-12-13-admin-plugins.md`): Dannan
   0.16.0's kit (/api/v1, nested errors, ETag and If-Match, {items,next}
   pages, CORS, whoami/cluster/node); auth is plugin-based, so Mimir runs
@@ -137,7 +129,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   ML-DSA, through Dannan's ports), certificates we run go to ML-DSA, each
   fallback a named Relaxation (WARN on use, a setting that refuses it, a
   retirement step). The inventory was accepted for 0.3.0 as written
-  (2026-12-13): every relaxation refused by default, retired in 0.4.0;
+  (2026-12-13): every relaxation refused by default, retired later (backlog, on use counts);
   MigrateClient's raw timer mended in the same change, with its fake in a
   test; the registrar's TLS client is the claim board's work, in the
   coordinating session's plan; mimir.service stays reserved to it.
@@ -416,6 +408,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   refusal and checkpoint INFO fields. Why: 0.3.0 is worth the release on
   durable storage; everything else in it is needed by something in it, or
   is a fix for software in use.
+- **Only the version in work has a number (the maintainer, through the
+  coordinating session, 2026-12-13).** "Generally speaking, we're either
+  working on a set of new features which is a minor, or a set of bugfixes
+  which is a patch. There's no 0.4.0, 0.5.0, 0.6.0 plan." So the Tir Admin
+  plugin, retiring the relaxations (still on use counts) and retiring the
+  registrar's plaintext AUTH are unnumbered backlog, joining whichever
+  minor is in work when their turn comes.
 - **Atomic multi-key writes go in 0.3.0 (the maintainer, asked directly,
   through the coordinating session, 2026-12-13), overriding "out".** Why:
   tomcully.com needs them for every multi-key batch (articles with slugs
@@ -803,7 +802,7 @@ The full table is in the audits; the corrections it makes:
   serve only the checkpoint heads; `TODO/2026-12-08-dependency-audit.md`).
 - Lugh: principal events and status after its P8.1, unscheduled. The
   number tile with a sparkline and the monospace editor: Mimir asks for them
-  in tir-admin-ui when 0.4.0's design note is written.
+  in tir-admin-ui when the plugin's design note is written.
 
 ## Stopped work (resumes only on the maintainer's word)
 
@@ -829,7 +828,7 @@ The full table is in the audits; the corrections it makes:
 - **Later stages**: 4, the merge class and the heal rule (the maintainer's
   `decided` for a merging write, asked when it starts); 5, persistence on
   Dagda's registers (ruling 43); 6, eviction, then the Lugh plugin.
-- The dashboard: now 0.4.0's Tir Admin plugin (see the plugin split above).
+- The dashboard: now the Tir Admin plugin (backlog) (see the plugin split above).
 - AthenaSIP's redis:// driver: `lease` and `counter_add` run today; the
   call index and the presence scripts wait on the atomic commit
   (`Differential.AthenaSipScripts`).
