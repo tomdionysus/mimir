@@ -8,15 +8,18 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-- **Stopped 2026-12-11 on the maintainer's order,** passed on by the
-  coordinating session: nothing new starts, and nothing is pushed, tagged,
-  merged, staged or deployed, until the maintainer says so or that session
-  passes on their word. Cut off: 0.2.3's catch-up fix building on node-c, at
-  step 20 of 56. It had shown only that the fixed `database.cpp` compiles; no
-  test has run on the fix. The fix is committed on `feature/catch-up-reads` in
-  `build/wt-0.2.3`, on this machine only. Next step: claim 2 cores again
-  (`reads`), finish that build on node-c and run `ClusterDatabase.*` and
-  `CommandAgreement.*` once. No claim, wait, container or job is left.
+- **The live nodes, read 2026-12-13 09:38Z (reads only, the hold lifted):**
+  all three run 0.2.1 and hold the same 133 keys (a digest of each key's
+  name, type, value and TTL, `build/export/digest_store.py`, copied to a
+  temporary directory on each node, run and removed). live-b and live-c
+  rebooted 2026-12-12 at 17:20Z and 17:23Z and caught up from live-a within a
+  minute each. The maintainer says the fault is the memory-only risk, not a
+  symptom (2026-12-13). The cluster is a star: live-b and live-c each connect
+  only to live-a. Since 2026-12-12 the nodes reboot for updates at 03:00,
+  03:30 and 04:00 Europe/London: while live-a reboots there is no majority,
+  so writes fail; if live-a stays down, the next two reboots lose the store.
+  A guard was asked of the coordinating session (reboot only when the other
+  two are up and caught up), 2026-12-13.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
@@ -52,12 +55,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     tests in `command_agreement_test.cpp`: a strict blocking read's timeout,
     and what a node catching up refuses. Both were seen failing for those
     reasons on ea34039's `database.cpp` and `database.h`, once, on node-b,
-    2026-12-11. The fix itself did not compile then (two loop variables
-    shadowed a lambda's capture, since renamed), so no test has run on it.
-    Next, in order: 2 cores on node-a, node-b or node-c (in line on the board,
-    the claim's name `reads`), where all of `ClusterDatabase` and
-    `CommandAgreement` run once on the fix (`build/dev-run.sh`; node-b holds
-    the release build); each of the six
+    2026-12-11. On the fix, `ClusterDatabase.*:CommandAgreement.*` passed
+    once, 51 of 51, on node-c, 2026-12-13. Next, in order: each of the six
     orders forced already, once with its rule out
     (`TODO/2026-12-11-named-orders.md` names the change for each); the orders
     to write; the gate. node-c has the release build of the tree before the
