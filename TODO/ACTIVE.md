@@ -130,10 +130,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   manifest and module as `../tir-admin/docs/plugins.md` lists; one ES module
   built on tir-admin-ui 0.1.6 and served at `/.well-known/tir-admin.json`.
   Read: `../tir-admin/docs/plugins.md`, `docs/architecture.md`,
-  `spike/service/`, and Lugh's dashboard plugin. Where the HTTP comes from
-  (Dannan 0.16.0's HTTP core), where the token check lives, the npm/Vite
-  build, and its release slot are the maintainer's questions. Tir Admin
-  waits on nothing; tell it the scopes when the plugin builds.
+  `spike/service/`, and Lugh's dashboard plugin. Ruled (see Decisions):
+  after 0.3.0, as 0.4.0; HTTP from Dannan's HTTP server as linked (0.15.0
+  unless the design note shows a need only 0.16.0 meets); the admin API and
+  token check in the optional Lugh plugin, tokens checked through Lugh's
+  client, never parsed loosely; CORS from the start; plugin source in
+  `admin/`, built on the build servers, shipped in the deb. Its design note
+  goes to the coordinating session first; the token and request readers go
+  in the input read. Tir Admin waits on nothing; tell it the scopes when the
+  plugin builds.
 - **For 0.2.4, the unit waits for clock sync** (Dagda, through the
   coordinating session, 2026-12-13): the packaged unit gets
   `Wants=time-sync.target` and `After=time-sync.target` (Wants, not
@@ -445,6 +450,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **Tir Admin plugin (the maintainer, 2026-12-13)**: it comes after 0.3.0,
+  because persistent storage for the hosted site is ASAP. Its HTTP comes
+  from Dannan's HTTP server, under the stack's no-duplication rule. The
+  admin API and Lugh token check live in the optional Lugh plugin, so the
+  core stays Lugh-free. The JS toolchain (npm, Vite, React, tir-admin-ui at
+  a tag) is accepted as a dependency, for `admin/` only; CLAUDE.md's
+  dependency list is updated when the work starts. The coordinating session
+  would have placed it beside or after 0.2.4; the maintainer's later slot
+  stands.
 
 - **The six network orders wait for 0.2.4 (the coordinating session,
   2026-12-13):** 0.2.3 ships with the orders the existing beds can force (1,
