@@ -7,8 +7,10 @@
 # A release's Debian packages for amd64, built from its tag when started by
 # hand with a version. The arm64 packages are built on the build servers. Both
 # run `tools/ci.sh package`: the build with its tests, lintian, and the package
-# installed, checked and purged. The packages are the run's artifact; nothing is
-# signed here or sent to the apt repository.
+# installed, checked and purged. Both architectures are built against the one
+# Dannan named by hand, and the run fails if the package asks for any other.
+# The packages are the run's artifact; nothing is signed here or sent to the
+# apt repository.
 name: deb
 
 on:
@@ -16,6 +18,10 @@ on:
     inputs:
       version:
         description: The release's tag, x.y.z
+        required: true
+        type: string
+      dannan:
+        description: The Dannan release both architectures build against, x.y.z
         required: true
         type: string
 
@@ -31,10 +37,13 @@ jobs:
       image: debian:trixie
     env:
       VERSION: ${{ inputs.version }}
+      DANNAN: ${{ inputs.dannan }}
     steps:
       - name: Check the version
         run: |
-          echo "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "not x.y.z" >&2; exit 1; }
+          for v in "$VERSION" "$DANNAN"; do
+            echo "$v" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "$v: not x.y.z" >&2; exit 1; }
+          done
 
       - name: Install packages
         run: |
@@ -51,20 +60,20 @@ jobs:
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # apt would take the newest Dannan, past the release's range: install the
-      # newest that debian/control admits first, the library with its -dev.
+      # The named Dannan, the library with its -dev, inside the range
+      # debian/control admits, installed before the build's dependencies so
+      # apt does not pick another.
       - name: Install Dannan
         run: |
           low=$(sed -nE 's/^ libdannan-dev \(>= ([^)]+)\),?$/\1/p' debian/control)
           high=$(sed -nE 's/^ libdannan-dev \(<< ([^)]+)\),?$/\1/p' debian/control)
           test -n "$low"
           test -n "$high"
-          dannan=$(apt-cache madison libdannan-dev | awk '{print $3}' | while read -r v; do
-            if dpkg --compare-versions "$v" ge "$low" && dpkg --compare-versions "$v" lt "$high"; then echo "$v"; fi
-          done | sort -V | tail -n 1)
-          test -n "$dannan"
-          echo "Dannan $dannan, for >= $low and << $high"
-          apt-get install -y --no-install-recommends "libdannan-dev=$dannan" "libdannan${dannan%.*}=$dannan"
+          dpkg --compare-versions "$DANNAN" ge "$low" && dpkg --compare-versions "$DANNAN" lt "$high" || {
+            echo "Dannan $DANNAN is outside >= $low and << $high" >&2
+            exit 1
+          }
+          apt-get install -y --no-install-recommends "libdannan-dev=$DANNAN" "libdannan${DANNAN%.*}=$DANNAN"
 
       - name: Build, test, lint and install
         run: tools/ci.sh package
@@ -73,6 +82,12 @@ jobs:
         run: |
           test -e "build-deb/mimir_${VERSION}_amd64.deb"
           test -e "build-deb/mimir-dbgsym_${VERSION}_amd64.deb"
+          depends=$(dpkg-deb -f "build-deb/mimir_${VERSION}_amd64.deb" Depends)
+          echo "Depends: $depends"
+          echo "$depends" | grep -Fq "libdannan${DANNAN%.*} (>= $DANNAN)" || {
+            echo "the package does not ask for Dannan $DANNAN" >&2
+            exit 1
+          }
           cd build-deb && sha256sum ./*_amd64.deb
 
       - uses: actions/upload-artifact@v4

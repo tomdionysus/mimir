@@ -30,6 +30,14 @@ checking the purge left nothing: run it in a throwaway container, never on a
 host that runs mimir. The package is written to `build-deb/`. The tests run
 inside the build; `DEB_BUILD_OPTIONS=nocheck` skips them.
 
+A release's packages for both architectures are built against one Dannan,
+installed by its exact version (`libdannan-dev` and the library) before
+`tools/ci.sh package`, so apt picks no other. The package's `Depends` then
+asks for that version or later; a build whose package asks for another is
+refused. The amd64 packages come from the `deb` workflow, started by hand
+with the release's tag and that Dannan version; the arm64 ones are built on
+the build servers the same way.
+
 ## Versions
 
 The version comes from `git describe`. The tag `0.1.0` gives `0.1.0`; a build
