@@ -8,19 +8,31 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~16:00Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~17:00Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
-- **0.2.3 is staged; next, the live roll.** All four packages are staged
-  unsigned in `../tomcully-apt/incoming/mimir/0.2.3/`; the coordinating
-  session has the sha256s and sent the signing alert. Rolling 0.2.3 onto the
-  live nodes needs three things: the packages signed and served, Mimir's
-  check of the served packages (InRelease, the four sha256s, Depends
-  libdannan0.14 0.14.2), and the maintainer's go through the coordinating
-  session. Bring the plan then: one node at a time outside 02:45-04:30
-  London, a board note, Ilmarinen told, each node's catch-up time, LOADING
-  (never an empty read) seen during catch-up, and the digest equal
-  afterwards (`build/mesh-digest.sh`).
+- **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
+  This is exactly the sort of pointless release we don't need.").** Done:
+  tag 0.2.3 deleted on GitHub and the forge (the maintainer's yes in this
+  session); the four staged debs moved out of
+  `../tomcully-apt/incoming/mimir/` into `build/dropped-0.2.3/`. Left, the
+  maintainer's: amd64 `mimir` and `mimir-dbgsym` 0.2.3 are already served
+  (the InRelease of 2026-12-13 13:53Z); removing them is a reprepro remove,
+  a re-sign with the archive key and the upload. The permission check
+  refused the remove from this session, and the key is not cached. The
+  live nodes stay on 0.2.1 until the 0.3.0 window. Then check the served
+  index holds no 0.2.3.
+- **Release rule (the maintainer, 2026-12-13):** a release only for new
+  functionality or something that needs it; or, for software in use, one
+  patch batching its bug fixes. A version request names which.
+- **0.3.0's scope is under review.** The coordinating session asked for one
+  list: what a user gets over 0.2.1, what is left out and why, what is
+  internal and could wait, and for each 0.2.3 and 0.2.4 item what in 0.3.0
+  needs it or "nothing". Items marked "nothing" stay out: left on develop
+  unreleased, or reverted if they add risk. 0.3.0 is cut once, complete,
+  proven by stopping all three nodes on the build cluster and reading every
+  key back. The list went 2026-12-13; wait for its ruling before
+  starting work it might remove.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
@@ -44,7 +56,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   5. The restore tool and its digest command, against a fake.
   Dagda 0.9.0 is not out: write against MemoryStore behind the interface
   until DurableStore can be linked (the build servers have Dagda 0.8.2).
-- **0.3.0's scope** (folds in 0.2.4's items; the design is the detail):
+- **0.3.0's scope as designed** (under review, above; the design is the detail):
   Dannan 0.15.0 (wire v3, post-quantum only), Dagda's DurableStore, the
   post-quantum client TLS and relaxations, MigrateClient's timer mended with
   a fake, the clock-sync unit (`Wants=`/`After=time-sync.target`, read back
@@ -197,9 +209,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      Dannan before any code. Proposed: a node drops its own answered
      operations from the list when it next writes the key, since an answered
      operation is never proposed again. Not in 0.2.1.
-     **0.2.4, after 0.2.3 and before 0.3.0** (the coordinating session): the
-     limit of about 8.5 operations a second on one key. Measure it on 0.2.1's
-     code with the drafted test, then send the design.
+     The limit of about 8.5 operations a second on one key was 0.2.4's;
+     0.2.4 is not a release, and nothing in 0.3.0 needs it (the scope
+     list). It stays a documented limit.
      **A clock defect left after 0.2.2** (read 2026-12-10, not run; README
      documents it as a limit): a node whose clock is ahead expires keys early
      for the whole cluster, so a timed lock can have two holders
@@ -239,10 +251,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      Dannan's new command before the repin: Dannan 0.9 to 0.11 raised it
      without a stamp. Test that a throw from `now()` inside `transact()`
      fails that one write as unavailable.
-  2. `Space` and `Agreements` off `MemoryStore::each_held` and `set_ready`,
-     against DurableStore's header, which Dagda has written and not merged
-     (its branch `feature/durable-store`; it may still change). `max_value_bytes`
-     is an option there, 16 MiB by default.
+  2. Done in 0.3.0's step 1 (f75c97c): Space and Agreements use only the
+     AcceptorStore interface; the view fill is `load()` then `caught_up()`.
   3. `docs/compatibility.md`, against Valkey 8.1.1: written 2026-12-10 from
      the command table, the refusals and the rulings, not committed. Left:
      its size section once the limit is measured (README's
@@ -302,7 +312,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   maintainer's word; persistence is the one exception. `develop` builds on
   Dannan 0.14.1 from its debs and Boost 1.92.0; `feature/checkpoints`
   also links Dagda 0.8.2.
-  The last release is 0.2.1.
+  The last release is 0.2.2; the live nodes run 0.2.1.
 - Settled (the coordinating session, 2026-12-07): the registrar's nodes are
   three clusters of one, none naming node-d, so nothing was retired; "not
   one cluster" is recorded by the coordinating session as a later finding.
@@ -340,7 +350,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **2026-12-13, the maintainer, on 0.3.0.** (1) The move is a stop-all
   window. Freeze the site's writes, take a fresh export, and prove it valid
   in a scratch instance (digest, key count, TTLs). Stop all three, start
-  0.3.0, restore, and compare. Abort: 0.2.3 again from the same export.
+  0.3.0, restore, and compare. Abort: 0.2.1 again from the same export
+  (0.2.3 dropped).
   Why: Dannan 0.15+ speaks wire v3 only and refuses 0.14's v2, so there is
   no rolling path. (2) Lower the store's value cap, not raise MemoryMax
   (1G stays). The store's `max_value_bytes` follows Mimir's measured inline
@@ -359,9 +370,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   and having a fresh yes, even for versions already planned or approved.
   Feature branches, develop, gates and test runs go on as usual. When a
   version seems due, say what it carries and why it cannot fold into a later
-  one. 0.2.4 is not planned as a release: its items fold into 0.3.0. 0.2.3's
-  staged packages stay as they are, and the coordinating session sends the
-  signing alerts.
+  one. 0.2.4 is not a release. 0.2.3 is dropped (the next entry).
+
+- **0.2.3 is dropped, and releases need a reason (the maintainer,
+  2026-12-13, through the coordinating session).** "Drop is completely."
+  Its tag came off both servers; no tag replaces it. "In general, there
+  should only ever be a release if we have new functionality or something
+  needs it", amended: "Or, if there's software in the wild and it's a bug
+  fix - but not 10 patch versions for ten bugs - one patch version for 10
+  bugs." Each 0.2.3 and 0.2.4 item goes into 0.3.0 only if something in
+  0.3.0 needs it; "Mimir 0.3.0 needs to be worth the release": cut once,
+  complete. Why: no pointless releases.
 
 - **Tir Admin plugin (the maintainer, 2026-12-13)**: it comes after 0.3.0,
   because persistent storage for the hosted site is ASAP. Its HTTP comes
@@ -375,14 +394,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   would have placed it beside or after 0.2.4; the maintainer's later slot
   stands.
 
-- **The six network orders wait for 0.2.4 (the coordinating session,
-  2026-12-13):** 0.2.3 ships with the orders the existing beds can force (1,
+- **The six network orders wait for Dannan 0.16.0 (the coordinating session,
+  2026-12-13; 0.2.3 since dropped):** 0.2.3 was to ship with the orders the existing beds can force (1,
   4, 10's first half, 11, 12, 14). Orders 2, 3, 5, 6, 7 and 8 need an accept's
   answers, or a prepare, held while other messages pass. Dannan's `SimNetwork`
   can only block whole links. Dannan adds hold and release by message type in
   0.16.0, first in that release. Reason: each of the six rules already has a
   test that goes red without it, and the live nodes need the catch-up fix.
-  0.2.3's notes name the six as owed. The seeds loop goes in 0.2.4.
+  The six and the seeds loop's removal come in the first release after 0.3.0.
 - **How 0.2.3 answers reads while a node catches up (2026-12-11):**
   - A read naming keys, `SORT` without `STORE` and the read-only script
     commands that declare keys included, goes through `read_strictly`.
