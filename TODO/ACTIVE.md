@@ -105,7 +105,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   so. Packages, both against Dannan 0.14.2 (what the live nodes run):
   arm64 on node-b (claim `pkg`, `build/pkg-0.2.3-arm64.sh`, log and debs in
   `/root/mimir-work/pkg-0.2.3/`, `done` when finished); amd64 GitHub run
-  49116847610 (the maintainer approved this one run). Next: check both
+  49116847610 (the maintainer approved this one run). arm64's first build passed
+  (490 passed, 34 skipped, Depends right) but lost its debs: node-b's docker
+  remaps users and `out` was not opened (`chmod a+rwX`); the wrapper now
+  opens it and the build runs once more. amd64's run has finished. Next: check both
   sha256s and Depends, stage all four unsigned in
   `../tomcully-apt/incoming/mimir/0.2.3/`, record in COMPLETED.md, and send
   the coordinating session the sha256s, the package-build test counts and
@@ -172,13 +175,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   `max_value_bytes` to 256 MiB and size `max_queued_bytes` to the nodes'
   memory (up to 3 x max_value_bytes at work). Set `fresh` only from Mimir's
   own record of founding the space or of a new node id.
-- **Mesh:** Dannan confirmed that a node probes at its first pass after start
-  and retries each heartbeat. live-a needs no restart. The forwards are in
-  and checked from outside by the coordinating session (2026-12-13). Before
-  the change: answer whether the mesh waits for post-quantum links (0.3.0,
-  Dannan 0.15.0) or runs on 0.2.1's Dannan links (X25519, encrypted, classical,
-  as the star already does across sites), and have its word. Then a board
-  note, one node at a time, results per node to the coordinating session.
+- **Mesh, in progress (go from the coordinating session, 2026-12-13;
+  classical-encrypted Dannan links accepted until 0.3.0):** before, 133 keys
+  and one digest (d23cf490...) on all three, every peer reaching every other on
+  16379. live-b: `advertise:` added (backup `config.yaml.pre-mesh-2026-12-13`
+  beside it), restarted 13:45:15Z; live-c dialled it at once; afterwards 133
+  keys, the same digest on all three; one WARN (bbr unavailable, as before).
+  Next: live-c the same way, then the links and digests on all three, and the
+  results per node to the coordinating session. Way back per node: restore
+  the backup, restart that node. `build/mesh-digest.sh` prints the digests.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
