@@ -131,12 +131,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   against it until the coordinating session says so) and (2) Dagda's
   DurableStore release (v2, after 0.8.6), which persistence needs. Dannan's
   answer on the client TLS port: 0.15.0's listener does all of it, and Mimir
-  sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` takes the
-  Suite's "X25519MLKEM768" (an empty list is refused); any classical group
+  sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` has no default:
+  Mimir's root passes the Suite's `crypto::TlsAlgorithms` groups
+  ("X25519MLKEM768") and signature_algorithms explicitly (empty fails the
+  build); any classical group
   needs `tuning.classical.groups`, a `crypto::Relaxation`, which Mimir names
   "mimir.resp.classical_groups". Left unset it is refused, and Dannan WARNs on
   each classical handshake itself, so Mimir writes no second WARN.
-  Signature algorithms default to "mldsa65". The certificate is an ML-DSA-65
+  The Suite's signature algorithms are "mldsa65". The certificate is an ML-DSA-65
   leaf through `CertificatePaths`, made with openssl 3.5 until 0.16.0's
   dannan-ca issues listener certificates. `Stream::group()` gives the
   negotiated group for INFO.
