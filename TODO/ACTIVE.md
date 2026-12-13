@@ -78,10 +78,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      full 526 ran, 492 passed, 34 skipped, 0 failed, node-a). Second half,
      ruled: active repair with no restart (addendum
      `2026-12-13-0.3.0-transactions.md`, section 8, accepted), the excess
-     over 16 kept-aside records counted and logged. Its code waits on
-     Dannan's answer (asked 2026-12-13): must the damaged acceptor abstain,
-     and does catch_up install over a held state. Copy the coordinating
-     session on it.
+     over 16 kept-aside records counted and logged. Dannan answered
+     (2026-12-13, Decisions): on 0.15.0 the store must not answer a damaged
+     or default state; repair is ready() false (the node abstains in every
+     slot), catch_up the damaged slot's names, ready() true. The first half
+     leaves the damaged bytes in the acceptor state, so they can still win a
+     prepare: a defect the second half closes, its test first.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
@@ -421,6 +423,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   refusal and checkpoint INFO fields. Why: 0.3.0 is worth the release on
   durable storage; everything else in it is needed by something in it, or
   is a fix for software in use.
+- **Store repair on Dannan 0.15.0 (Dannan, 2026-12-13, copied to the
+  coordinating session).** Agreement never decodes a value: whatever the
+  store loads is the acceptor state, and a damaged one carrying the highest
+  ballot is carried forward. Answering a default or lower state instead can
+  let two values commit. Per-slot abstention is not offered: ready() is
+  store-wide, so repair is ready() false, catch_up() of the damaged names
+  (which installs over any held state, safe only because this node did not
+  vote), then ready() true by the store itself. The node abstains everywhere
+  meanwhile, so each slot needs a majority of its other replicas. A
+  per-slot ready(Slot) is an ask to the coordinating session, with a
+  measured cost, only if whole-node abstention proves too dear.
 - **Everything planned is 0.3.0 unless descoped (the maintainer, through
   the coordinating session, 2026-12-13).** "for Mimir, ALL new
   functionality planned until the end of time is 0.3.0. We MIGHT descope
