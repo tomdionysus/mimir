@@ -195,6 +195,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      slot), catch_up the damaged slot's names, ready() true. The first half
      leaves the damaged bytes in the acceptor state, so they can still win a
      prepare: a defect the second half closes, its test first.
+     In progress (2026-12-13, feature/durable-store, wt-durable): the
+     second half. Where it sits:
+     - the refusal is Agreements::recover_shard (agreements.cpp, about line
+       228), which fills `_unsure`;
+     - Dannan 0.15.0's AcceptorStore offers ready(), caught_up() and
+       load(), and the catch_up free function in agreement.h (line 549)
+       takes a space, slot, names, replicas, version, deadline and executor.
+     Next:
+     - a red test in cluster_space_test.cpp, after the addendum's section 8
+       forced test: plant a damaged record, fill the view, repair with no
+       restart, then SCAN, KEYS and DBSIZE whole again and INFO showing one
+       damaged record;
+     - then the store wrapper's ready() false, catch_up of the shard's
+       names, ready() true, the shard refilled and dropped from `_unsure`;
+     - kept-aside bytes (16 at most, 1 MiB each), mimir_store_damaged_records
+       and mimir_store_repair_failed in INFO, store_repair_wait = 60 s, a
+       retry each minute.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
