@@ -73,6 +73,10 @@ class LocalAgreements final : public command::Agreements {
     });
   }
 
+  // Told not to vote, this node is catching up.
+  bool votes = true;
+  bool voting() const override { return votes; }
+
   // One node: no other commits to hear of.
   void on_committed(Committed) override {}
 

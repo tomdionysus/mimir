@@ -21,6 +21,11 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/read.hpp>
 #include <boost/asio/write.hpp>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
@@ -35,14 +40,64 @@ namespace {
 
 namespace asio = boost::asio;
 
+// The bed's clock: a SteppedTime that tells the test, by a condition, when
+// the server reads it or begins a watch on it, so a test steps the clock only
+// once a wait has been parked, with nothing polled.
+// Only the Server is given it, and only park() reads it, once the wait is
+// parked: were the database or the agreements handed it, the first read
+// would no longer mean parked.
+class TellingTime final : public dannan::contract::TimeSource {
+ public:
+  explicit TellingTime(dannan::test::SteppedTime& time) : _time(time) {}
+
+  dannan::contract::TimePoint now() const noexcept override {
+    tell(_reads);
+    return _time.now();
+  }
+  std::chrono::milliseconds wake_within(std::chrono::milliseconds remaining) const noexcept override { return _time.wake_within(remaining); }
+  uint64_t watch(std::function<void()> moved) const override {
+    const auto id = _time.watch(std::move(moved));
+    tell(_watches);
+    return id;
+  }
+  void unwatch(uint64_t id) const noexcept override { _time.unwatch(id); }
+
+  // Whether the clock has been read, or watched, `n` times within five
+  // seconds.
+  bool read(size_t n) const { return reached(_reads, n); }
+  bool watched(size_t n) const { return reached(_watches, n); }
+
+ private:
+  void tell(size_t& count) const {
+    {
+      std::lock_guard lock(_mutex);
+      ++count;
+    }
+    _changed.notify_all();
+  }
+  bool reached(const size_t& count, size_t n) const {
+    std::unique_lock lock(_mutex);
+    return _changed.wait_for(lock, std::chrono::seconds(5), [&] { return count >= n; });
+  }
+
+  dannan::test::SteppedTime& _time;
+  mutable std::mutex _mutex;
+  mutable std::condition_variable _changed;
+  mutable size_t _reads = 0;
+  mutable size_t _watches = 0;
+};
+
 struct ServerBed {
   dannan::test::SteppedWall wall;
   asio::io_context io;
   // Every write commits by agreement, on an in-process cluster of one run on
   // the server's own io thread.
-  command::Database database{wall, test::Bed::settings_with(std::make_shared<test::LocalAgreements>(io))};
+  dannan::test::SteppedTime stepped;
+  TellingTime time{stepped};
+  std::shared_ptr<test::LocalAgreements> agreements = std::make_shared<test::LocalAgreements>(io);
+  command::Database database{wall, test::Bed::settings_with(agreements)};
   asio::executor_work_guard<asio::io_context::executor_type> work{io.get_executor()};
-  std::shared_ptr<Server> server = std::make_shared<Server>(io, database, dannan::status::ScopedLogger(dannan::status::null_sink(), "server"));
+  std::shared_ptr<Server> server = std::make_shared<Server>(io, database, time, dannan::status::ScopedLogger(dannan::status::null_sink(), "server"));
   dannan::listen::StreamListener listener{io, loopback()};
 
   static dannan::listen::ListenerConfig loopback() {
@@ -344,7 +399,99 @@ TEST(Server, ABlockedClientWhoseTimeRunsOutIsAnsweredNull) {
   ServerBed bed;
   Client waiting(bed.listener.port());
   waiting.send("BLPOP jobs 0.05\r\nPING\r\n");
+  ASSERT_TRUE(bed.time.watched(1));
+  bed.stepped.advance(std::chrono::milliseconds(50));
   EXPECT_EQ(waiting.read(12), "*-1\r\n+PONG\r\n");
+}
+
+// A blocking form, its timeout given as the command takes it.
+struct Blocking {
+  std::string name;
+  // Its timeout is in milliseconds (the streams' BLOCK), not seconds.
+  bool in_ms = false;
+  // Asked of a node that is catching up.
+  bool catching_up = false;
+  std::string setup, setup_reply;
+  std::function<std::string(const std::string& timeout)> block;
+  std::string wake, wake_reply;
+};
+
+std::vector<Blocking> blocking_forms() {
+  return {
+      {"BLPOP", false, false, "", "", [](const std::string& t) { return "BLPOP jobs " + t + "\r\n"; }, "RPUSH jobs x\r\n", ":1\r\n"},
+      {"XREADGROUP", true, false, "XGROUP CREATE s g $ MKSTREAM\r\n", "+OK\r\n",
+       [](const std::string& t) { return "XREADGROUP GROUP g c BLOCK " + t + " STREAMS s >\r\n"; }, "XADD s 1-1 f v\r\n", "$3\r\n1-1\r\n"},
+      {"XREAD", true, true, "", "", [](const std::string& t) { return "XREAD BLOCK " + t + " STREAMS s $\r\n"; }, "XADD s 1-1 f v\r\n", "$3\r\n1-1\r\n"},
+  };
+}
+
+// Whether a client parked by `form` for `timeout` is still parked once `step`
+// of time has passed: a write it waits on then wakes it with what it waited
+// for, where one whose time ran out was answered null. `armed` says whether
+// the timeout is one the clock can reach, so the test steps only once its
+// watch has begun.
+void parked_after(const Blocking& form, const std::string& timeout, bool armed, std::chrono::steady_clock::duration step, bool still_parked) {
+  ServerBed bed;
+  bed.agreements->votes = !form.catching_up;
+  Client waiting(bed.listener.port());
+  Client writing(bed.listener.port());
+  if (!form.setup.empty()) {
+    writing.send(form.setup);
+    ASSERT_EQ(writing.read(form.setup_reply.size()), form.setup_reply);
+  }
+  waiting.send(form.block(timeout));
+  // park() reads the clock once the wait is parked, and an armed timeout then
+  // watches it.
+  ASSERT_TRUE(armed ? bed.time.watched(1) : bed.time.read(1));
+  ASSERT_EQ(bed.stepped.watchers(), armed ? 1u : 0u);
+  bed.stepped.advance(step);
+  if (!still_parked) {
+    EXPECT_EQ(waiting.line(), "*-1\r\n");
+    return;
+  }
+  writing.send(form.wake);
+  EXPECT_EQ(writing.read(form.wake_reply.size()), form.wake_reply);
+  const std::string first = waiting.line();
+  EXPECT_TRUE(first == "*1\r\n" || first == "*2\r\n") << "answered " << first << " when it should still have been waiting";
+}
+
+constexpr auto a_day = std::chrono::hours(24);
+
+// A timeout as large as Valkey accepts, or past what the steady clock can
+// count from now, never runs out; one just inside it is counted, and is still
+// far off a year later.
+TEST(Server, ATimeoutPastWhatTheClockCanCountNeverRunsOut) {
+  for (const auto& form : blocking_forms()) {
+    SCOPED_TRACE(form.name);
+    {
+      SCOPED_TRACE("the largest timeout accepted");
+      parked_after(form, form.in_ms ? "9223372036854775807" : "9223372036854775", false, 365 * a_day, true);
+    }
+    // The bed's clock reads as the steady clock does, so its reach is about
+    // the same in every bed; a second's slack keeps each case on its side.
+    dannan::test::SteppedTime probe;
+    const auto reach = std::chrono::duration_cast<std::chrono::seconds>(dannan::contract::TimePoint::max() - probe.now()).count();
+    const auto as_given = [&](long long seconds) { return std::to_string(form.in_ms ? seconds * 1000 : seconds); };
+    {
+      SCOPED_TRACE("at the clock's reach");
+      parked_after(form, as_given(reach), false, 365 * a_day, true);
+    }
+    {
+      SCOPED_TRACE("just inside the clock's reach");
+      parked_after(form, as_given(reach - 2), true, 365 * a_day, true);
+    }
+  }
+}
+
+// A long timeout is counted in full: 400 days wait 400 days.
+TEST(Server, ALongTimeoutRunsItsFullLength) {
+  const auto days = std::to_string(400LL * 86400);
+  for (const auto& form : blocking_forms()) {
+    SCOPED_TRACE(form.name);
+    const std::string timeout = form.in_ms ? days + "000" : days;
+    parked_after(form, timeout, true, 399 * a_day, true);
+    parked_after(form, timeout, true, 401 * a_day, false);
+  }
 }
 
 // A write CLIENT PAUSE holds runs when the pause ends, its pipeline after it.
