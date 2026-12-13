@@ -21,12 +21,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   London, a board note, Ilmarinen told, each node's catch-up time, LOADING
   (never an empty read) seen during catch-up, and the digest equal
   afterwards (`build/mesh-digest.sh`).
-- **0.3.0's design** (`TODO/2026-12-13-0.3.0-design.md`): the shape is
-  accepted by the coordinating session. Being revised for its review and
-  the maintainer's answers: the move is a stop-all window (B is no), the
-  store's value cap is lowered, and the disk view reader is bounded. Then
-  question A's follow-up goes to Dannan, and the memory numbers go to the
-  coordinating session.
+- **0.3.0 in progress on `feature/durable-store`** (worktree
+  `build/wt-durable`, off develop 5e18bc2). The design is accepted
+  (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
+  and Dannan 0.15.0. Tests first, in order:
+  1. Space serves the AcceptorStore it is given (a fake records the calls);
+     the root builds the store.
+  2. The disk view reader (section 3a), with a damaged page.
+  3. Restart with a ready store; then with a lost store, on
+     `Agreement::recover`; then the whole-cluster restart on SimNetwork with
+     the fake FileSystem.
+  4. Measure the inline limit once (8 to 64 MiB), then redo the memory sum
+     for the coordinating session.
+  5. The restore tool and its digest command, against a fake.
+  Dagda 0.9.0 is not out: write against MemoryStore behind the interface
+  until DurableStore can be linked (the build servers have Dagda 0.8.2).
 - **0.3.0** (folds in 0.2.4's items): Dannan 0.15.0 (wire v3,
   post-quantum only), Dagda's DurableStore v2, the post-quantum client TLS and
   relaxations, MigrateClient's timer mended with a fake, the clock-sync unit
