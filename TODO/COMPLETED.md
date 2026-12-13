@@ -1955,3 +1955,15 @@ MemoryStore; the view fill after catch-up goes through `load()` and
 `caught_up()`. Red: the three cluster test files failed to compile against
 develop's sources. Green on node-a: cluster tests 51/51; full suite 525
 ran, 491 passed, 34 skipped (Differential, no Valkey), 0 failed.
+
+## 2026-12-13: the command table probed; GitHub CI on develop
+
+- The command table against Valkey 8.1.1, taken from both servers in one
+  container on node-a: all 242 commands present, 136 of 137 subcommands
+  (MEMORY STATS missing), every 7.x and 8.x argument token but SET IFEQ.
+  COMMAND INFO's gaps (key specs, subcommand rows, movablekeys, seven wrong
+  key positions, container flags, tips) and COMMAND DOCS are one change in
+  0.3.0 (plan 1g). Redis Cluster clients proposed and accepted as M15 (1h).
+- GitHub CI (b571f47 on develop): check and the release suite on Debian 13
+  arm64. First run green: check passed; 524 ran, 490 passed, 34
+  Differential skipped, 0 failed.

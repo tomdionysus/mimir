@@ -108,8 +108,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      token check is answered (Decisions).
   1d. The 0.15.0 move is done and pushed (4e69440, IoC check 0f00f0b,
      feature/durable-store; full suite on node-a 531 ran, 497 passed, 34
-     Differential skipped, 0 failed). Next in order: GitHub CI; the active
-     store repair; then the transactions.
+     Differential skipped, 0 failed). GitHub CI is done (below). Next in
+     order: the active store repair; then the transactions.
   1g. The command table against Valkey 8.1.1, probed 2026-12-13
      (build/cmd-probe.sh and cmd-probe2.sh, one container on node-a; the
      dumps are in build/cmd-probe/). Commands: Valkey's 242 all present,
@@ -265,11 +265,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   to remove the moved key failed, leaving it on both sides; (2) in an EXEC
   that writes, DBSIZE, KEYS, SCAN and RANDOMKEY answer for the transaction's
   named keys alone (`Database::run_locked`).
-- **GitHub CI on develop and main** (`build/github-ci-order.md`; draft
-  `build/github-ci/ci.yml`): run it in a trixie container on a claimed build
-  server, land it on develop, watch the first run; fix the comment in
-  `tools/ci.sh` saying there is no hosted CI; current major versions of the
-  checkout and upload actions, in `deb.yml` too.
+- **GitHub CI is on develop** (b571f47, 2026-12-13): check and the release
+  suite on Debian 13 arm64 for each push to develop and main, Dannan at
+  debian/control's lower bound from the stack's apt repository. First run
+  green (check passed; 524 ran, 490 passed, 34 Differential skipped, 0
+  failed), after the same steps passed in plain debian:trixie on node-a.
+  main takes it at the next release merge. deb.yml is on checkout and
+  upload-artifact v7.
 - **Exports kept** in `build/export/` until 0.3.0 is live and its digest
   matches (the maintainer, 2026-12-13, superseding the 2026-12-18 deletion).
 - **Live nodes:** all three run 0.2.1, 133 keys, digest d23cf490..., full
