@@ -706,6 +706,16 @@ TEST(CommandAppliedOnce, AWriteTriedAgainRaisesOneEvent) {
     // INCR's event is "incrby", as Valkey's is.
     EXPECT_EQ(on_b.take(), once);
     EXPECT_EQ(two.store.value(0, "n"), test::bulk("6"));
+    if (write[0] == "EVAL") {
+      // The body is held once, by the one load: loading it first hid no second.
+      size_t scripts = 0;
+      for (const auto& [at, held] : two.store.values)
+        if (at.first == 0xffff && at.second.starts_with("script:")) ++scripts;
+      EXPECT_EQ(scripts, 1u);
+      const auto script = two.store.record(0xffff, "script:" + sha1_hex(write[1]));
+      EXPECT_EQ(script.payload, std::optional<std::string>(write[1]));
+      EXPECT_EQ(script.applied.size(), 1u) << "the body was loaded more than once";
+    }
   }
 }
 
