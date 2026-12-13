@@ -98,7 +98,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      writes on transact(), M6, M8 script time limit, M9 SET IFEQ, M11
      CONFIG, M12 introspection, M13). CLAUDE.md carries the principle (the
      maintainer's yes; CLAUDE.md is globally ignored, so a local edit).
-     Next: the Dannan 0.15.0 move, unless that ruling reorders.
+     Ruled: all fourteen in 0.3.0 (Decisions). In hand: the 0.15.0 move
+     (image mimir-dev:trixie now on Dannan 0.15.0, the old one kept as
+     trixie-d14; no Dagda is built on 0.15 yet, and Mimir does not link it
+     until DurableStore); the designs for M2, M3, M4 and M5; the command
+     table against commands.json; the token-in-a-webpage check.
   2. The disk view reader (section 3a). First half done, b4e1298: a record
      that does not decode is refused, its shard logged and kept unsure,
      named reads of it strict, whole-view reads LOADING (test
@@ -494,6 +498,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   approved the principle's section in CLAUDE.md (2026-12-13, done). The
   audit went to the coordinating session; its ruling on M1-M14 is awaited.
   Supersedes the transaction size entry below.
+- **All fourteen audit gaps are in 0.3.0, designs first (the maintainer,
+  through the coordinating session, 2026-12-13).** Rulings 33 and 21 move
+  to Redis's behaviour: KEYS, SCAN, DBSIZE and RANDOMKEY are cluster-wide,
+  a SCAN cursor valid on any node; `databases` defaults to 16. Four designs
+  go to the coordinating session before code: M2 (undeclared script keys,
+  keyless script writes), M3 (cluster-wide FLUSHALL, FLUSHDB, SWAPDB, MOVE,
+  COPY, MIGRATE), M4 (the per-key write rate; say what Dannan must give, if
+  anything), M5 (the cluster-wide keyspace view). M1 goes with the
+  transaction step; M6 to M14 join the order. Red first throughout. The
+  command table is checked against Valkey's commands.json, not memory. The
+  move to Dannan 0.15.0 carries on meanwhile. The maintainer's hard rule:
+  "You never sign in by pasting a token in a webpage - this is a hard rule
+  everywhere for everything"; anything of Mimir's that does it is reported.
 - **Transaction size (tomcully.com, on the maintainer's decision, and the
   coordinating session, 2026-12-13).** The site asked for Redis's bound on
   one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
