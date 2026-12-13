@@ -2,6 +2,26 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: Dannan 0.15.0, the IoC check, the four gap designs, LLMS.yaml
+
+- The move to Dannan 0.15.0 (4e69440, feature/durable-store). The root
+  builds one dannan::Ports: environment, crypto suite, file system and both
+  clocks. The Database takes an injected Entropy (DatabaseSettings::entropy);
+  ACL GENPASS draws from it. The fixtures run on RootPorts and a written
+  cluster key. The docs and debian/control name 0.15.0.
+- The IoC check (0f00f0b): IocCheck, 4 tests, green.
+- Gate: the full suite once on node-a, mimir-dev:trixie, -j2. 531 ran, 497
+  passed, 34 Differential skipped, 0 failed. The +5 over 526 is IocCheck (4)
+  and the channel-bound test.
+- LLMS.yaml (1ac125d): the audit's 0.2.x gaps listed as constraints; lower
+  layers' bounds named as theirs; the capability goal; the sign-in rule.
+  The coordinating session accepted it.
+- Designs M2, M3, M4 and M5 are in build/designs/ and were sent to the
+  coordinating session. The maintainer ruled: ruling 36 is rescinded, and
+  the overlay applies inside a writing EXEC (ACTIVE.md, Decisions). The
+  Dannan asks wait on the coordinating session.
+- Cluster priority (the coordinating session): critical path, Mimir third.
+
 ## 2026-12-13: the IoC fixes, the pub/sub bound, the capability audit
 
 On `feature/durable-store`, pushed to both remotes:

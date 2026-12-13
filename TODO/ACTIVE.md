@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~20:00Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~17:30Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
@@ -106,19 +106,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      build/mimir-commands.txt; Valkey's list to take from a Valkey 8.1.1
      container's COMMAND LIST and COMMAND DOCS when a core is free). The
      token check is answered (Decisions).
-  1d. The 0.15.0 move, in build/wt-durable (uncommitted), all written:
-     CMake pin 0.15.0; server.cpp's StreamConnector takes &_time; every test
-     fixture ported (a StandardSuite, RootPorts, written cluster key, sink and
-     Ports per node in cluster_space_test; SeededEntropy in the beds); the
-     Database takes an injected Entropy (DatabaseSettings::entropy, required;
-     random_device and random_bytes gone, ACL GENPASS on it); the root
-     (mimir_node.cpp) builds ProcessEnvironment, StandardSuite, PosixFileSystem,
-     SteadyTimeSource, SystemWallClock and one dannan::Ports, and wires them
-     everywhere. Next: build every target on node-a (claim d15-all queued),
-     fix what it shows (MemoryStore's constructor, ClockOutOfBounds from
-     hlc().now(), counts_for, clock_in_bounds), IocCheck green, commit, the
-     full suite once, push. The 0.15.0 headers are in
-     build/dannan-0.15.0/include (not indexed).
+  1d. The 0.15.0 move is done and pushed (4e69440, IoC check 0f00f0b,
+     feature/durable-store; full suite on node-a 531 ran, 497 passed, 34
+     Differential skipped, 0 failed). Next in order: the command table against
+     Valkey 8.1.1's COMMAND LIST and COMMAND DOCS; GitHub CI; the active store
+     repair; then the transactions.
   1e. Four design drafts in build/designs/, all written and reviewed:
      m5-keyspace-view (views converge on Dannan's notices and anti-entropy; a
      shard not whole here paged from a replica; strict reads need
