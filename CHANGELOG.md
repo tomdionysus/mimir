@@ -18,6 +18,14 @@ Fixed:
   `KEYS`, `DBSIZE`, `RANDOMKEY`, `MEMORY USAGE`, `SORT` with a `BY` or `GET` pattern, a
   transaction that only reads, and a script reading a key it did not declare. Try again,
   or ask another node.
+- A record in a node's store that cannot be decoded when the node fills its keys after a
+  restart is now left out of them and read again from a
+  majority of the other nodes, then written over the damaged one. The node does not vote
+  until that is done, and still answers clients through the others meanwhile.
+  `INFO persistence` counts the damaged records (`mimir_store_damaged_records`) and the
+  repairs (`mimir_store_repairs`). If a repair takes more than a minute, `INFO persistence`
+  names its shards (`mimir_store_repair_failed`) and so does the log; the repair is tried
+  again every minute, and `SCAN`, `KEYS` and `DBSIZE` answer `LOADING` until it finishes.
 - A blocking command's timeout (`BLPOP` and the others in seconds, `BLOCK` of `XREAD` and
   `XREADGROUP` in milliseconds) larger than the node's clock can count, about 292 years,
   was converted in a way the language leaves undefined. Such a timeout now never runs out,

@@ -96,6 +96,11 @@ project:
         error: SCAN, KEYS, DBSIZE, RANDOMKEY, MEMORY USAGE, SORT with a BY or GET pattern, a transaction that only
         reads, and a script reading a key it did not declare. Try again, or ask another node.
       - >-
+        A stored record that does not decode when a restarted node fills its keys is read again from a majority of
+        the others and written over the damaged one before the node votes. INFO persistence counts them
+        (mimir_store_damaged_records, mimir_store_repairs). A repair not done in a minute is named there
+        (mimir_store_repair_failed:<shards>) and in the log, retried each minute, and the node stays catching up.
+      - >-
         Restarting a node while another is suspended or just waking can lose a write. Read from the code, not
         reproduced. Stop a node before suspending its machine.
       - >-

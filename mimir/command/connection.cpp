@@ -692,6 +692,12 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     text << "loading:0\r\n"
          << "aof_enabled:0\r\n"
          << "mimir_catching_up:" << (settings.agreements->voting() ? 0 : 1) << "\r\n";
+    const auto health = settings.agreements->store_health();
+    std::string failed;
+    for (const auto slot : health.repair_failed) failed += (failed.empty() ? "" : ",") + std::to_string(slot);
+    text << "mimir_store_damaged_records:" << health.damaged_records << "\r\n"
+         << "mimir_store_repairs:" << health.repairs << "\r\n"
+         << "mimir_store_repair_failed:" << failed << "\r\n";
   }
   if (wanted("replication")) {
     section("Replication");

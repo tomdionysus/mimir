@@ -96,6 +96,16 @@ class Agreements {
   // Whether every slot's view is whole, so a read of the whole view may be
   // answered. Thread-safe; waits on nothing.
   virtual bool view_whole() const { return true; }
+  // What this node found wrong in its store, and its repairs (0.3.0's design,
+  // section 8): the records that did not decode since it started, the slots
+  // repaired, and the slots whose repair has not finished in its bound.
+  struct StoreHealth {
+    uint64_t damaged_records = 0;
+    uint64_t repairs = 0;
+    std::vector<uint32_t> repair_failed;
+  };
+  // Thread-safe; waits on nothing.
+  virtual StoreHealth store_health() const { return {}; }
   // Whether this node's clock agrees with its peers': false while it is off
   // from more than half of them by more than Dannan's bound. Thread-safe;
   // waits on nothing.

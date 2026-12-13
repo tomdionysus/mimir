@@ -8,6 +8,7 @@
 #include "mimir/cluster/agreements.h"
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -49,8 +50,13 @@ void Agreements::register_types(dannan::Context& context) {
   context.routes().add(shard_names, names);
 }
 
-Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t page, std::chrono::milliseconds wait)
-    : _space(served), _log(served.context().logger("mimir.agree")), _deadline(deadline), _page(std::clamp<size_t>(page, 1, shard_names_page)), _wait(wait) {
+Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t page, std::chrono::milliseconds wait, std::chrono::milliseconds repair_wait)
+    : _space(served),
+      _log(served.context().logger("mimir.agree")),
+      _deadline(deadline),
+      _page(std::clamp<size_t>(page, 1, shard_names_page)),
+      _wait(wait),
+      _repair_wait(repair_wait) {
   _space.context().routes().bind(commit_notice,
                                  [hook = _hook](const dannan::membership::NodeRecord&, dannan::sched::FrameType, const dannan::net::Message& request) {
                                    // Untrusted bytes: every length is bounded before anything is kept.
@@ -130,6 +136,10 @@ struct Agreements::Recovery {
   std::vector<agree::Name> names;
   // The shards whose view has been filled from this node's store.
   size_t filled = 0;
+  // The stored names whose records did not decode, by shard, until each is
+  // repaired, and when the repair began.
+  std::map<agree::Slot, std::vector<agree::Name>> damaged;
+  std::optional<dannan::contract::TimePoint> repair_began;
 };
 
 void Agreements::recover(std::function<void()> done) {
@@ -220,6 +230,13 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
   // This node's view, a shard at a time from what its store now holds; then
   // it votes.
   if (recovery->filled >= _space.shards()) {
+    // A damaged record is repaired while this node still abstains, so its
+    // acceptor never offers it.
+    if (!recovery->damaged.empty()) return repair(recovery);
+    if (recovery->repair_began) {
+      const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(_space.context().time().now() - *recovery->repair_began);
+      _log.info("store repair finished in " + std::to_string(took.count()) + " ms; this node votes again");
+    }
     _space.store().caught_up();
     if (recovery->done) _space.context().time().after(std::chrono::milliseconds(0), recovery->done);
     return;
@@ -234,26 +251,29 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
     }
     // A promise or a tombstone holds no value. What the store gives is outside
     // input (the design's section 3a): a name or record that does not decode
-    // is left out, and its slot's keys are read from a majority from now on.
-    size_t refused = 0;
+    // is left out, its slot's keys are read from a majority, and it is
+    // repaired before this node votes (section 8).
+    std::vector<agree::Name> refused;
     for (size_t i = 0; committed && i < held.names.size() && i < held.states.size(); ++i) {
       const auto& state = held.states[i];
       if (!state.value || !agree::holds_value(state)) continue;
       const auto parsed = parse_name(held.names[i]);
       const auto record = parsed && parsed->second.size() <= max_key ? decode(*state.value) : std::nullopt;
       if (!record) {
-        ++refused;
+        refused.push_back(held.names[i]);
         continue;
       }
       committed(parsed->first, parsed->second, version_text(state.accepted), *record);
     }
-    if (refused) {
+    if (!refused.empty()) {
       {
         dannan::contract::Lock lock(_unsure_mutex);
         _unsure.insert(shard);
       }
-      _log.warn("shard " + std::to_string(shard) + ": " + std::to_string(refused) +
-                " stored record(s) did not decode and were left out of the view; its keys are read from a majority");
+      _damaged_records += refused.size();
+      _log.warn("shard " + std::to_string(shard) + ": " + std::to_string(refused.size()) +
+                " stored record(s) did not decode and were left out of the view; its keys are read from a majority until it is repaired");
+      recovery->damaged[shard] = std::move(refused);
     }
     finish_recovery(recovery);
   });
@@ -267,6 +287,96 @@ bool Agreements::key_settled(const std::string& key) const {
 bool Agreements::view_whole() const {
   dannan::contract::Lock lock(_unsure_mutex);
   return _unsure.empty();
+}
+
+Agreements::StoreHealth Agreements::store_health() const {
+  StoreHealth health;
+  health.damaged_records = _damaged_records.load();
+  health.repairs = _repairs.load();
+  dannan::contract::Lock lock(_unsure_mutex);
+  health.repair_failed.assign(_repair_failed.begin(), _repair_failed.end());
+  return health;
+}
+
+void Agreements::repair(std::shared_ptr<Recovery> recovery) {
+  if (!recovery->repair_began) {
+    recovery->repair_began = _space.context().time().now();
+    size_t records = 0;
+    for (const auto& [shard, names] : recovery->damaged) records += names.size();
+    _log.warn("store repair began: " + std::to_string(records) + " record(s) in " + std::to_string(recovery->damaged.size()) +
+              " shard(s); this node does not vote until they are read from a majority of the others");
+  }
+  const auto shard = recovery->damaged.begin()->first;
+  auto names = recovery->damaged.begin()->second;
+  auto& agreement = _space.context().agreement();
+  const auto& genesis = agreement.table().genesis;
+  // Read at a majority of the others and installed whole over the damaged
+  // state, as a restarted node catches up (Dannan's catch_up).
+  agreement.catch_up(std::string(space), shard, names, genesis.nodes, genesis.version, std::chrono::seconds(10), _space.context().time().executor(),
+                     [this, open = _open, recovery, shard, names](agree::Outcome caught) {
+                       if (!*open) return;
+                       if (!caught.committed) return repair_later(recovery);
+                       _space.store().load(shard, names, false, true, [this, open, recovery, shard](agree::Held held) {
+                         if (!*open) return;
+                         Committed committed;
+                         {
+                           dannan::contract::Lock lock(_hook->mutex);
+                           committed = _hook->committed;
+                         }
+                         // A name absent at the majority holds no value, and
+                         // the view never had it. One still not decoding is
+                         // a store that did not take the record.
+                         std::vector<agree::Name> still;
+                         for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i) {
+                           const auto& state = held.states[i];
+                           if (!state.value || !agree::holds_value(state)) continue;
+                           const auto parsed = parse_name(held.names[i]);
+                           const auto record = parsed && parsed->second.size() <= max_key ? decode(*state.value) : std::nullopt;
+                           if (!record) {
+                             still.push_back(held.names[i]);
+                             continue;
+                           }
+                           if (committed) committed(parsed->first, parsed->second, version_text(state.accepted), *record);
+                         }
+                         if (!still.empty()) {
+                           recovery->damaged[shard] = std::move(still);
+                           return repair_later(recovery);
+                         }
+                         recovery->damaged.erase(shard);
+                         {
+                           dannan::contract::Lock lock(_unsure_mutex);
+                           _unsure.erase(shard);
+                           _repair_failed.erase(shard);
+                         }
+                         ++_repairs;
+                         _log.info("shard " + std::to_string(shard) + " repaired from a majority of the others");
+                         finish_recovery(recovery);
+                       });
+                     });
+}
+
+void Agreements::repair_later(std::shared_ptr<Recovery> recovery) {
+  auto& time = _space.context().time();
+  const bool overdue = time.now() - *recovery->repair_began >= _repair_wait;
+  if (overdue) {
+    std::string shards;
+    {
+      dannan::contract::Lock lock(_unsure_mutex);
+      _repair_failed.clear();
+      for (const auto& [shard, names] : recovery->damaged) {
+        _repair_failed.insert(shard);
+        shards += (shards.empty() ? "" : ",") + std::to_string(shard);
+      }
+    }
+    // Said at every try past the bound, so a node that can never repair is
+    // plain in its log, not only in INFO.
+    _log.error("store repair has not finished in " + std::to_string(_repair_wait.count()) + " ms (shards " + shards +
+               "); this node still does not vote, a read of the whole keyspace answers LOADING, and it is tried again every " +
+               std::to_string(_repair_wait.count()) + " ms");
+  }
+  time.after(overdue ? _repair_wait : std::chrono::milliseconds(1000), [this, open = _open, recovery] {
+    if (*open) repair(recovery);
+  });
 }
 
 Agreements::~Agreements() {

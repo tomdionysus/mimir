@@ -40,6 +40,10 @@ inline constexpr size_t shard_names_page = 1000;
 // name: past the deadline of every proposer that may count a promise this node
 // forgot, the longest a catch-up's own read at 10 s, and a margin.
 inline constexpr std::chrono::milliseconds recovery_wait = std::chrono::seconds(12);
+// How long a repair of stored records that did not decode keeps this node
+// abstaining before it is said to have failed, and how often it is tried
+// again after that (0.3.0's design, section 8).
+inline constexpr std::chrono::milliseconds store_repair_wait = std::chrono::seconds(60);
 // A record larger than this is not carried by a notice: its replicas stay
 // stale until a later commit's notice is small enough, or a read is strict.
 inline constexpr size_t notice_record_limit = 64 * 1024;
@@ -51,9 +55,10 @@ class Agreements final : public command::Agreements {
 
   // Takes the notice's handler. `page`: how many names this node gives a
   // catching-up peer at a time, at most shard_names_page (smaller in tests).
-  // `wait`: recovery_wait, shorter only in a test on a real clock.
+  // `wait`: recovery_wait, and `repair_wait`: store_repair_wait, shorter only
+  // in a test on a real clock.
   explicit Agreements(Space& served, std::chrono::milliseconds deadline = std::chrono::seconds(5), size_t page = shard_names_page,
-                      std::chrono::milliseconds wait = recovery_wait);
+                      std::chrono::milliseconds wait = recovery_wait, std::chrono::milliseconds repair_wait = store_repair_wait);
   ~Agreements() override;
 
   std::string operation_id() override;
@@ -66,6 +71,7 @@ class Agreements final : public command::Agreements {
   bool voting() const override { return _space.store().ready(); }
   bool key_settled(const std::string& key) const override;
   bool view_whole() const override;
+  StoreHealth store_health() const override;
   // As Dannan judges it, from its clock probes of the peers.
   bool clock_in_bounds() const override { return _space.context().hlc().issuing(); }
   void close() override { _open->store(false); }
@@ -77,7 +83,13 @@ class Agreements final : public command::Agreements {
   // included, and all of them are read at a majority of the others and
   // installed (Dannan's catch_up). Then this node's view is filled from them,
   // and its acceptors vote again. A shard that cannot be caught up yet is
-  // tried again a second later. `done` is posted once every shard is.
+  // tried again a second later. A stored record that does not decode as the
+  // view is filled is repaired before this node votes (0.3.0's design,
+  // section 8): read from a majority of the others (catch_up again) and
+  // written over the damaged one, so this node's acceptor never offers it.
+  // A repair not finished in repair_wait is said in the log and INFO, and
+  // tried again each repair_wait. `done` is posted once every shard is
+  // caught up and repaired.
   void recover(std::function<void()> done);
 
  private:
@@ -87,6 +99,8 @@ class Agreements final : public command::Agreements {
   void gather_names(std::shared_ptr<Recovery> recovery);
   void read_names(std::shared_ptr<Recovery> recovery);
   void finish_recovery(const std::shared_ptr<Recovery>& recovery);
+  void repair(std::shared_ptr<Recovery> recovery);
+  void repair_later(std::shared_ptr<Recovery> recovery);
   void notify(size_t db, const std::string& key, const std::string& version, const cluster::Record& record);
 
   Space& _space;
@@ -94,6 +108,7 @@ class Agreements final : public command::Agreements {
   const std::chrono::milliseconds _deadline;
   const size_t _page;
   const std::chrono::milliseconds _wait;
+  const std::chrono::milliseconds _repair_wait;
   std::atomic<uint64_t> _next{1};
   // Shared with the handler, so a notice racing the destructor finds none.
   struct Hook {
@@ -104,9 +119,13 @@ class Agreements final : public command::Agreements {
   // Shared with every callback given to Dannan: once closed (or destroyed),
   // none touches this or its caller again.
   std::shared_ptr<std::atomic<bool>> _open = std::make_shared<std::atomic<bool>>(true);
-  // The slots whose stored records did not all decode into the view.
+  // The slots whose stored records did not all decode into the view, and
+  // those whose repair has not finished in its bound.
   mutable dannan::contract::Mutex _unsure_mutex;
   std::set<dannan::agree::Slot> _unsure DANNAN_GUARDED_BY(_unsure_mutex);
+  std::set<dannan::agree::Slot> _repair_failed DANNAN_GUARDED_BY(_unsure_mutex);
+  std::atomic<uint64_t> _damaged_records{0};
+  std::atomic<uint64_t> _repairs{0};
 };
 
 }  // namespace mimir::cluster

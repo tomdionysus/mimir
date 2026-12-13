@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <boost/asio/executor_work_guard.hpp>
@@ -72,10 +73,15 @@ class RecordingStore final : public agree::AcceptorStore {
   explicit RecordingStore(std::shared_ptr<agree::MemoryStore> held) : _held(std::move(held)) {}
   void load(agree::Slot slot, std::span<const agree::Name> names, bool every, bool values, std::function<void(agree::Held)> done) override {
     ++loads;
-    if (!every || !damaged) return _held->load(slot, names, every, values, std::move(done));
-    // A walk of the whole slot, as a view is filled from disk, with the
-    // damaged name's value replaced by bytes that are no record.
-    _held->load(slot, names, every, values, [name = *damaged, done = std::move(done)](agree::Held held) {
+    std::optional<agree::Name> name;
+    {
+      std::lock_guard lock(_damage_mutex);
+      name = damaged;
+    }
+    if (!values || !name) return _held->load(slot, names, every, values, std::move(done));
+    // The damaged name's value, wherever it is read with values, is bytes
+    // that are no record.
+    _held->load(slot, names, every, values, [name = *name, done = std::move(done)](agree::Held held) {
       for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i)
         if (held.names[i] == name && held.states[i].value) held.states[i].value = agree::Bytes{0xff, 0xff, 0xff};
       done(std::move(held));
@@ -83,7 +89,33 @@ class RecordingStore final : public agree::AcceptorStore {
   }
   void keep(agree::Slot slot, const agree::Held& held, std::function<void(Kept)> done) override {
     ++keeps;
+    {
+      // A record written whole over the damaged one replaces it, unless the
+      // store fails to write it: the next `missed` writes over it do not
+      // take, every one of them while `missed` is negative.
+      std::lock_guard lock(_damage_mutex);
+      if (damaged && std::find(held.names.begin(), held.names.end(), *damaged) != held.names.end()) {
+        if (missed == 0)
+          damaged.reset();
+        else if (missed > 0)
+          --missed;
+      }
+    }
     _held->keep(slot, held, std::move(done));
+  }
+  static constexpr int every_write = -1;
+  void damage(agree::Name name, int writes_missed) {
+    std::lock_guard lock(_damage_mutex);
+    damaged = std::move(name);
+    missed = writes_missed;
+  }
+  void unstick() {
+    std::lock_guard lock(_damage_mutex);
+    missed = 0;
+  }
+  bool damage_left() {
+    std::lock_guard lock(_damage_mutex);
+    return damaged.has_value();
   }
   bool ready() const override { return _held->ready(); }
   void records(std::function<void(std::vector<std::pair<agree::Slot, agree::SlotState>>)> done) override { _held->records(std::move(done)); }
@@ -94,17 +126,22 @@ class RecordingStore final : public agree::AcceptorStore {
   std::atomic<int> loads{0};
   std::atomic<int> keeps{0};
   std::atomic<int> caught_ups{0};
-  // Set before the walk it damages is asked for.
-  std::optional<agree::Name> damaged;
 
  private:
   std::shared_ptr<agree::MemoryStore> _held;
+  std::mutex _damage_mutex;
+  // Set (damage()) before the walk it damages is asked for.
+  std::optional<agree::Name> damaged;
+  int missed = 0;
 };
 
 // Real Dannan nodes on loopback, each with Mimir's space, on one io context
 // run by two threads.
 class Cluster {
  public:
+  // How long a store repair keeps a node abstaining before it is reported,
+  // and how often it is tried again (a minute in production).
+  static constexpr std::chrono::milliseconds repair_wait = 2s;
   // `page`: how many names a node gives a catching-up peer at a time.
   explicit Cluster(size_t size, size_t page = shard_names_page) : _page(page), _work(boost::asio::make_work_guard(_io)) {
     for (int i = 0; i < 2; ++i) _threads.emplace_back([this] { _io.run(); });
@@ -153,7 +190,7 @@ class Cluster {
     nodes[i]->start();
     stores[i] = std::make_shared<RecordingStore>(std::make_shared<agree::MemoryStore>(nodes[i]->context().time().executor(), ready));
     spaces[i] = std::make_unique<Space>(nodes[i]->context(), stores[i]);
-    agreements[i] = std::make_shared<Agreements>(*spaces[i], std::chrono::seconds(5), _page, 1s);
+    agreements[i] = std::make_shared<Agreements>(*spaces[i], std::chrono::seconds(5), _page, 1s, repair_wait);
     command::DatabaseSettings settings;
     settings.agreements = agreements[i];
     settings.notify_keyspace_events = "KA";
@@ -683,29 +720,86 @@ TEST(ClusterDatabase, ANodeRestartedWithoutItsStateCatchesUpBeforeItVotes) {
   EXPECT_TRUE(cluster.eventually(0, {"GET", "key:3"}, "$1\r\n4\r\n"));
 }
 
-// The view filled from the store is outside input (0.3.0's design, section
-// 3a): a record that does not decode is left out and costs only itself. The
-// good keys load, the damaged key is read from a majority, a read of the whole
-// view is refused, and the node goes on voting.
-TEST(ClusterDatabase, ADamagedRecordInTheStoreIsReadFromAMajority) {
+// Whether `node`'s INFO persistence holds `line` within 30 s.
+bool info_shows(Cluster& cluster, size_t node, const std::string& line) {
+  const auto until = std::chrono::steady_clock::now() + 30s;
+  while (std::chrono::steady_clock::now() < until) {
+    if (cluster.run(node, {"INFO", "persistence"}).find(line) != std::string::npos) return true;
+    std::this_thread::sleep_for(50ms);
+  }
+  return false;
+}
+
+// Every key of the twenty a test wrote, read on `node`.
+void expect_every_key(Cluster& cluster, size_t node) {
+  for (int i = 0; i < 20; ++i)
+    EXPECT_EQ(cluster.run(node, {"GET", "key:" + std::to_string(i)}), "$" + std::to_string(std::to_string(i).size()) + "\r\n" + std::to_string(i) + "\r\n")
+        << i;
+}
+
+// The view filled from the store is outside input (0.3.0's design, sections
+// 3a and 8): a record that does not decode is left out of the view and
+// repaired before the node votes, read from a majority of the others and
+// written over the damaged one, with no restart. Then the whole view answers
+// again, and INFO counts the damaged record and the repair. Recovery's own
+// catch-up writes every name the others hold whole, so the damage here is one
+// that write did not clear: a store that missed it once.
+TEST(ClusterDatabase, ADamagedRecordInTheStoreIsRepairedFromAMajority) {
   Cluster cluster(3);
   ASSERT_TRUE(cluster.converged());
   ASSERT_TRUE(cluster.found(0).committed);
   for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
   cluster.restart(2);
   ASSERT_TRUE(cluster.converged());
-  cluster.stores[2]->damaged = name_of(0, "key:7");
+  cluster.stores[2]->damage(name_of(0, "key:7"), 1);
   auto caught = std::make_shared<std::promise<void>>();
   cluster.agreements[2]->recover([caught] { caught->set_value(); });
   ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
   EXPECT_TRUE(cluster.spaces[2]->store().ready());
+  EXPECT_FALSE(cluster.stores[2]->damage_left());
+  EXPECT_EQ(cluster.run(2, {"DBSIZE"}), ":20\r\n");
+  EXPECT_TRUE(cluster.run(2, {"KEYS", "*"}).starts_with("*20\r\n"));
+  EXPECT_TRUE(cluster.run(2, {"SCAN", "0", "COUNT", "1000"}).starts_with("*2\r\n$1\r\n0\r\n*20\r\n"));
+  const auto info = cluster.run(2, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_damaged_records:1\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_repairs:1\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_repair_failed:\r\n"), std::string::npos) << info;
+  expect_every_key(cluster, 2);
+  EXPECT_EQ(cluster.run(2, {"INCR", "key:3"}), ":4\r\n");
+  EXPECT_TRUE(cluster.eventually(0, {"GET", "key:3"}, "$1\r\n4\r\n"));
+}
+
+// A repair that cannot finish (the store fails to take the record) keeps the
+// node abstaining, never voting with the damaged state: past the bound it is
+// said in INFO, tried again each bound, and meanwhile a read naming a key is
+// confirmed with a majority and a read of the whole view is refused. Once the
+// store takes the record the next try repairs it and the node votes.
+TEST(ClusterDatabase, ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  cluster.stores[2]->damage(name_of(0, "key:7"), RecordingStore::every_write);
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  const auto shard = std::to_string(shard_of("key:7", shards));
+  ASSERT_TRUE(info_shows(cluster, 2, "mimir_store_repair_failed:" + shard + "\r\n"));
+  EXPECT_FALSE(cluster.spaces[2]->store().ready());
   EXPECT_TRUE(cluster.run(2, {"DBSIZE"}).starts_with("-LOADING ")) << cluster.run(2, {"DBSIZE"});
   EXPECT_TRUE(cluster.run(2, {"SCAN", "0"}).starts_with("-LOADING "));
   EXPECT_EQ(cluster.run(2, {"GET", "key:7"}), "$1\r\n7\r\n");
-  for (int i = 0; i < 20; ++i)
-    EXPECT_EQ(cluster.run(2, {"GET", "key:" + std::to_string(i)}), "$" + std::to_string(std::to_string(i).size()) + "\r\n" + std::to_string(i) + "\r\n") << i;
+  expect_every_key(cluster, 2);
   EXPECT_EQ(cluster.run(2, {"INCR", "key:3"}), ":4\r\n");
   EXPECT_TRUE(cluster.eventually(0, {"GET", "key:3"}, "$1\r\n4\r\n"));
+  cluster.stores[2]->unstick();
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_TRUE(cluster.spaces[2]->store().ready());
+  EXPECT_EQ(cluster.run(2, {"DBSIZE"}), ":20\r\n");
+  const auto info = cluster.run(2, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_repair_failed:\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_repairs:1\r\n"), std::string::npos) << info;
 }
 
 // A node's view is empty when it restarts: until it has caught up, a read that
