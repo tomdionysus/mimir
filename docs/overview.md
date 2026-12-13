@@ -67,8 +67,10 @@ server.
 
 ## Where it stands
 
-**Released:** 0.2.2 (2026-12-11), on Dannan 0.14.1 and Boost 1.92.0 from the stack's packages,
-packaged for Debian 13 on arm64 and amd64. A write tried again late, by a node that was
+**Released:** 0.2.3 (2026-12-13), on Dannan 0.14.1 and Boost 1.92.0 from the stack's packages,
+packaged for Debian 13 on arm64 and amd64. A node that is catching up after a restart no
+longer answers reads from what it has caught up so far: it confirms them with a majority,
+or refuses them with `LOADING`. 0.2.2 (2026-12-11): a write tried again late, by a node that was
 suspended or whose clock is wrong, is no longer applied twice, and a node whose clock is
 more than two seconds off refuses writes. 0.2.1 (2026-12-11) corrected 0.2.0's recovery: a restarted node
 could vote again having forgotten a write, and so let a second client take a lock

@@ -27,11 +27,11 @@ project:
     acknowledged writes or hands one lock to two clients.
   kind: service
   status: beta
-  version: "0.2.2"
+  version: "0.2.3"
   license: GPL-3.0-only
   repository: https://github.com/tomdionysus/mimir
   manifest: https://raw.githubusercontent.com/tomdionysus/mimir/HEAD/LLMS.yaml
-  checked_against: "0.2.2"
+  checked_against: "0.2.3"
   intent:
     goals:
       - Any Redis client works unchanged against any node.
@@ -423,4 +423,4 @@ verification:
   - title: Fuzz targets
     path: mimir/fuzz/
     kind: tests
-    description: The request parser, the reply reader and the RESTORE payload.
+    description: The request parser, the reply reader, the RESTORE payload and the record each key keeps in the cluster.
