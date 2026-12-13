@@ -197,21 +197,39 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      prepare: a defect the second half closes, its test first.
      In progress (2026-12-13, feature/durable-store, wt-durable): the
      second half. Where it sits:
-     - the refusal is Agreements::recover_shard (agreements.cpp, about line
-       228), which fills `_unsure`;
-     - Dannan 0.15.0's AcceptorStore offers ready(), caught_up() and
-       load(), and the catch_up free function in agreement.h (line 549)
-       takes a space, slot, names, replicas, version, deadline and executor.
-     Next:
-     - a red test in cluster_space_test.cpp, after the addendum's section 8
-       forced test: plant a damaged record, fill the view, repair with no
-       restart, then SCAN, KEYS and DBSIZE whole again and INFO showing one
-       damaged record;
-     - then the store wrapper's ready() false, catch_up of the shard's
-       names, ready() true, the shard refilled and dropped from `_unsure`;
-     - kept-aside bytes (16 at most, 1 MiB each), mimir_store_damaged_records
-       and mimir_store_repair_failed in INFO, store_repair_wait = 60 s, a
-       retry each minute.
+     - The red tests are written (uncommitted in wt-durable):
+       ADamagedRecordInTheStoreIsRepairedFromAMajority and
+       ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid. They replace
+       the step-2 test, whose assertions they keep. The fake store's damage
+       now shows on every load with values; a keep over the name clears it,
+       unless it sticks. Snapshot of the red tree: build/repair-red/.
+     - Interface in place: command::Agreements::StoreHealth (damaged
+       records, repairs, repair_failed). INFO persistence prints
+       mimir_store_damaged_records, mimir_store_repairs and
+       mimir_store_repair_failed. Agreements gets a fifth ctor argument,
+       repair_wait (store_repair_wait 60 s; tests use 2 s).
+     - The red build is running on node-b, claim repair-red. node-b's
+       mimir-dev:trixie is now on Dannan 0.15.0 (old kept as trixie-d14).
+       Configure needs -DMIMIR_DANNAN_VERSION=0.15.0, because the old cache
+       holds 0.14.1.
+     - Implementation, half written in agreements.cpp/.h: Recovery gains
+       `damaged` (names by shard), `repair_began` and `repair_said`. Still
+       to write:
+       - finish_recovery collects the refused names;
+       - once the shards are filled, repair() runs before caught_up();
+       - repair() does catch_up of a shard's damaged names, reloads them
+         with values, decodes them into the view, then drops the shard from
+         `_unsure` and `_repair_failed` and counts a repair;
+       - repair_later() retries after 1 s within the bound. Past the bound
+         it says the failure once in the log and in `_repair_failed`, and
+         retries each repair_wait;
+       - store_health().
+     - No store wrapper is needed yet. The only fill of the view is in
+       recover(), where the store is still not ready, so the node already
+       abstains (Decisions). A fill at a ready start (DurableStore) will need
+       one.
+     - Later: kept-aside bytes (16 at most, 1 MiB each, a debug command),
+       and LOADING naming the failed repair.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
@@ -587,6 +605,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the start, end and duration logged, and each repair counted in INFO,
   because meanwhile the cluster has 2 of 3 voters and no tolerance for a
   second failure. ready(Slot) is not asked: repairs are rare and short.
+  How it is read (Mimir, 2026-12-13): the bound decides when the failure is
+  reported, not when abstention ends. A repair not finished in
+  store_repair_wait is said in the log and INFO and retried each
+  store_repair_wait. The node goes on abstaining until the repair finishes,
+  because voting earlier would let its acceptor offer the damaged state
+  ("never the damaged value"). Meanwhile it still serves clients through a
+  majority of the others. The repair runs inside recover(), before
+  caught_up(), so no store wrapper is needed until a fill at a ready start.
 - **Mimir is always as capable as Redis (the maintainer, through the
   coordinating session, 2026-12-13):** "We don't limit functionality to make
   things easier for ourselves or because of some arbitary underlying limit.
