@@ -21,7 +21,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   London, a board note, Ilmarinen told, each node's catch-up time, LOADING
   (never an empty read) seen during catch-up, and the digest equal
   afterwards (`build/mesh-digest.sh`).
-- **0.3.0's design is drafted** in `TODO/2026-12-13-0.3.0-design.md` (sent to the coordinating session; questions A and B to Dannan, 1 to 3 to the maintainer). TellingTime retires onto SteppedTime's waits (Dannan 0.16.0, develop a8a193ef).
+- **0.3.0's design** (`TODO/2026-12-13-0.3.0-design.md`): the shape is
+  accepted by the coordinating session. Being revised for its review and
+  the maintainer's answers: the move is a stop-all window (B is no), the
+  store's value cap is lowered, and the disk view reader is bounded. Then
+  question A's follow-up goes to Dannan, and the memory numbers go to the
+  coordinating session.
 - **0.3.0** (folds in 0.2.4's items): Dannan 0.15.0 (wire v3,
   post-quantum only), Dagda's DurableStore v2, the post-quantum client TLS and
   relaxations, MigrateClient's timer mended with a fake, the clock-sync unit
@@ -100,20 +105,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   server, land it on develop, watch the first run; fix the comment in
   `tools/ci.sh` saying there is no hosted CI; current major versions of the
   checkout and upload actions, in `deb.yml` too.
-- **On 2026-12-18, after 12:10Z: delete every export** in `build/export/`
-  (`tomcully-*.json`), the maintainer's decision of 2026-12-11, and tell them.
+- **Exports kept** in `build/export/` until 0.3.0 is live and its digest
+  matches (the maintainer, 2026-12-13, superseding the 2026-12-18 deletion).
 - **Live nodes:** all three run 0.2.1, 133 keys, digest d23cf490..., full
   mesh on 16379 since 2026-12-13 13:50Z (COMPLETED.md). Nightly reboots at
   03:00, 03:30 and 04:00 London stay (the maintainer); the memory-only risk
   stands until 0.3.0.
-- **The forge hold stands** until the coordinating session says it is
-  lifted. Push to GitHub only; push to the forge only in a slot the
-  coordinating session gives. One slot was used on 2026-12-13 (accepted):
-  develop, main, feature/checkpoints, feature/catch-up-reads and tag 0.2.3,
-  fast-forwards only; `feature/applied-once` deleted there after its bundle
-  (`build/branch-bundles/2026-12-11-feature-applied-once.bundle`) verified;
-  `git ls-remote` identical. When the hold ends: push what GitHub has gained
-  since, and compare.
+- **The forge is a carbon copy of GitHub** (the coordinating session,
+  2026-12-13, correcting itself: there never was a hold from the maintainer).
+  Push every branch and tag to both, never forced; level and compared with
+  `git ls-remote` on 2026-12-13.
 - **No live node is restarted or upgraded without the maintainer's word**,
   and never two at once. If one restarts by itself, tell the coordinating
   session at once and compare that node's keys with the other two before any
@@ -330,6 +331,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-13, the maintainer, on 0.3.0.** (1) The move is a stop-all
+  window. Freeze the site's writes, take a fresh export, and prove it valid
+  in a scratch instance (digest, key count, TTLs). Stop all three, start
+  0.3.0, restore, and compare. Abort: 0.2.3 again from the same export.
+  Why: Dannan 0.15+ speaks wire v3 only and refuses 0.14's v2, so there is
+  no rolling path. (2) Lower the store's value cap, not raise MemoryMax
+  (1G stays). The store's `max_value_bytes` follows Mimir's measured inline
+  limit, at most 64 MiB, in place of 256 MiB. Why: the 1 GiB cap. (3) The
+  exports are kept past 2026-12-18, until 0.3.0 is live and its digest
+  matches.
 
 - **2026-12-13, the coordinator: repin once, onto Dannan 0.16.0.** Each
   Dannan minor has its own SONAME, so nobody ships on Dannan 0.15. Dagda 0.9.0
