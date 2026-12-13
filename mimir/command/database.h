@@ -484,6 +484,9 @@ class Database {
   // Whether this node's view holds every key the cluster does: not while it
   // catches up, nor while a slot's stored records did not all decode.
   bool view_whole_locked() const DANNAN_REQUIRES(_mutex);
+  // The LOADING error for a read the view cannot answer, naming a store
+  // repair that has not finished past its bound.
+  std::string loading_refusal_locked() const DANNAN_REQUIRES(_mutex);
   // Whether this node's view may answer for `key` by itself.
   bool key_settled_locked(std::string_view key) const DANNAN_REQUIRES(_mutex);
   // Whether an EXEC writes nothing and reads keys, by name or the whole view.

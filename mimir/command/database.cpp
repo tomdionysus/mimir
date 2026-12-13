@@ -1095,7 +1095,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
             session.queued.clear();
             unwatch_locked(session);
           }
-          reply.error(loading_refusal);
+          reply.error(loading_refusal_locked());
           out.append(reply.bytes());
           return executed;
         }
@@ -2226,6 +2226,15 @@ Database::ExecKey Database::exec_key_locked(const Session& session) {
 
 bool Database::view_whole_locked() const { return !_settings.agreements || (_settings.agreements->voting() && _settings.agreements->view_whole()); }
 
+std::string Database::loading_refusal_locked() const {
+  const auto failed = _settings.agreements ? _settings.agreements->store_health().repair_failed : std::vector<uint32_t>{};
+  if (failed.empty()) return std::string(loading_refusal);
+  std::string shards;
+  for (const auto shard : failed) shards += (shards.empty() ? "" : ",") + std::to_string(shard);
+  return "LOADING this node holds stored records it could not repair (shards " + shards +
+         ") and cannot confirm this read with a majority; ask another node, and see this node's log";
+}
+
 bool Database::key_settled_locked(std::string_view key) const {
   return !_settings.agreements || (_settings.agreements->voting() && _settings.agreements->key_settled(std::string(key)));
 }
@@ -2431,7 +2440,7 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
     bool confirmed = !reads_unnamed_keys(*spec, args);
     for (const auto key : keys) confirmed = confirmed && (key_settled_locked(key) || _confirmed.count(scoped(db, key)));
     if (!confirmed) {
-      out.error(loading_refusal);
+      out.error(loading_refusal_locked());
       return;
     }
   }

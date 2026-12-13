@@ -788,6 +788,8 @@ TEST(ClusterDatabase, ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid) {
   ASSERT_TRUE(info_shows(cluster, 2, "mimir_store_repair_failed:" + shard + "\r\n"));
   EXPECT_FALSE(cluster.spaces[2]->store().ready());
   EXPECT_TRUE(cluster.run(2, {"DBSIZE"}).starts_with("-LOADING ")) << cluster.run(2, {"DBSIZE"});
+  // The refusal says why, so an operator sees a node that cannot repair.
+  EXPECT_NE(cluster.run(2, {"DBSIZE"}).find("could not repair (shards " + shard + ")"), std::string::npos) << cluster.run(2, {"DBSIZE"});
   EXPECT_TRUE(cluster.run(2, {"SCAN", "0"}).starts_with("-LOADING "));
   EXPECT_EQ(cluster.run(2, {"GET", "key:7"}), "$1\r\n7\r\n");
   expect_every_key(cluster, 2);

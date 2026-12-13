@@ -25,7 +25,7 @@ Fixed:
   `INFO persistence` counts the damaged records (`mimir_store_damaged_records`) and the
   repairs (`mimir_store_repairs`). If a repair takes more than a minute, `INFO persistence`
   names its shards (`mimir_store_repair_failed`) and so does the log; the repair is tried
-  again every minute, and `SCAN`, `KEYS` and `DBSIZE` answer `LOADING` until it finishes.
+  again every minute, and `SCAN`, `KEYS` and `DBSIZE` answer `LOADING`, naming the shards, until it finishes.
 - A blocking command's timeout (`BLPOP` and the others in seconds, `BLOCK` of `XREAD` and
   `XREADGROUP` in milliseconds) larger than the node's clock can count, about 292 years,
   was converted in a way the language leaves undefined. Such a timeout now never runs out,
