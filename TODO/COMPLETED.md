@@ -14,9 +14,11 @@ once on node-d. The fake answers -LOADING (0.2.3) or empty (0.2.1).
   served.
 - With an empty keyspace (0.2.1): each read is a success with nothing, so
   the site shows not found or empty.
-- 16 of 18 checks passed. The 2 failures were a wrong check of my own: the
-  site's setup sends two HELLOs per connection. The check is corrected and
-  was not rerun. An earlier build hung in the fake's destructor (a blocking
+- 12 of 14 checks passed (first reported as 16 of 18, a miscount). The 2
+  failures were a wrong check of my own: the site's setup sends two HELLOs per
+  connection. The corrected check was run once on node-d at the
+  coordinating session's request: 14 of 14 passed, HELLO 2 in both modes,
+  exit 0. An earlier build hung in the fake's destructor (a blocking
   accept is not woken by close()); that was fixed first.
 - Nothing changes in Mimir. A Retry-After and LOADING/CLUSTERDOWN as "not
   ready" belong to the site's repository; reported.
