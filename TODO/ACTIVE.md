@@ -121,8 +121,25 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   post-quantum-only in the next minor release (X25519MLKEM768 or ML-KEM,
   ML-DSA, through Dannan's ports), certificates we run go to ML-DSA, each
   fallback a named Relaxation (WARN on use, a setting that refuses it, a
-  retirement step). The inventory reply is owed; its design goes in 0.3.0's
-  plan.
+  retirement step). The inventory was accepted for 0.3.0 as written
+  (2026-12-13): every relaxation refused by default, retired in 0.4.0;
+  MigrateClient's raw timer mended in the same change, with its fake in a
+  test; the registrar's TLS client is the claim board's work, in the
+  coordinating session's plan; mimir.service stays reserved to it.
+- **0.3.0's design, may start; builds wait.** It depends on (1) Dannan
+  0.15.0 being served from apt (signed, not yet copied; build nothing
+  against it until the coordinating session says so) and (2) Dagda's
+  DurableStore release (v2, after 0.8.6), which persistence needs. Dannan's
+  answer on the client TLS port: 0.15.0's listener does all of it, and Mimir
+  sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` takes the
+  Suite's "X25519MLKEM768" (an empty list is refused); any classical group
+  needs `tuning.classical.groups`, a `crypto::Relaxation`, which Mimir names
+  "mimir.resp.classical_groups". Left unset it is refused, and Dannan WARNs on
+  each classical handshake itself, so Mimir writes no second WARN.
+  Signature algorithms default to "mldsa65". The certificate is an ML-DSA-65
+  leaf through `CertificatePaths`, made with openssl 3.5 until 0.16.0's
+  dannan-ca issues listener certificates. `Stream::group()` gives the
+  negotiated group for INFO.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
