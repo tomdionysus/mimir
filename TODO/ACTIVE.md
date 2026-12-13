@@ -54,7 +54,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Dannan 0.15.0 with the audit's removals, counts_for, clock_in_bounds and
   the shared pieces it has; GitHub CI on develop and main (moved up by the
   coordinating session, so every later step runs against it); the active
-  store repair; transaction tests red,
+  store repair; transaction tests red (among them the hosted site's
+  sign-in throttle, its 0.5.0 need, told 2026-12-13: one EVAL declaring
+  two keys, INCR then PEXPIRE on each, both counts returned; and MULTI/EXEC
+  over SET, SET EX, DEL, SADD, SREM, ZADD, ZREM on several keys; the site
+  is told when it lands),
   then transact() for EXEC and EVAL, then what it unblocks; the MIGRATE and
   writing-EXEC bugs; P0 (Hash and Entropy ports, the root split, the IoC
   breaches); stage 2's owed items; the post-quantum TLS and the registrar's
