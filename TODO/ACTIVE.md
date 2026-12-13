@@ -118,6 +118,22 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   push main and the tag; build both architectures' packages from the tag
   against one Dannan (the package step fails if they differ); stage them
   unsigned for the maintainer.
+- **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
+  integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
+  split" after each service's current release). Tir Admin loads a service's
+  own plugin and speaks only to Lugh, never RESP. Mimir needs: an HTTPS JSON
+  admin API (INFO and catching-up, CLIENT LIST/KILL, ACL, CONFIG GET,
+  SLOWLOG, membership) that takes a Lugh access token as Bearer and checks
+  Mimir's own scope on every route (proposed `mimir:read`, `mimir:admin`;
+  the audience alone is not enough), asks for stronger sign-on per RFC 9470
+  (`acr_values="urn:lugh:acr:phr"`) on dangerous changes; CORS on the API,
+  manifest and module as `../tir-admin/docs/plugins.md` lists; one ES module
+  built on tir-admin-ui 0.1.6 and served at `/.well-known/tir-admin.json`.
+  Read: `../tir-admin/docs/plugins.md`, `docs/architecture.md`,
+  `spike/service/`, and Lugh's dashboard plugin. Where the HTTP comes from
+  (Dannan 0.16.0's HTTP core), where the token check lives, the npm/Vite
+  build, and its release slot are the maintainer's questions. Tir Admin
+  waits on nothing; tell it the scopes when the plugin builds.
 - **For 0.2.4, the unit waits for clock sync** (Dagda, through the
   coordinating session, 2026-12-13): the packaged unit gets
   `Wants=time-sync.target` and `After=time-sync.target` (Wants, not
