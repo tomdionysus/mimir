@@ -102,7 +102,27 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      (image mimir-dev:trixie now on Dannan 0.15.0, the old one kept as
      trixie-d14; no Dagda is built on 0.15 yet, and Mimir does not link it
      until DurableStore); the designs for M2, M3, M4 and M5; the command
-     table against commands.json; the token-in-a-webpage check.
+     table against commands.json (Mimir's 236 names in
+     build/mimir-commands.txt; Valkey's list to take from a Valkey 8.1.1
+     container's COMMAND LIST and COMMAND DOCS when a core is free). The
+     token check is answered (Decisions).
+  1d. The 0.15.0 move, in build/wt-durable (uncommitted): CMake pin 0.15.0;
+     server.cpp's StreamConnector takes &_time. The first clean build
+     (node-a, dev/d15-build.log, target mimir_tests only) gave 12 errors,
+     the rest all in test fixtures: cluster_space_test (ClusterKey::
+     from_master gone, system_wall_clock gone, load_or_create_node_id takes
+     files and entropy, NodeConfig lost wall and log, Node(io, ports,
+     config), console_sink takes a wall clock, Agreement's constructor),
+     command_agreement_test (system_wall_clock), server_test (null_sink,
+     StreamListener takes a time source), cluster_store_test. The root
+     (mimir_node.cpp) is not in that target: build every target next. The
+     0.15.0 headers are copied to build/dannan-0.15.0/include (the local
+     Dannan tree is develop, past 0.15.0); its fixtures give RootPorts,
+     load_cluster_key and StandardSuite (crypto/openssl/standard.h).
+     Manannan's daemon/node.cpp is a sibling root already on 0.15.0.
+  1e. Four design drafts being written by helpers into build/designs/
+     (m2-script-keys, m3-flush-swap-move, m4-write-rate, m5-keyspace-view):
+     review each, then bring them to the coordinating session before code.
   2. The disk view reader (section 3a). First half done, b4e1298: a record
      that does not decode is refused, its shard logged and kept unsure,
      named reads of it strict, whole-view reads LOADING (test
@@ -510,7 +530,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   command table is checked against Valkey's commands.json, not memory. The
   move to Dannan 0.15.0 carries on meanwhile. The maintainer's hard rule:
   "You never sign in by pasting a token in a webpage - this is a hard rule
-  everywhere for everything"; anything of Mimir's that does it is reported.
+  everywhere for everything"; anything of Mimir's that does it is reported. Reported: Mimir's code
+  has none; its planned Tir Admin plugin defaulted to the console's
+  pasted-token sign-in. The coordinating session corrected the shared shape
+  (2026-12-13): people sign in to the console through Lugh only; Dannan's
+  node-configured tokens are for programs, never typed into a page; a
+  service not yet on Lugh is a link to its own standalone page. Mimir's
+  plugin takes Lugh, or its own standalone sign-in until then.
 - **Transaction size (tomcully.com, on the maintainer's decision, and the
   coordinating session, 2026-12-13).** The site asked for Redis's bound on
   one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
