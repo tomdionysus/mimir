@@ -51,7 +51,25 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
      (the maintainer's global rule; Mimir has none). Expect more breaches;
      report them to the coordinating session before fixing.
-  2. The disk view reader (section 3a), with a damaged page.
+  2. The disk view reader (section 3a), with a damaged page. In progress.
+     Read 2026-12-13: `Agreements::finish_recovery` (agreements.cpp ~219)
+     skips a record that fails `parse_name`/`decode_value` silently, so the
+     key is missing from the view once catching-up ends and a plain read
+     answers empty: the defect 3a names. `parse_name` (register.cpp:50)
+     checks neither the database under `databases` nor the key under
+     `max_key`. Catching-up is one flag today, `!voting()`
+     (`Database::catching_up_locked`, database.cpp:2198). Approach: add to
+     `command::Agreements` `settled(db, key)` (false for a key in a slot
+     that held a damaged record) and `settled()` (no such slot); Agreements
+     keeps the unsure slots under a lock and logs each once with its slot;
+     Database reads an unsettled key strictly and refuses whole-view reads
+     with LOADING while any slot is unsure. Test in
+     `cluster_space_test.cpp`: RecordingStore damages one name's value on
+     `every` loads only (bytes 0xff), restart node 2 and recover; good keys
+     read plainly, the damaged key reads from a majority, DBSIZE answers
+     LOADING, writes go on. Tell the coordinating session that a slot stays
+     unsure until restart (SCAN and the rest refused on that node), with
+     the choice of tracking names instead where the name parses.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
