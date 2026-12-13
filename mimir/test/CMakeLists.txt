@@ -40,6 +40,7 @@ add_executable(mimir_tests
   command_transactions_test.cpp
   command_zsets_test.cpp
   differential_test.cpp
+  ioc_check_test.cpp
   keyspace_keyspace_test.cpp
   keyspace_rdb_test.cpp
   keyspace_slot_test.cpp
@@ -50,4 +51,5 @@ add_executable(mimir_tests
 )
 target_link_libraries(mimir_tests PRIVATE mimir dannan::sim_checkers GTest::gtest_main mimir_warnings)
 # Dannan's fixtures write only inside Mimir's build tree.
-target_compile_definitions(mimir_tests PRIVATE DANNAN_TEST_TEMP_ROOT="${PROJECT_BINARY_DIR}/test-tmp")
+target_compile_definitions(mimir_tests PRIVATE DANNAN_TEST_TEMP_ROOT="${PROJECT_BINARY_DIR}/test-tmp"
+                                                MIMIR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
