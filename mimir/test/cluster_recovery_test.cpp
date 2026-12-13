@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "dannan/agree/memory_store.h"
 #include "dannan/net/codec.h"
 #include "dannan/test/fixtures/sim/nodes.h"
 #include "mimir/cluster/agreements.h"
@@ -42,7 +43,8 @@ constexpr uint32_t shards = 8;
 std::string bulk(const std::string& value) { return "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n"; }
 
 struct Host {
-  Host(sim::World& world, dannan::Node& node, bool fresh) : clock(world, 0, 0), space(node.context(), fresh) {
+  Host(sim::World& world, dannan::Node& node, bool fresh)
+      : clock(world, 0, 0), store(std::make_shared<agree::MemoryStore>(node.context().time().executor(), fresh)), space(node.context(), store) {
     agreements = std::make_shared<cluster::Agreements>(space);
     command::DatabaseSettings settings;
     settings.agreements = agreements;
@@ -52,6 +54,7 @@ struct Host {
     if (!space.store().ready()) agreements->recover([] {});
   }
   sim::NodeClock clock;
+  std::shared_ptr<agree::MemoryStore> store;
   cluster::Space space;
   std::shared_ptr<cluster::Agreements> agreements;
   std::unique_ptr<command::Database> database;
@@ -138,7 +141,7 @@ class Cluster {
 
   // What node `i`'s acceptor holds of `key`, a promise alone included.
   std::optional<agree::AcceptorState> held(size_t i, const std::string& key) {
-    return hosts[i]->space.store().state(cluster::shard_of(key, shards), cluster::name_of(0, key));
+    return hosts[i]->store->state(cluster::shard_of(key, shards), cluster::name_of(0, key));
   }
   bool holds_value(size_t i, const std::string& key) {
     const auto state = held(i, key);

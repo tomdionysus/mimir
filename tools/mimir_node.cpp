@@ -67,6 +67,7 @@
 #include <thread>
 #include <vector>
 
+#include "dannan/agree/memory_store.h"
 #include "dannan/config/config.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
@@ -289,7 +290,10 @@ int main(int argc, char** argv) {
     node.emplace(io, node_config);
     mimir::cluster::Agreements::register_types(node->context());
     node->start();
-    auto space = std::make_unique<mimir::cluster::Space>(node->context(), fresh);
+    // The acceptors' store, held in memory until 0.3.0's DurableStore; the
+    // space serves whichever store it is given.
+    auto store = std::make_shared<dannan::agree::MemoryStore>(node->context().time().executor(), fresh);
+    auto space = std::make_unique<mimir::cluster::Space>(node->context(), store);
     if (founder)
       space->found(10s, [](dannan::agree::Outcome outcome) {
         say(std::string("{\"event\":\"founded\",\"committed\":") + (outcome.committed ? "true" : "false") + "}");

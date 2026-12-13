@@ -14,24 +14,24 @@
 #include <string>
 #include <vector>
 
-#include "dannan/agree/memory_store.h"
+#include "dannan/agree/agreement.h"
 #include "dannan/context.h"
 #include "mimir/command/database.h"
 
 // Mimir's agreement space on one node (stage 3, ruling 26): this node's
-// acceptors, served from Dannan's in-memory store (until Dagda's log, ruling
-// 17) to proposers that advertise `mimir`, and
-// the founding of every shard on the genesis set. The shard count is the
+// acceptors, served from the store the root hands it (Dagda's DurableStore,
+// or Dannan's in-memory store for a temporary node and tests) to proposers
+// that advertise `mimir`, and the founding of every shard on the genesis set. The shard count is the
 // agreement table's slot count (NodeConfig::agreement_slots), one value for
 // the cluster's life.
 namespace mimir::cluster {
 
 class Space {
  public:
-  // Advertises `mimir` and serves the space. `ready`: whether this node's
-  // acceptors may vote at once (a node that never voted, or a genesis set of
-  // one); otherwise not until caught up.
-  Space(dannan::Context& context, bool ready);
+  // Advertises `mimir` and serves the space from `store`, which says whether
+  // this node's acceptors may vote at once. Thread-safe store; Dannan's
+  // agreement holds it too, until the space is unserved here.
+  Space(dannan::Context& context, std::shared_ptr<dannan::agree::AcceptorStore> store);
   ~Space();
   Space(const Space&) = delete;
   Space& operator=(const Space&) = delete;
@@ -42,7 +42,7 @@ class Space {
   void found(std::chrono::milliseconds deadline, std::function<void(dannan::agree::Outcome)> done);
 
   uint32_t shards() const;
-  dannan::agree::MemoryStore& store() noexcept { return *_store; }
+  dannan::agree::AcceptorStore& store() noexcept { return *_store; }
 
   // This node's name and where it takes clients, advertised for MIMIR NODES
   // (ruling 40). An empty host: the address peers dial this node at.
@@ -56,7 +56,7 @@ class Space {
 
  private:
   dannan::Context& _context;
-  std::shared_ptr<dannan::agree::MemoryStore> _store;
+  std::shared_ptr<dannan::agree::AcceptorStore> _store;
 };
 
 }  // namespace mimir::cluster

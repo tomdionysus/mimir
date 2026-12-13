@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "dannan/agree/memory_store.h"
 #include "dannan/test/fixtures/sim/history.h"
 #include "dannan/test/fixtures/sim/linearizable.h"
 #include "dannan/test/fixtures/sim/nodes.h"
@@ -34,6 +35,7 @@
 namespace mimir::test {
 namespace {
 
+namespace agree = dannan::agree;
 namespace sim = dannan::test::sim;
 using namespace std::chrono_literals;
 
@@ -96,7 +98,8 @@ constexpr const char* release_script = "if redis.call('GET', KEYS[1]) == ARGV[1]
 // Mimir on one simulated node, as mimir-node assembles it: its space, its
 // agreements, its database on the world's clock.
 struct Host {
-  Host(sim::World& world, dannan::Node& node, bool fresh) : clock(world, 0, 0), space(node.context(), fresh) {
+  Host(sim::World& world, dannan::Node& node, bool fresh)
+      : clock(world, 0, 0), store(std::make_shared<agree::MemoryStore>(node.context().time().executor(), fresh)), space(node.context(), store) {
     agreements = std::make_shared<cluster::Agreements>(space);
     command::DatabaseSettings settings;
     settings.agreements = agreements;
@@ -107,6 +110,7 @@ struct Host {
     if (!space.store().ready()) agreements->recover([] {});
   }
   sim::NodeClock clock;
+  std::shared_ptr<agree::MemoryStore> store;
   cluster::Space space;
   std::shared_ptr<cluster::Agreements> agreements;
   std::unique_ptr<command::Database> database;

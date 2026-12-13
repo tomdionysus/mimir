@@ -13,16 +13,19 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/post.hpp>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "dannan/agree/memory_store.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/node_identity.h"
 #include "dannan/net/codec.h"
@@ -62,6 +65,33 @@ class OffsetWall final : public dannan::contract::WallClock {
   std::atomic<int64_t> _offset_us{0};
 };
 
+// The acceptor store a test hands a Space: Dannan's in-memory store, with
+// every call through the abstract store counted (0.3.0's design, section 6).
+class RecordingStore final : public agree::AcceptorStore {
+ public:
+  explicit RecordingStore(std::shared_ptr<agree::MemoryStore> held) : _held(std::move(held)) {}
+  void load(agree::Slot slot, std::span<const agree::Name> names, bool every, bool values, std::function<void(agree::Held)> done) override {
+    ++loads;
+    _held->load(slot, names, every, values, std::move(done));
+  }
+  void keep(agree::Slot slot, const agree::Held& held, std::function<void(Kept)> done) override {
+    ++keeps;
+    _held->keep(slot, held, std::move(done));
+  }
+  bool ready() const override { return _held->ready(); }
+  void records(std::function<void(std::vector<std::pair<agree::Slot, agree::SlotState>>)> done) override { _held->records(std::move(done)); }
+  void caught_up() override {
+    ++caught_ups;
+    _held->caught_up();
+  }
+  std::atomic<int> loads{0};
+  std::atomic<int> keeps{0};
+  std::atomic<int> caught_ups{0};
+
+ private:
+  std::shared_ptr<agree::MemoryStore> _held;
+};
+
 // Real Dannan nodes on loopback, each with Mimir's space, on one io context
 // run by two threads.
 class Cluster {
@@ -77,6 +107,7 @@ class Cluster {
     ids = genesis;
     for (size_t i = 0; i < size; ++i) walls.push_back(std::make_unique<OffsetWall>());
     nodes.resize(size);
+    stores.resize(size);
     spaces.resize(size);
     agreements.resize(size);
     databases.resize(size);
@@ -109,7 +140,8 @@ class Cluster {
     nodes[i] = std::make_unique<dannan::Node>(_io, config);
     Agreements::register_types(nodes[i]->context());
     nodes[i]->start();
-    spaces[i] = std::make_unique<Space>(nodes[i]->context(), ready);
+    stores[i] = std::make_shared<RecordingStore>(std::make_shared<agree::MemoryStore>(nodes[i]->context().time().executor(), ready));
+    spaces[i] = std::make_unique<Space>(nodes[i]->context(), stores[i]);
     agreements[i] = std::make_shared<Agreements>(*spaces[i], std::chrono::seconds(5), _page, 1s);
     command::DatabaseSettings settings;
     settings.agreements = agreements[i];
@@ -260,6 +292,7 @@ class Cluster {
   std::vector<dannan::identity::NodeId> ids;
   std::vector<std::unique_ptr<OffsetWall>> walls;
   std::vector<std::unique_ptr<dannan::Node>> nodes;
+  std::vector<std::shared_ptr<RecordingStore>> stores;
   std::vector<std::unique_ptr<Space>> spaces;
   std::vector<std::shared_ptr<Agreements>> agreements;
   std::vector<std::unique_ptr<command::Database>> databases;
@@ -300,6 +333,25 @@ TEST(ClusterSpace, ALoneNodeFoundsItsShardsAndAgreesAlone) {
   EXPECT_EQ(decode_value(read.values.at(0))->payload, "v");
   // Founding again changes nothing.
   EXPECT_TRUE(cluster.found(0).committed);
+}
+
+// The space serves the store the root hands it, and makes none of its own
+// (0.3.0's design, section 1): every vote is asked of that store.
+TEST(ClusterSpace, ServesTheAcceptorStoreItIsGiven) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  int keeps_before = 0;
+  for (const auto& store : cluster.stores) keeps_before += store->keeps.load();
+  const auto changed = cluster.change(1, "{user}.name", holding("ada"));
+  ASSERT_TRUE(changed.committed) << changed.why;
+  int keeps_after = 0;
+  for (const auto& store : cluster.stores) {
+    keeps_after += store->keeps.load();
+    EXPECT_EQ(&cluster.spaces[&store - &cluster.stores[0]]->store(), store.get());
+  }
+  // At least a majority kept the change.
+  EXPECT_GE(keeps_after - keeps_before, 2);
 }
 
 TEST(ClusterSpace, ThreeNodesFoundTheirShardsAndAgreeFromAnyNode) {
@@ -554,6 +606,8 @@ TEST(ClusterDatabase, ANodeRestartedWithoutItsStateCatchesUpBeforeItVotes) {
   cluster.agreements[2]->recover([caught] { caught->set_value(); });
   ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
   EXPECT_TRUE(cluster.spaces[2]->store().ready());
+  // Told through the store it was given, whichever store that is.
+  EXPECT_EQ(cluster.stores[2]->caught_ups.load(), 1);
   // Its view holds every key, and it serves writes again.
   for (int i = 0; i < 20; ++i)
     EXPECT_EQ(cluster.run(2, {"GET", "key:" + std::to_string(i)}), "$" + std::to_string(std::to_string(i).size()) + "\r\n" + std::to_string(i) + "\r\n") << i;

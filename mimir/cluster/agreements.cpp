@@ -128,6 +128,8 @@ struct Agreements::Recovery {
   size_t answered = 0;
   std::optional<agree::Name> after;
   std::vector<agree::Name> names;
+  // The shards whose view has been filled from this node's store.
+  size_t filled = 0;
 };
 
 void Agreements::recover(std::function<void()> done) {
@@ -215,28 +217,31 @@ void Agreements::read_names(std::shared_ptr<Recovery> recovery) {
 }
 
 void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
-  // This node's view, from what it now holds; then it votes.
-  Committed committed;
-  {
-    dannan::contract::Lock lock(_hook->mutex);
-    committed = _hook->committed;
+  // This node's view, a shard at a time from what its store now holds; then
+  // it votes.
+  if (recovery->filled >= _space.shards()) {
+    _space.store().caught_up();
+    if (recovery->done) _space.context().time().after(std::chrono::milliseconds(0), recovery->done);
+    return;
   }
-  for (uint32_t shard = 0; shard < _space.shards() && committed; ++shard) {
-    // Copied out under the store's lock, applied after it: the view's hook
-    // takes the database's lock, never inside the store's.
-    std::vector<std::pair<agree::Name, agree::AcceptorState>> held;
-    _space.store().each_held(shard, std::nullopt, [&held](const agree::Name& name, const agree::AcceptorState& state) {
-      held.emplace_back(name, state);
-      return true;
-    });
-    for (const auto& [name, state] : held) {
-      const auto parsed = parse_name(name);
-      const auto record = decode_value(state.value);
+  const auto shard = static_cast<agree::Slot>(recovery->filled++);
+  _space.store().load(shard, {}, true, true, [this, open = _open, recovery](agree::Held held) {
+    if (!*open) return;
+    Committed committed;
+    {
+      dannan::contract::Lock lock(_hook->mutex);
+      committed = _hook->committed;
+    }
+    // A promise or a tombstone holds no value.
+    for (size_t i = 0; committed && i < held.names.size() && i < held.states.size(); ++i) {
+      const auto& state = held.states[i];
+      if (!state.value || !agree::holds_value(state)) continue;
+      const auto parsed = parse_name(held.names[i]);
+      const auto record = decode_value(*state.value);
       if (parsed && record) committed(parsed->first, parsed->second, version_text(state.accepted), *record);
     }
-  }
-  _space.store().set_ready();
-  if (recovery->done) _space.context().time().after(std::chrono::milliseconds(0), recovery->done);
+    finish_recovery(recovery);
+  });
 }
 
 Agreements::~Agreements() {
