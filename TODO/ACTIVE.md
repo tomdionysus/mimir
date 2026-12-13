@@ -441,6 +441,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      prove a whole-cluster restart keeps the keys, tell the hosted site and
      the coordinating session.
 - **Stopped: `feature/checkpoints`.** What it holds is in COMPLETED.md; the
+  (2026-12-13, told the coordinating session) A Dagda register commit
+  finishes when fsynced on the committing node only, so if the branch were
+  revived its pointer would need RegisterOptions::majority (Dagda 0.9.0):
+  an older checkpoint loses acknowledged writes. No acknowledged write on
+  any other branch goes through a Dagda commit; DurableStore's keep() must
+  mean fsynced on this node, the majority being Dannan's.
   design is `TODO/2026-12-08-checkpoints.md`. Still of use:
   - `mimir/test/cluster_persistence_test.cpp`, in the tree, not committed:
     the whole-cluster restart tests carry over to DurableStore, where two
