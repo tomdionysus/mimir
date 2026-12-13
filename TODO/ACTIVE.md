@@ -134,14 +134,18 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
        blocking; ECHO lacks loading and stale; EVAL, EVALSHA, FCALL, PFCOUNT,
        PUBLISH and SPUBLISH say may_replicate, which Valkey does not;
      - request and response tips missing on 42 commands.
-     COMMAND DOCS answers an empty map on purpose (connection.cpp: Valkey's
-     text is not copied). The argument structure without the summaries is
-     not Valkey's text and could be served; a question for the maintainer
-     through the coordinating session. Smaller: CLIENT NO-EVICT, CLIENT
+     COMMAND DOCS answers an empty map today (connection.cpp). Ruled (the
+     maintainer through the coordinating session, 2026-12-13): it serves
+     the full argument structure written from the specification, with
+     summaries in Mimir's own words and no Valkey text. Smaller: CLIENT NO-EVICT, CLIENT
      NO-TOUCH and MEMORY USAGE with no argument say "syntax error" where
-     Valkey reports the wrong number of arguments. The fix: one table change,
-     key specs, tips and subcommand rows written from Valkey's documented
-     specification, tests first. It is placed after GitHub CI.
+     Valkey reports the wrong number of arguments. Accepted (the
+     coordinating session, 2026-12-13): one change in 0.3.0, tests first,
+     covering all of the above and MEMORY STATS. No 0.2.x patch: the key
+     positions are read only by cluster-mode clients, which cannot attach
+     to Mimir because it refuses CLUSTER SLOTS, SHARDS and NODES. Mimir's
+     own routing and ACL checks use its key functions. It is placed after
+     GitHub CI.
   1e. Four design drafts in build/designs/, all written and reviewed:
      m5-keyspace-view (views converge on Dannan's notices and anti-entropy; a
      shard not whole here paged from a replica; strict reads need
