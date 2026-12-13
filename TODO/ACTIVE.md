@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~15:30Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~16:00Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is staged; next, the live roll.** All four packages are staged
@@ -26,7 +26,18 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
   and Dannan 0.15.0. Tests first, in order:
   1. Space serves the AcceptorStore it is given (a fake records the calls);
-     the root builds the store.
+     the root builds the store. Written, uncommitted in the worktree:
+     Space takes `shared_ptr<AcceptorStore>`; finish_recovery fills the view
+     through `load(every, values)` with `holds_value`/`counts_for` (as
+     `each_held` did) and calls `caught_up()`; the root and the sim hosts
+     build the MemoryStore. Test `ClusterSpace.ServesTheAcceptorStoreItIsGiven`
+     and a caught_up count in the restart test. Next: red build on node-a
+     (image `mimir-dev:trixie` made there, Dannan 0.14.1; tree in
+     `/root/mimir-work/dev/src`, only the tests synced), then sources, format
+     with the container's clang-format 19, the cluster tests once, commit.
+  1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
+     (the maintainer's global rule; Mimir has none). Expect more breaches;
+     report them to the coordinating session before fixing.
   2. The disk view reader (section 3a), with a damaged page.
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
