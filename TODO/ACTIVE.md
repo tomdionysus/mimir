@@ -37,6 +37,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   measures its bundle import against the byte limit; if it cannot stay
   under, it and Mimir bring the choice to the coordinating session before
   code. Then tests first, each seen red.
+- **Descopes proposed to the coordinating session (2026-12-13), until
+  ruled** (everything planned is 0.3.0 otherwise; Decisions): retiring the
+  relaxations (needs a release with zero use counts); values over the inline
+  limit (Dagda's collector answer); the 0.16-only test fixtures and the six
+  orders (Dannan 0.16.0); the Tir Admin plugin (Dannan 0.16.0's admin kit,
+  and the maintainer's own "after 0.3.0" for the site's persistence ASAP);
+  routing and following Dannan's placement (slot moves need Dannan 0.16.0's
+  Registers slot function); stages 4 to 6 and the Lugh plugin (no outside
+  blocker: proposed for the site's persistence ASAP, the maintainer's call);
+  stage 5 as written (persistence on Dagda's registers), superseded by
+  DurableStore, to be struck. In by this list: the ruled scope, the
+  transactions and repair, the registrar off plaintext AUTH (Mimir's part),
+  what atomic commit unblocks (flushes, SWAPDB, SORT STORE, ACL SETUSER in
+  MULTI, the AthenaSIP scripts), stage 2's owed items, P0 and IoC (Hash and
+  Entropy ports, the root split), the move onto Dannan's shared pieces that
+  0.15.0 has, and GitHub CI.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
@@ -99,7 +115,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   built on tir-admin-ui 0.1.6 and served at `/.well-known/tir-admin.json`.
   Read: `../tir-admin/docs/plugins.md`, `docs/architecture.md`,
   `spike/service/`, and Lugh's dashboard plugin. Ruled (see Decisions):
-  after 0.3.0, unnumbered backlog; one shape shared by every Tir project
+  in 0.3.0 by default, its descope proposed; one shape shared by every Tir project
   (`../lir-develop-cluster/TODO/2026-12-13-admin-plugins.md`): Dannan
   0.16.0's kit (/api/v1, nested errors, ETag and If-Match, {items,next}
   pages, CORS, whoami/cluster/node); auth is plugin-based, so Mimir runs
@@ -126,7 +142,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   ML-DSA, through Dannan's ports), certificates we run go to ML-DSA, each
   fallback a named Relaxation (WARN on use, a setting that refuses it, a
   retirement step). The inventory was accepted for 0.3.0 as written
-  (2026-12-13): every relaxation refused by default, retired later (backlog, on use counts);
+  (2026-12-13): every relaxation refused by default, retirement a proposed descope (needs zero use counts first);
   MigrateClient's raw timer mended in the same change, with its fake in a
   test; the registrar's TLS client is the claim board's work, in the
   coordinating session's plan; mimir.service stays reserved to it.
@@ -405,13 +421,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   refusal and checkpoint INFO fields. Why: 0.3.0 is worth the release on
   durable storage; everything else in it is needed by something in it, or
   is a fix for software in use.
-- **Only the version in work has a number (the maintainer, through the
-  coordinating session, 2026-12-13).** "Generally speaking, we're either
-  working on a set of new features which is a minor, or a set of bugfixes
-  which is a patch. There's no 0.4.0, 0.5.0, 0.6.0 plan." So the Tir Admin
-  plugin, retiring the relaxations (still on use counts) and retiring the
-  registrar's plaintext AUTH are unnumbered backlog, joining whichever
-  minor is in work when their turn comes.
+- **Everything planned is 0.3.0 unless descoped (the maintainer, through
+  the coordinating session, 2026-12-13).** "for Mimir, ALL new
+  functionality planned until the end of time is 0.3.0. We MIGHT descope
+  and leave more for 0.4.0, but we only plan one minor version ahead."
+  Leaving anything out is a descope proposed to the coordinating session
+  with its reason, which takes it to the maintainer. An earlier relay
+  ("unnumbered backlog") had the rule backwards and is withdrawn.
 - **Atomic multi-key writes go in 0.3.0 (the maintainer, asked directly,
   through the coordinating session, 2026-12-13), overriding "out".** Why:
   tomcully.com needs them for every multi-key batch (articles with slugs
@@ -825,7 +841,7 @@ The full table is in the audits; the corrections it makes:
 - **Later stages**: 4, the merge class and the heal rule (the maintainer's
   `decided` for a merging write, asked when it starts); 5, persistence on
   Dagda's registers (ruling 43); 6, eviction, then the Lugh plugin.
-- The dashboard: now the Tir Admin plugin (backlog) (see the plugin split above).
+- The dashboard: now the Tir Admin plugin (see the plugin split above).
 - AthenaSIP's redis:// driver: `lease` and `counter_add` run today; the
   call index and the presence scripts wait on the atomic commit
   (`Differential.AthenaSipScripts`).

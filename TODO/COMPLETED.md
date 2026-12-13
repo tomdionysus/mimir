@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: 0.3.0 step 1, step 2's first half, the transactions addendum
+
+On `feature/durable-store` (worktree `build/wt-durable`), pushed to both
+remotes:
+- f75c97c, step 1: Space serves the AcceptorStore the root hands it.
+  Cluster 51/51; full suite 525 ran, 491 passed, 34 skipped, 0 failed (node-a).
+- 248f67d: the dropped 0.2.3 folded into 0.3.0's changelog.
+- b4e1298, step 2's first half: a stored record that does not decode is
+  refused, its shard logged and kept unsure, named reads strict, whole-view
+  reads LOADING. Test ADamagedRecordInTheStoreIsReadFromAMajority seen red.
+  Cluster 52/52; full suite 526 ran, 492 passed, 34 skipped, 0 failed (node-a).
+On `feature/checkpoints`: the scope ruling, atomic multi-key writes ruled in,
+the addendum `TODO/2026-12-13-0.3.0-transactions.md` (3a6c6cd, accepted:
+EXEC and multi-key EVAL through transact(), its limits, active repair of a
+damaged shard), and the "0.4.0" labels removed (only the version in work
+has a number). Open: Dannan's answer on a damaged acceptor; tomcully.com's
+bundle-import measurement; the 0.2.3 tag deleted on both servers, the
+served amd64 index still the maintainer's to clean.
+
 ## 2026-12-13: the site's store client against LOADING
 
 The coordinating session asked for this; it is not on the live nodes. The
