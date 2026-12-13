@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: the IoC fixes, the pub/sub bound, the capability audit
+
+On `feature/durable-store`, pushed to both remotes:
+- 311c727: Database and Fanout take their time source from the root; the
+  gathers use Dannan's Mutex. Seen red by the IoC check (12 hits); node-a,
+  Cluster/Command/Server/IocCheck 399 ran, 398 passed, the one failure the
+  check itself on the two randomness callers that move to Dannan 0.15.0's
+  Entropy port. The check (`mimir/test/ioc_check_test.cpp`) stays
+  uncommitted until then.
+- 199415e: a channel over Dannan's 4096-byte topic bound is refused by
+  SUBSCRIBE, PSUBSCRIBE, SSUBSCRIBE, PUBLISH and SPUBLISH, naming Dannan
+  0.16.0; Dannan's throw used to escape SUBSCRIBE (seen red). node-a,
+  Cluster/Command/PubSub/Server 396 ran, 396 passed.
+On `feature/checkpoints`: the capability principle and Dannan 0.16.0's
+ruling in Decisions; the transactions addendum's limits rewritten. The
+audit (`build/cap-audit-2026-12-13.md`, D1-D4 Dannan's, M1-M14 Mimir's)
+went to the coordinating session; its ruling is open. CLAUDE.md gained the
+principle (local, ignored). Open: events_uncarried into INFO.
+
 ## 2026-12-13: 0.3.0 step 1, step 2's first half, the transactions addendum
 
 On `feature/durable-store` (worktree `build/wt-durable`), pushed to both

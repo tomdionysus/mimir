@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~17:30Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~18:15Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
@@ -33,10 +33,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the release, naming 0.3.0). Atomic multi-key writes are now in 0.3.0
   (Decisions). Their design addendum is accepted
   (`TODO/2026-12-13-0.3.0-transactions.md`, 3a6c6cd: EXEC and multi-key EVAL through
-  transact(), limits 256 shards, 65,536 keys, max_value_bytes). tomcully.com
-  measures its bundle import against the byte limit; if it cannot stay
-  under, it and Mimir bring the choice to the coordinating session before
-  code. Then tests first, each seen red.
+  transact(); its section 4 now says Mimir has no cap of its own and the
+  remaining bounds are Dannan's until Dannan 0.16.0). Then tests first,
+  each seen red.
 - **0.3.0's scope, settled (the coordinating session, 2026-12-13).** The
   maintainer's rule: "if they need functionality that isn't there, they
   hold. If they can build on 0.15.0, they should, now." In: the ruled
@@ -97,8 +96,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      in build/cap-audit-2026-12-13.md): D1-D4 Dannan 0.16.0; M1-M14 Mimir,
      awaiting its ruling on which go in 0.3.0 (recommended M1 multi-key
      writes on transact(), M6, M8 script time limit, M9 SET IFEQ, M11
-     CONFIG, M12 introspection, M13). CLAUDE.md's capability line waits for
-     the maintainer's own word (a peer's request cannot change it).
+     CONFIG, M12 introspection, M13). CLAUDE.md carries the principle (the
+     maintainer's yes; CLAUDE.md is globally ignored, so a local edit).
+     Next: the Dannan 0.15.0 move, unless that ruling reorders.
   2. The disk view reader (section 3a). First half done, b4e1298: a record
      that does not decode is refused, its shard logged and kept unsure,
      named reads of it strict, whole-view reads LOADING (test
@@ -489,8 +489,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the remaining limits are Dannan's, named so in the addendum and the
   errors as defects with a fix scheduled; the parts of 0.3.0 that need them
   wait for it. Whether 0.3.0 waits is the coordinating session's and the
-  maintainer's call. Mimir's own defect: Fanout drops publish()'s refusal;
-  fixed red first. Supersedes the transaction size entry below.
+  maintainer's call. Mimir's own defect: Fanout drops publish()'s refusal,
+  and Dannan's throw escaped SUBSCRIBE; fixed, 199415e. The maintainer
+  approved the principle's section in CLAUDE.md (2026-12-13, done). The
+  audit went to the coordinating session; its ruling on M1-M14 is awaited.
+  Supersedes the transaction size entry below.
 - **Transaction size (tomcully.com, on the maintainer's decision, and the
   coordinating session, 2026-12-13).** The site asked for Redis's bound on
   one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
