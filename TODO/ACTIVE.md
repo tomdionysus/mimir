@@ -53,12 +53,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   registers.
 - **0.3.0's order (2026-12-13):** the IoC check (building); the move to
   Dannan 0.15.0 with the audit's removals, counts_for, clock_in_bounds and
-  the shared pieces it has; the active store repair; transaction tests red,
+  the shared pieces it has; GitHub CI on develop and main (moved up by the
+  coordinating session, so every later step runs against it); the active
+  store repair; transaction tests red,
   then transact() for EXEC and EVAL, then what it unblocks; the MIGRATE and
   writing-EXEC bugs; P0 (Hash and Entropy ports, the root split, the IoC
   breaches); stage 2's owed items; the post-quantum TLS and the registrar's
-  relaxation; DurableStore on Dagda 0.9.0 (steps 3 to 5); GitHub CI; the
-  release.
+  relaxation; DurableStore on Dagda 0.9.0 (steps 3 to 5); the release.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
