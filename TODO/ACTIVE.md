@@ -11,23 +11,6 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-13 ~14:20Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
-- **In progress: the site's handling of LOADING** (the coordinating session
-  asked, 2026-12-13). The code has been read (the site's tree is read-only to
-  Mimir). In `tomcully.com` `src/store/redis_store.cpp`, an error reply
-  becomes `Result::failure("LOADING ...")`. No retry and no wait: it answers
-  at once, well inside the 2000 ms deadline. `store.h:70` says a failure is
-  answered 503; `public_routes.cpp:204-209` writes 503
-  `store_unavailable`, "the site cannot answer at the moment", no-store,
-  never cached. A page already in the page cache is still served (looked up
-  before any read). Under 0.2.1, an empty read is a success with nothing,
-  read as "not found". A forced test out of the site's tree,
-  `build/site-loading/loading_test.cpp` (the site's own redis_store.cpp
-  against a fake RESP3 node: LOADING as 0.2.3, empty as 0.2.1), is built and
-  run once on node-d (claim `siteload`, log
-  `/root/mimir-work/site-loading/run.log`). Next: read the result, release
-  the claim, report to the coordinating session (retries, waits, what a
-  visitor sees, and what should change and in whose repository: a short
-  Retry-After on the 503 would be the site's), and record it.
 - **0.2.3 is staged; next, the live roll.** All four packages are staged
   unsigned in `../tomcully-apt/incoming/mimir/0.2.3/`; the coordinating
   session has the sha256s and sent the signing alert. Rolling 0.2.3 onto the

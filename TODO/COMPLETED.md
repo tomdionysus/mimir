@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: the site's store client against LOADING
+
+The coordinating session asked for this; it is not on the live nodes. The
+site's tree was read only. Its unchanged `src/store/redis_store.cpp` was built
+with `build/site-loading/loading_test.cpp` against a fake RESP3 node and run
+once on node-d. The fake answers -LOADING (0.2.3) or empty (0.2.1).
+- With LOADING: every read fails at once, about 0 ms against a 2000 ms
+  deadline, with no retry, and the connection is kept. The page layer
+  answers 503 `store_unavailable`, no-store; a page already cached is still
+  served.
+- With an empty keyspace (0.2.1): each read is a success with nothing, so
+  the site shows not found or empty.
+- 16 of 18 checks passed. The 2 failures were a wrong check of my own: the
+  site's setup sends two HELLOs per connection. The check is corrected and
+  was not rerun. An earlier build hung in the fake's destructor (a blocking
+  accept is not woken by close()); that was fixed first.
+- Nothing changes in Mimir. A Retry-After and LOADING/CLUSTERDOWN as "not
+  ready" belong to the site's repository; reported.
+
 ## 2026-12-13: the live mesh
 
 The coordinating session gave the go, and accepted classical-encrypted
