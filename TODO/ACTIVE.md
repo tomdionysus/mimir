@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-11. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-13. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -97,27 +97,29 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     server_test wraps the SteppedTime and signals on reads and watches (the
     coordinating session asks Dannan for a watcher-added signal in
     SteppedTime 0.16.0, after which it can go).
-- **0.2.3's gate, running since 2026-12-13 ~10:30Z, at 978c9be (pushed
-  to origin as `feature/catch-up-reads`), Dannan 0.14.1,
-  `build/gate-0.2.3.sh`, results in `/root/mimir-work/gate-0.2.3/results-<lane>.txt`
-  and `logs/` on each host:** lane a on node-a (claim gate-a): release with
-  the differential on 1 and 3 nodes, check, clang, tidy, signed-char (the new
-  `tools/ci.sh signed-char` step: Dannan from source and Mimir with
-  -fsigned-char, the suite). Release, check, clang, tidy all exit 0 by 11:00Z.
-  Lane c on node-c (gate-c): asan, then fuzz. Lane b on node-b (gate-b,
-  -j1): tsan, client, client-asan, package. Each lane writes
-  `lane-<x>.done`. Release each claim the moment its lane ends. Launching:
-  an ssh that starts a nohup'd job must close stdin (`ssh -n`, `</dev/null`)
-  or use a job file, or it never returns. The park() mend is accepted by
-  the coordinating session (TellingTime too; park()'s read is the only
-  read of the bed's clock, confirmed by reading). After the gate:
-  0.2.3's notes, version and LLMS.yaml are committed on the branch
-  (c82ffbb, after the gate's commit; docs and version only); send LLMS.yaml's path
-  to the coordinating session; record the gate in COMPLETED.md; squash onto
-  develop as "Release 0.2.3: ..."; push develop; merge to main; tag 0.2.3;
-  push main and the tag; build both architectures' packages from the tag
-  against one Dannan (the package step fails if they differ); stage them
-  unsigned for the maintainer.
+- **0.2.3 released on GitHub (2026-12-13):** the gate passed once, every
+  step (COMPLETED.md); squashed onto develop as 51df872, main fast-forwarded,
+  annotated tag 0.2.3, all pushed to origin (not the forge: its hold). Then
+  5e18bc2 on develop: `deb.yml` takes a `dannan` input, installs exactly it,
+  and fails if the package's Depends asks for another; docs/packaging.md says
+  so. Packages, both against Dannan 0.14.2 (what the live nodes run):
+  arm64 on node-b (claim `pkg`, `build/pkg-0.2.3-arm64.sh`, log and debs in
+  `/root/mimir-work/pkg-0.2.3/`, `done` when finished); amd64 GitHub run
+  49116847610 (the maintainer approved this one run). Next: check both
+  sha256s and Depends, stage all four unsigned in
+  `../tomcully-apt/incoming/mimir/0.2.3/`, record in COMPLETED.md, and send
+  the coordinating session the sha256s, the package-build test counts and
+  the input-handling read (park()'s timeout, the catching-up reads; the
+  cluster record's decoder is unchanged since 0.2.2, `mimir/cluster/`
+  untouched, and was fuzzed again). For 0.2.4: move the one-Dannan check
+  into `tools/ci.sh package` so the arm64 side needs no wrapper.
+- **Post-quantum direction (the maintainer, 2026-12-13, through the
+  coordinating session):** everything with both ends ours goes
+  post-quantum-only in the next minor release (X25519MLKEM768 or ML-KEM,
+  ML-DSA, through Dannan's ports), certificates we run go to ML-DSA, each
+  fallback a named Relaxation (WARN on use, a setting that refuses it, a
+  retirement step). The inventory reply is owed; its design goes in 0.3.0's
+  plan.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
@@ -171,9 +173,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   memory (up to 3 x max_value_bytes at work). Set `fresh` only from Mimir's
   own record of founding the space or of a new node id.
 - **Mesh:** Dannan confirmed that a node probes at its first pass after start
-  and retries each heartbeat. macnessa needs no restart. The forwards must
-  work before inverbeg restarts. Waiting on the coordinating session's word
-  that the forwards are in.
+  and retries each heartbeat. live-a needs no restart. The forwards are in
+  and checked from outside by the coordinating session (2026-12-13). Before
+  the change: answer whether the mesh waits for post-quantum links (0.3.0,
+  Dannan 0.15.0) or runs on 0.2.1's Dannan links (X25519, encrypted, classical,
+  as the star already does across sites), and have its word. Then a board
+  note, one node at a time, results per node to the coordinating session.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
