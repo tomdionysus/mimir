@@ -130,7 +130,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      change of it; MOVE, COPY, MIGRATE through transact(); SWAPDB needs a
      Dannan guarded change, refused until then). Next: send all four to the
      coordinating session with their Dannan asks; the questions that reopen
-     rulings (36; the EXEC refusal) go to the maintainer.
+     rulings were answered by the maintainer (Decisions: 36 rescinded, the
+     overlay); acceptance and the Dannan asks wait on the coordinating session.
   1f. The rest of the audit's gaps: M1 (multi-key writes) goes with the
      transaction step; M6 to M14 follow the transactions, in table order
      (build/cap-audit-2026-12-13.md), each test first.
@@ -446,6 +447,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-13, the maintainer, on M2 and M5 (asked from this session).**
+  (1) Ruling 36 is rescinded: a script may touch and write keys it did not
+  declare, as on standalone Valkey 8, by footprint closure inside
+  transact() (build/designs/m2-script-keys.md). The two tests that pin the
+  refusal are rewritten to the new expectation, not deleted. (2) Inside a
+  writing EXEC, KEYS, SCAN, DBSIZE and RANDOMKEY answer from the
+  cluster-wide view overlaid with the transaction's own effects
+  (m5-keyspace-view.md 2.10), replacing the addendum's refusal. Reason: the
+  capability rule; both are Redis's behaviour. The coordinating session is
+  still to accept the four designs; the Dannan asks go through it.
 - **2026-12-13, the maintainer, on 0.3.0.** (1) The move is a stop-all
   window. Freeze the site's writes, take a fresh export, and prove it valid
   in a scratch instance (digest, key count, TTLs). Stop all three, start
