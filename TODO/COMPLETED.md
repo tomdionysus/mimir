@@ -2,6 +2,31 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-13: 0.2.3's gate, each step once
+
+At 978c9be on `feature/catch-up-reads` (the catch-up reads, the park()
+timeout mend, the signed-char CI step), Dannan 0.14.1 from source, three
+lanes run once, `build/gate-0.2.3.sh`, logs in
+`/root/mimir-work/gate-0.2.3/logs` on each host. Every step exited 0.
+
+- Lane a, node-a, -j2: release 490 passed, 34 skipped (0.2.2: 475, 34),
+  no warnings; the differential on 1 and 3 nodes, 1 case passed and 34
+  failed with 238 differing replies (165 under ruling 35, 4 undeclared
+  script keys), identical to 0.2.2's but for the random `SPOP s` on 3
+  nodes; check, 126 files; clang 490/34; tidy, 87 files; signed-char (new:
+  Dannan and Mimir with -fsigned-char) 490/34, 814 s.
+- Lane c, node-c, -j2: asan 490/34, no reports, 3378 s; fuzz, four
+  targets 301 s each, 8.4M, 11.4M, 2.8M and 5.9M runs, no crash, leak or
+  timeout.
+- Lane b, node-b, -j1: tsan 490/34, no reports, 4544 s; client 9 passed;
+  client-asan 9 passed; package built, installed, ran and purged.
+- The park() red and green, node-c, once each, UBSan float-cast-overflow:
+  without the reach check, red ("9.22337e+24 is outside the range of
+  representable values of type 'long int'"); with it, Server.* 18 of 18.
+- 0.2.2 as served from the apt repository, checked on both architectures:
+  InRelease verified with no warning, all four sha256s match the staged
+  files, dependencies resolve to libdannan0.14 0.14.2.
+
 ## 2026-12-11: 0.2.2 released on GitHub
 
 - `develop` and `main` at ea34039, the annotated tag 0.2.2 on it, on GitHub,
