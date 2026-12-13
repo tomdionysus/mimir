@@ -446,6 +446,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the start, end and duration logged, and each repair counted in INFO,
   because meanwhile the cluster has 2 of 3 voters and no tolerance for a
   second failure. ready(Slot) is not asked: repairs are rare and short.
+- **Mimir is always as capable as Redis (the maintainer, through the
+  coordinating session, 2026-12-13):** "We don't limit functionality to make
+  things easier for ourselves or because of some arbitary underlying limit.
+  Mimir is a Redis compatible server, so it must ALWAYS be as capable as
+  Redis." A cap imposed by what lies underneath is a defect. Mimir's limits
+  are Redis's: proto-max-bulk-len (512 MB) per value, client-query-buffer-
+  limit, maxmemory, each configurable with Redis's default. The per-EXEC
+  and EVAL byte cap is a defect; large transactions are a requirement on
+  Dannan (the coordinating session tells Dannan), Mimir's side in 0.3.0;
+  whether 0.3.0 waits for Dannan is the coordinating session's call. An
+  audit of every such cap, with its cause and the layer that fixes it, goes
+  to the coordinating session before any fix. Supersedes the transaction
+  size entry below where they differ.
 - **Transaction size (tomcully.com, on the maintainer's decision, and the
   coordinating session, 2026-12-13).** The site asked for Redis's bound on
   one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
