@@ -25,14 +25,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Release rule (the maintainer, 2026-12-13):** a release only for new
   functionality or something that needs it; or, for software in use, one
   patch batching its bug fixes. A version request names which.
-- **0.3.0's scope is under review.** The coordinating session asked for one
-  list: what a user gets over 0.2.1, what is left out and why, what is
-  internal and could wait, and for each 0.2.3 and 0.2.4 item what in 0.3.0
-  needs it or "nothing". Items marked "nothing" stay out: left on develop
-  unreleased, or reverted if they add risk. 0.3.0 is cut once, complete,
-  proven by stopping all three nodes on the build cluster and reading every
-  key back. The list went 2026-12-13; wait for its ruling before
-  starting work it might remove.
+- **0.3.0's scope is ruled (the coordinating session, 2026-12-13; Decisions).**
+  The changelog is folded to it (248f67d, feature/durable-store). Owed: tell
+  the coordinating session when the served index is clean of 0.2.3 after
+  the maintainer's re-sign. The CMake project version on develop still
+  reads 0.2.3; it changes only with the coordinating session's yes (ask at
+  the release, naming 0.3.0). tomcully.com was asked whether the sign-in
+  needs atomic multi-key writes in a named release; it answers the
+  coordinating session.
 - **0.3.0 in progress on `feature/durable-store`** (worktree
   `build/wt-durable`, off develop 5e18bc2). The design is accepted
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
@@ -44,6 +44,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      finish_recovery's view fill must add `agree::counts_for(state,
      held.slot.served->version)`, as 0.15's each_held does; nothing fails
      without it.
+  Added by the ruling, tests first and each seen red: MIGRATE answering OK
+  when removing the moved key failed; DBSIZE, KEYS, SCAN and RANDOMKEY in a
+  writing EXEC. Cut: the retired-settings refusal and the checkpoint INFO
+  fields (never released).
   1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
      (the maintainer's global rule; Mimir has none). Expect more breaches;
      report them to the coordinating session before fixing.
@@ -371,6 +375,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Feature branches, develop, gates and test runs go on as usual. When a
   version seems due, say what it carries and why it cannot fold into a later
   one. 0.2.4 is not a release. 0.2.3 is dropped (the next entry).
+
+- **0.3.0's scope (the coordinating session, 2026-12-13, on the
+  maintainer's release rule).** In: durable storage proven by stopping a
+  whole cluster; catch-up reads; 0.2.2's fixes; post-quantum client TLS,
+  node links and MIGRATE's TLS (with MigrateClient's timer mend, P0); the
+  value limit refused at once; the restore tool; INFO store figures; the
+  clock-sync unit; the blocking-timeout fix, the README note, one Dannan for
+  both architectures in `tools/ci.sh package`, the `-fsigned-char` lane;
+  the MIGRATE false-OK and writing-EXEC reads, tests first, as the one
+  batched patch for 0.2.1 in the wild; the IoC check, clock_in_bounds,
+  Agreement::recover, the open-time measurement and the memory sum. Docs
+  only: the per-key and commit-notice limits. Out: the six orders, the seeds
+  loop and wait_until (first release after Dannan 0.16.0); atomic multi-key
+  writes (new functionality outside the design; a 0.4.0 candidate only if
+  the hosted sign-in needs them); large values; the retired-settings
+  refusal and checkpoint INFO fields. Why: 0.3.0 is worth the release on
+  durable storage; everything else in it is needed by something in it, or
+  is a fix for software in use.
 
 - **0.2.3 is dropped, and releases need a reason (the maintainer,
   2026-12-13, through the coordinating session).** "Drop is completely."
