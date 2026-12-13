@@ -131,10 +131,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   built on tir-admin-ui 0.1.6 and served at `/.well-known/tir-admin.json`.
   Read: `../tir-admin/docs/plugins.md`, `docs/architecture.md`,
   `spike/service/`, and Lugh's dashboard plugin. Ruled (see Decisions):
-  after 0.3.0, as 0.4.0; HTTP from Dannan's HTTP server as linked (0.15.0
-  unless the design note shows a need only 0.16.0 meets); the admin API and
-  token check in the optional Lugh plugin, tokens checked through Lugh's
-  client, never parsed loosely; CORS from the start; plugin source in
+  after 0.3.0, as 0.4.0; one shape shared by every Tir project
+  (`../lir-develop-cluster/TODO/2026-12-13-admin-plugins.md`): Dannan
+  0.16.0's kit (/api/v1, nested errors, ETag and If-Match, {items,next}
+  pages, CORS, whoami/cluster/node); auth is plugin-based, so Mimir runs
+  without Lugh on Dannan's minimal token adapter and takes Lugh's adapter
+  as the option (Lugh's tokens checked through Lugh's client, never parsed
+  loosely); plugin source in
   `admin/`, built on the build servers, shipped in the deb. Its design note
   goes to the coordinating session first; the token and request readers go
   in the input read. Under `mimir:read`, CONFIG GET and the ACL list never
@@ -456,8 +459,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 - **Tir Admin plugin (the maintainer, 2026-12-13)**: it comes after 0.3.0,
   because persistent storage for the hosted site is ASAP. Its HTTP comes
   from Dannan's HTTP server, under the stack's no-duplication rule. The
-  admin API and Lugh token check live in the optional Lugh plugin, so the
-  core stays Lugh-free. The JS toolchain (npm, Vite, React, tir-admin-ui at
+  admin API's auth is a port: Dannan's minimal token adapter by default,
+  Lugh's in the optional Lugh plugin, so the core stays Lugh-free (refined
+  by the maintainer's shared-shape rulings relayed 2026-12-13: auth is
+  always plugin-based, Lugh is just a plugin; Dannan 0.16.0's kit). The JS toolchain (npm, Vite, React, tir-admin-ui at
   a tag) is accepted as a dependency, for `admin/` only; CLAUDE.md's
   dependency list is updated when the work starts. The coordinating session
   would have placed it beside or after 0.2.4; the maintainer's later slot
@@ -819,8 +824,8 @@ The full table is in the audits; the corrections it makes:
   the value-less form agreed for Mimir (corrected 2026-12-08: D6 registers
   serve only the checkpoint heads; `TODO/2026-12-08-dependency-audit.md`).
 - Lugh: principal events and status after its P8.1, unscheduled. The
-  number tile with a sparkline and the monospace editor are owed by Lugh in
-  @lugh/admin-ui, unscheduled; Mimir does not build its own.
+  number tile with a sparkline and the monospace editor: Mimir asks for them
+  in tir-admin-ui when 0.4.0's design note is written.
 
 ## Stopped work (resumes only on the maintainer's word)
 
@@ -846,7 +851,7 @@ The full table is in the audits; the corrections it makes:
 - **Later stages**: 4, the merge class and the heal rule (the maintainer's
   `decided` for a merging write, asked when it starts); 5, persistence on
   Dagda's registers (ruling 43); 6, eviction, then the Lugh plugin.
-- The dashboard, on Dannan's HTTP core and @lugh/admin-ui.
+- The dashboard: now 0.4.0's Tir Admin plugin (see the plugin split above).
 - AthenaSIP's redis:// driver: `lease` and `counter_add` run today; the
   call index and the presence scripts wait on the atomic commit
   (`Differential.AthenaSipScripts`).

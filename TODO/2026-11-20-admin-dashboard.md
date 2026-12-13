@@ -9,7 +9,16 @@ will expose OpenAPI for the API. Styling and structure should be taken from
 Lugh's admin interface. You will allow both a username/password and Lugh for
 authentication for this."
 
-Status: designed; not built. Built on shared pieces, as placed by the stack:
+Status: superseded in part (2026-12-13). The dashboard is now Mimir 0.4.0's
+Tir Admin plugin, in the one shape every Tir project shares
+(`../lir-develop-cluster/TODO/2026-12-13-admin-plugins.md`): the shell is
+`tir-admin-ui` at a tag, not `@lugh/admin-ui`; the API is Dannan 0.16.0's
+kit (/api/v1, nested errors, ETag and If-Match, {items,next} pages, CORS,
+whoami/cluster/node); auth is plugin-based, Dannan's minimal token adapter
+by default and Lugh's as an option. The settings, API and screens below
+stand as input to 0.4.0's design note. The original placement follows.
+
+Built on shared pieces, as placed by the stack:
 - Dannan's HTTP core: the server, static files from a configured directory,
   routes first and then the SPA. Approved by the maintainer as the plan's Q1, not yet
   built.
