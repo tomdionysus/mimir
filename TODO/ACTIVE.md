@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~19:30Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-13 ~20:00Z. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
@@ -106,34 +106,31 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      build/mimir-commands.txt; Valkey's list to take from a Valkey 8.1.1
      container's COMMAND LIST and COMMAND DOCS when a core is free). The
      token check is answered (Decisions).
-  1d. The 0.15.0 move, in build/wt-durable (uncommitted): CMake pin 0.15.0;
-     server.cpp's StreamConnector takes &_time. The first clean build
-     (node-a, dev/d15-build.log, target mimir_tests only) gave 12 errors,
-     the rest all in test fixtures: cluster_space_test (ClusterKey::
-     from_master gone, system_wall_clock gone, load_or_create_node_id takes
-     files and entropy, NodeConfig lost wall and log, Node(io, ports,
-     config), console_sink takes a wall clock, Agreement's constructor),
-     command_agreement_test (system_wall_clock), server_test (null_sink,
-     StreamListener takes a time source), cluster_store_test. The root
-     (mimir_node.cpp) is not in that target: build every target next. The
-     0.15.0 headers are copied to build/dannan-0.15.0/include (the local
-     Dannan tree is develop, past 0.15.0); its fixtures give RootPorts,
-     load_cluster_key and StandardSuite (crypto/openssl/standard.h).
-     Manannan's daemon/node.cpp is a sibling root already on 0.15.0.
-     Since: cluster_space_test's fixture owns a StandardSuite, RootPorts, a
-     written cluster key and a sink and Ports per node; cluster_store_test's
-     agreements take a steady time source. Left before the all-targets
-     build: command_agreement_test (a SystemWallClock member), server_test
-     (a NullSink object, StreamListener with a time source), then the root.
-  1e. Four design drafts by helpers in build/designs/ (m2-script-keys,
-     m3-flush-swap-move, m4-write-rate, m5-keyspace-view): review each, then
-     bring them to the coordinating session before code. M5 is in: plain
-     whole-keyspace reads converge on Dannan 0.15.0's own notices and
-     anti-entropy (replacing Mimir's best-effort notice); a shard not whole
-     here is paged from a replica over a new bounded route; strict reads need
-     one Dannan call (a majority's page of a slot's names); proposes an
-     overlay, not the addendum's refusal, inside a writing EXEC (reopens a
-     ruling: the maintainer's). M2, M3 and M4 still being written.
+  1d. The 0.15.0 move, in build/wt-durable (uncommitted), all written:
+     CMake pin 0.15.0; server.cpp's StreamConnector takes &_time; every test
+     fixture ported (a StandardSuite, RootPorts, written cluster key, sink and
+     Ports per node in cluster_space_test; SeededEntropy in the beds); the
+     Database takes an injected Entropy (DatabaseSettings::entropy, required;
+     random_device and random_bytes gone, ACL GENPASS on it); the root
+     (mimir_node.cpp) builds ProcessEnvironment, StandardSuite, PosixFileSystem,
+     SteadyTimeSource, SystemWallClock and one dannan::Ports, and wires them
+     everywhere. Next: build every target on node-a (claim d15-all queued),
+     fix what it shows (MemoryStore's constructor, ClockOutOfBounds from
+     hlc().now(), counts_for, clock_in_bounds), IocCheck green, commit, the
+     full suite once, push. The 0.15.0 headers are in
+     build/dannan-0.15.0/include (not indexed).
+  1e. Four design drafts in build/designs/, all written and reviewed:
+     m5-keyspace-view (views converge on Dannan's notices and anti-entropy; a
+     shard not whole here paged from a replica; strict reads need
+     Agreement::list), m4-write-rate (each node forgets its own finished
+     operations; one round per key per node carrying a batch; cap 16,384
+     configurable), m2-script-keys (footprint closure inside transact()'s fn,
+     decline and widen; rescinds ruling 36), m3-flush-swap-move (a dbtable
+     register mapping logical to physical databases; FLUSHDB/FLUSHALL one
+     change of it; MOVE, COPY, MIGRATE through transact(); SWAPDB needs a
+     Dannan guarded change, refused until then). Next: send all four to the
+     coordinating session with their Dannan asks; the questions that reopen
+     rulings (36; the EXEC refusal) go to the maintainer.
   1f. The rest of the audit's gaps: M1 (multi-key writes) goes with the
      transaction step; M6 to M14 follow the transactions, in table order
      (build/cap-audit-2026-12-13.md), each test first.
