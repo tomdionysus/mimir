@@ -1888,3 +1888,12 @@ Gates, node-d (build server 5, Debian 13, GCC 14.2, Release, warnings as errors,
 `-j2`, `nice 19`): `tools/ci.sh release` **89 passed, 3 skipped** (the
 differential cases, skipped without their ports), 0 warnings; the differential
 gate against Valkey 8.1.1 on loopback **3 of 3 passed**.
+
+## 2026-12-13: 0.3.0 step 1, Space serves the store it is given
+
+On `feature/durable-store`, f75c97c. Space takes a
+`shared_ptr<AcceptorStore>`; the root and the test hosts build the
+MemoryStore; the view fill after catch-up goes through `load()` and
+`caught_up()`. Red: the three cluster test files failed to compile against
+develop's sources. Green on node-a: cluster tests 51/51; full suite 525
+ran, 491 passed, 34 skipped (Differential, no Valkey), 0 failed.

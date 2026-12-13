@@ -26,15 +26,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (`TODO/2026-12-13-0.3.0-design.md`, 8c12d7c). It releases on Dagda 0.9.0
   and Dannan 0.15.0. Tests first, in order:
   1. Space serves the AcceptorStore it is given (a fake records the calls);
-     the root builds the store. Written, uncommitted in the worktree:
-     Space takes `shared_ptr<AcceptorStore>`; finish_recovery fills the view
-     through `load(every, values)` with `holds_value`/`counts_for` (as
-     `each_held` did) and calls `caught_up()`; the root and the sim hosts
-     build the MemoryStore. Test `ClusterSpace.ServesTheAcceptorStoreItIsGiven`
-     and a caught_up count in the restart test. Next: red build on node-a
-     (image `mimir-dev:trixie` made there, Dannan 0.14.1; tree in
-     `/root/mimir-work/dev/src`, only the tests synced), then sources, format
-     with the container's clang-format 19, the cluster tests once, commit.
+     the root builds the store. Done, f75c97c (full suite 491 passed, 34
+     Differential skipped, 0 failed; cluster 51/51; node-a, image
+     `mimir-dev:trixie` on Dannan 0.14.1). At the move to Dannan 0.15.0,
+     finish_recovery's view fill must add `agree::counts_for(state,
+     held.slot.served->version)`, as 0.15's each_held does; nothing fails
+     without it.
   1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
      (the maintainer's global rule; Mimir has none). Expect more breaches;
      report them to the coordinating session before fixing.
