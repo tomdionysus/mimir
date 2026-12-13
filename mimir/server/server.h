@@ -12,8 +12,10 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 
 #include "dannan/contract/thread_safety.h"
+#include "dannan/contract/time_source.h"
 #include "dannan/listen/connector.h"
 #include "dannan/listen/stream.h"
 #include "dannan/status/log.h"
@@ -35,6 +37,10 @@ struct ServerSettings {
   size_t read_size = 16 * 1024;
 };
 
+// When a blocking command parked at `now` for `seconds` times out: nothing
+// when it never does (zero, or more than the clock can count from `now`).
+std::optional<dannan::contract::TimePoint> timeout_at(dannan::contract::TimePoint now, double seconds);
+
 struct ServerCounters {
   uint64_t accepted = 0;
   uint64_t open = 0;
@@ -44,8 +50,10 @@ struct ServerCounters {
 
 class Server : public std::enable_shared_from_this<Server> {
  public:
-  // `io` is the context MIGRATE's outbound connections run on.
-  Server(boost::asio::io_context& io, command::Database& database, dannan::status::ScopedLogger logger, ServerSettings settings = {});
+  // `io` is the context MIGRATE's outbound connections run on; `time` is what
+  // a blocking command's timeout is counted on.
+  Server(boost::asio::io_context& io, command::Database& database, const dannan::contract::TimeSource& time, dannan::status::ScopedLogger logger,
+         ServerSettings settings = {});
 
   // Serves `stream` until it closes; called on the stream's executor, as a
   // listener's Accepted. Returns at once.
@@ -69,6 +77,7 @@ class Server : public std::enable_shared_from_this<Server> {
 
   boost::asio::io_context& _io;
   command::Database& _database;
+  const dannan::contract::TimeSource& _time;
   dannan::status::ScopedLogger _logger;
   const ServerSettings _settings;
   dannan::contract::Mutex _streams_mutex;

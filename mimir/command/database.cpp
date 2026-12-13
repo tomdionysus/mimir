@@ -169,6 +169,37 @@ bool reads_its_keys(const Spec& spec) {
   return spec.flags.find("readonly") != std::string_view::npos;
 }
 
+bool read_only_script(const Spec& spec) { return spec.name == "eval_ro" || spec.name == "evalsha_ro" || spec.name == "fcall_ro"; }
+
+// SORT, or SORT_RO, that stores nothing.
+bool sort_only_reads(const Spec& spec, const std::vector<std::string>& args) {
+  if (spec.name == "sort_ro") return true;
+  if (spec.name != "sort") return false;
+  for (size_t i = 2; i < args.size(); ++i)
+    if (iequals(args[i], "STORE")) return false;
+  return true;
+}
+
+// Whether a command reads more of the view than the keys it names: all of it,
+// or the keys SORT's patterns make from the elements it finds.
+bool reads_unnamed_keys(const Spec& spec, const std::vector<std::string>& args) {
+  const std::string_view name = spec.name;
+  if (name == "scan" || name == "keys" || name == "dbsize" || name == "randomkey") return true;
+  // Its key is not one COMMAND GETKEYS gives.
+  if (name == "memory") return args.size() > 2 && iequals(args[1], "USAGE");
+  if (name != "sort" && name != "sort_ro") return false;
+  for (size_t i = 2; i + 1 < args.size(); ++i) {
+    if (iequals(args[i], "BY") && args[i + 1].find('*') != std::string::npos) return true;
+    if (iequals(args[i], "GET") && args[i + 1] != "#") return true;
+  }
+  return false;
+}
+
+// What a node catching up answers for a read it cannot confirm: clients know
+// the code, and try again.
+constexpr std::string_view loading_refusal =
+    "LOADING this node is catching up with the cluster and cannot confirm this read with a majority; try again, or ask another node";
+
 bool spec_allowed_subscribed(std::string_view name) {
   for (std::string_view allowed : {"subscribe", "ssubscribe", "psubscribe", "unsubscribe", "sunsubscribe", "punsubscribe", "ping", "quit", "reset"}) {
     if (name == allowed) return true;
@@ -1021,12 +1052,35 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         after.fn = [this, wait, db, named = std::move(named)]() mutable { watch_strictly(wait, db, std::move(named)); };
         return executed;
       }
+      // While this node catches up its view lacks keys the cluster holds, so
+      // no read is answered from it: one naming its keys is confirmed as a
+      // strict connection's is, and any other refused.
+      const bool catching_up = catching_up_locked();
+      const bool names_its_keys = !keys.empty() && ((!has_flag(spec->flags, "write") && reads_its_keys(*spec)) || sort_only_reads(*spec, args) ||
+                                                    (catching_up && read_only_script(*spec)));
+      if (catching_up) {
+        const bool exec_reads = spec->name == "exec" && session.in_multi && !session.multi_failed && exec_only_reads_locked(session);
+        if (exec_reads || reads_unnamed_keys(*spec, args) || (names_its_keys && !wake)) {
+          if (exec_reads) {
+            session.in_multi = false;
+            session.queued.clear();
+            unwatch_locked(session);
+          }
+          reply.error(loading_refusal);
+          out.append(reply.bytes());
+          return executed;
+        }
+      }
       // A strict connection's read (ruling 37) is confirmed with a majority
       // first; a read naming no key (DBSIZE, SCAN) is served plain.
-      if (session.strict && wake && !session.in_multi && !has_flag(spec->flags, "write") && reads_its_keys(*spec) && !keys.empty()) {
+      if ((session.strict || catching_up) && wake && !session.in_multi && names_its_keys) {
         const uint64_t wait = _next_wait++;
-        _waiters.emplace(wait, Waiter{&session, args, {}, false, std::move(wake), false, true});
+        Waiter waiter{&session, args, {}, false, std::move(wake), false, true};
+        waiter.in_flight = true;
+        _waiters.emplace(wait, std::move(waiter));
         executed.wait = wait;
+        // A blocking read's timeout counts from now, not from its confirming.
+        if (has_flag(spec->flags, "blocking")) executed.wait_seconds = blocking_locked(*spec, args, session, db).seconds;
         std::vector<std::string> named;
         for (const auto key : keys) named.emplace_back(key);
         after.fn = [this, wait, db, named = std::move(named), args]() mutable { read_strictly(wait, db, std::move(named), args); };
@@ -1044,8 +1098,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       // removed by agreement once the target has it (finish_migrate).
       // SORT without STORE only reads (its BY and GET read other keys), and
       // runs here as reads do.
-      bool sort_reads = spec->name == "sort";
-      for (size_t i = 2; sort_reads && i < args.size(); ++i) sort_reads = !iequals(args[i], "STORE");
+      const bool sort_reads = sort_only_reads(*spec, args);
       if (spec->name != "migrate" && !sort_reads && (exec || has_flag(spec->flags, "write") || (script && !keys.empty())))
         names = names_locked(*spec, args, session, db);
       if (!names.empty()) {
@@ -1218,14 +1271,14 @@ void Database::start_pending() {
 Database::Blocking Database::blocking_locked(const Spec& spec, const std::vector<std::string>& args, Session& session, size_t db) {
   (void)session;
   (void)db;
-  // A blocking write's timeout, read from its arguments as its handler reads
-  // it: the last argument, BLMPOP's and BZMPOP's first, XREADGROUP's BLOCK
+  // A blocking command's timeout, read from its arguments as its handler reads
+  // it: the last argument, BLMPOP's and BZMPOP's first, the streams' BLOCK
   // (milliseconds; without it the command never waits).
   Blocking out;
   const std::string_view name = spec.name;
   out.null_bulk = name == "blmove" || name == "brpoplpush";
   try {
-    if (name == "xreadgroup") {
+    if (name == "xreadgroup" || name == "xread") {
       for (size_t i = 1; i + 1 < args.size(); ++i) {
         if (iequals(args[i], "STREAMS")) break;
         if (!iequals(args[i], "BLOCK")) continue;
@@ -2142,6 +2195,20 @@ Database::ExecKey Database::exec_key_locked(const Session& session) {
   return out;
 }
 
+bool Database::catching_up_locked() const { return _settings.agreements && !_settings.agreements->voting(); }
+
+bool Database::exec_only_reads_locked(const Session& session) {
+  if (exec_key_locked(session).writes) return false;
+  for (const auto& queued : session.queued) {
+    const Spec* spec = find_spec(queued[0]);
+    if (!spec) continue;
+    if (reads_unnamed_keys(*spec, queued)) return true;
+    if (!reads_its_keys(*spec) && !sort_only_reads(*spec, queued) && !read_only_script(*spec)) continue;
+    if (!(spec->find_keys ? spec->find_keys(queued) : keys_of(*spec, queued)).empty()) return true;
+  }
+  return false;
+}
+
 void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> keys, std::vector<std::string> args) {
   struct Gathered {
     std::mutex mutex;
@@ -2164,6 +2231,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
       Woken woken;
       Wake wake;
       std::string bytes;
+      bool parked = false;
       {
         dannan::contract::Lock lock(_mutex);
         const auto found = _waiters.find(wait);
@@ -2181,19 +2249,44 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
           resp::Reply reply(session.protocol);
           Call call{session, *this, *_dbs[db], reply, args};
           call.db = db;
+          look_up_keys(*spec, args, db);
+          feed_monitors(session, *spec, args, db);
+          // What a read-only script may read here while this node catches up,
+          // its reads tracked as its caller's.
+          for (const auto& [named, read] : gathered->read) _confirmed.insert(scoped(db, named));
+          Session* const previous = _current;
+          _current = &session;
           try {
             spec->handler(call);
           } catch (const CommandError& e) {
+            call.blocked = false;
             reply = resp::Reply(session.protocol);
             reply.error(e.what());
           }
-          bytes = reply.bytes();
-          track_reads_locked(session, *spec, args);
+          _current = previous;
+          _confirmed.clear();
+          Waiter& waiter = found->second;
+          if (call.blocked && !waiter.timed_out) {
+            // Nothing to read yet: it waits on its keys from here, under the
+            // lock that installed them, so no write falls between.
+            for (const auto& named : call.block_keys) waiter.keys.push_back(scoped(db, named));
+            for (const auto& waited : waiter.keys) _waiting_on[waited].push_back(wait);
+            if (call.block_args) waiter.args = *call.block_args;
+            waiter.null_bulk = call.block_null_bulk;
+            waiter.proposal = false;
+            waiter.in_flight = false;
+            parked = true;
+          } else {
+            bytes = call.blocked ? timeout_reply(session.protocol, call.block_null_bulk) : reply.take();
+            track_reads_locked(session, *spec, args);
+          }
           if (!_waiters.empty()) serve_ready(woken);
           publish_events();
         }
-        wake = std::move(found->second.wake);
-        forget_waiter(wait);
+        if (!parked) {
+          wake = std::move(found->second.wake);
+          forget_waiter(wait);
+        }
       }
       for (auto& [wake_one, reply] : woken) wake_one(std::move(reply));
       if (wake) wake(std::move(bytes));
@@ -2296,6 +2389,14 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
     // reads, and a write must be made by agreement on a declared key.
     out.error("ERR a script that writes a key must declare it: Mimir commits the write by agreement on that key");
     return;
+  } else if (catching_up_locked()) {
+    // Only what a majority confirmed for this run may be read here.
+    bool confirmed = !reads_unnamed_keys(*spec, args);
+    for (const auto key : keys) confirmed = confirmed && _confirmed.count(scoped(db, key));
+    if (!confirmed) {
+      out.error(loading_refusal);
+      return;
+    }
   }
   // An EXEC or a script by agreement runs against its own keyspaces.
   Call call{session, *this, _speculating && _scratches.count(db) ? *_scratches.at(db) : *_dbs[db], reply, args};
@@ -2602,9 +2703,10 @@ std::optional<std::string> Database::cancel_wait(uint64_t id) {
   dannan::contract::Lock lock(_mutex);
   auto found = _waiters.find(id);
   if (found == _waiters.end()) return std::nullopt;
-  // A blocking pop being proposed may yet pop: its outcome answers, the
-  // timeout's reply if it found nothing.
-  if (found->second.blocked && found->second.in_flight) {
+  // A blocking pop being proposed may yet pop, and a blocking read being
+  // confirmed may yet find: its outcome answers, the timeout's reply if it
+  // found nothing.
+  if (found->second.in_flight) {
     found->second.timed_out = true;
     return std::nullopt;
   }

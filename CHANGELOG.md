@@ -2,6 +2,46 @@
 
 Releases before 0.2.1 are described in [docs/overview.md](docs/overview.md).
 
+## 0.2.3: a node catching up answers no read it cannot confirm
+
+Fixed:
+
+- For about a minute after a restart, while `INFO persistence` says `mimir_catching_up:1`,
+  a node answered plain reads from the keys it had caught up so far. A key the cluster held
+  could read as missing, a list as empty, a counter as 0. A read that names its keys is
+  now confirmed with a majority there, as on a `CLIENT STRICT ON` connection, so it is
+  slower. A read that cannot be confirmed is answered with a `LOADING` error: `SCAN`,
+  `KEYS`, `DBSIZE`, `RANDOMKEY`, `MEMORY USAGE`, `SORT` with a `BY` or `GET` pattern, a
+  transaction that only reads, and a script reading a key it did not declare. Try again,
+  or ask another node.
+- A blocking command's timeout (`BLPOP` and the others in seconds, `BLOCK` of `XREAD` and
+  `XREADGROUP` in milliseconds) larger than the node's clock can count, about 292 years,
+  was converted in a way the language leaves undefined. Such a timeout now never runs out,
+  as 0 does, and any shorter one is waited for in full.
+
+Changed:
+
+- The README says that a keyspace notification is never sent twice for one write but can
+  be missing: the node that took the write sends it once it knows the write was applied,
+  so if that node stops first, nothing announces the write.
+
+Notes:
+
+- Mimir sends whole values only and its changes are repeatable, so Dannan's need_whole
+  fault (0.10.0 to 0.14.2) cannot reach it. Mimir takes Dannan's mend when it moves to
+  Dannan 0.15.0.
+- Six of the orders of events that the applied-once rules guard against are not yet forced
+  by a test: an accept's answers, or a prepare, held while other messages pass. Each rule
+  already has a test that fails without it. Those six tests come in 0.2.4, with Dannan's
+  simulated network able to hold messages by type.
+
+Upgrading:
+
+- One node at a time, as for any restart. 0.2.2 and 0.2.3 run together; nothing stored
+  changes. Going back to 0.2.2 needs no conversion.
+
+The other limits listed under 0.2.1 remain, and are in the README.
+
 ## 0.2.2: a retried write is never applied twice
 
 Fixed:

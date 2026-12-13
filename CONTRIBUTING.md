@@ -61,7 +61,9 @@ Run the test binary rather than `ctest`. Sanitizers run once a feature is
 complete, or to hunt a bug that cannot be pinned any other way. There is no
 hosted CI: every gate runs on the build servers. `tools/ci.sh client` builds `mimir_client_tests` (libhiredis-dev), which drives
 three real mimir-node processes with hiredis (ruling 44); `client-asan` runs it
-with every node under ASan. `tools/ci.sh fuzz` runs each libFuzzer target for
+with every node under ASan. `tools/ci.sh signed-char` runs the suite with
+`char` signed, as on x86-64 (arm64's is unsigned), Dannan built from source the
+same way; every release gate has one such run. `tools/ci.sh fuzz` runs each libFuzzer target for
 `MIMIR_FUZZ_SECONDS` (300). `tools/ci.sh package` builds, lints, installs,
 checks and purges the package, so run it in a throwaway container. Until
 Dannan's sanitized packages ship, the sanitizer and fuzz steps build Dannan

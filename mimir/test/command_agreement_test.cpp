@@ -83,6 +83,10 @@ class Registers final : public Agreements {
   }
   bool several_keys() const override { return several != Several::unsupported; }
 
+  // Told not to vote, this node is catching up.
+  bool votes = true;
+  bool voting() const override { return votes; }
+
   void read(size_t db, const std::string& key, std::function<void(Outcome)> done) override {
     ++reads;
     boost::asio::post(_io, [this, db, key, done = std::move(done)] {
@@ -747,6 +751,83 @@ TEST(CommandAgreement, AStrictReadSeesWhatAMajorityHolds) {
   EXPECT_EQ(bed.run({"GET", "k"}), "$3\r\nfar\r\n");
   EXPECT_EQ(bed.run({"CLIENT", "INFO"}).find("strict="), std::string::npos);
   EXPECT_EQ(bed.run({"CLIENT", "STRICT", "MAYBE"}), "-ERR syntax error\r\n");
+}
+
+TEST(CommandAgreement, AStrictBlockingReadWaitsAndTimesOutWithItsReply) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"XADD", "s", "1-1", "f", "v"}), "$3\r\n1-1\r\n");
+  Session waiting;
+  waiting.id = bed.database->next_client_id();
+  waiting.strict = true;
+  std::string out;
+  std::optional<std::string> woken;
+  const auto read = [&](const std::string& ms) {
+    woken.reset();
+    return bed.database->execute(waiting, {"XREAD", "BLOCK", ms, "STREAMS", "s", "$"}, out, [&woken](std::string reply) { woken = std::move(reply); });
+  };
+  // While a majority is asked, a timeout waits for what it holds.
+  const auto asking = read("2500");
+  ASSERT_TRUE(asking.wait);
+  EXPECT_EQ(asking.wait_seconds, 2.5);
+  EXPECT_FALSE(bed.database->cancel_wait(*asking.wait));
+  EXPECT_FALSE(woken);
+  bed.settle();
+  ASSERT_TRUE(woken);
+  EXPECT_EQ(*woken, "*-1\r\n");
+  EXPECT_EQ(bed.database->waiting(), 0u);
+  // Parked, it times out at once.
+  const auto parked = read("1000");
+  ASSERT_TRUE(parked.wait);
+  bed.settle();
+  EXPECT_FALSE(woken);
+  EXPECT_EQ(bed.database->cancel_wait(*parked.wait), "*-1\r\n");
+  EXPECT_EQ(bed.database->waiting(), 0u);
+  // Parked, it is woken by the entry after the last there was.
+  const auto served = read("0");
+  ASSERT_TRUE(served.wait);
+  EXPECT_EQ(served.wait_seconds, 0);
+  bed.settle();
+  EXPECT_FALSE(woken);
+  EXPECT_EQ(bed.run({"XADD", "s", "2-1", "f", "w"}), "$3\r\n2-1\r\n");
+  ASSERT_TRUE(woken);
+  EXPECT_EQ(*woken, "*1\r\n*2\r\n$1\r\ns\r\n*1\r\n*2\r\n$3\r\n2-1\r\n*2\r\n$1\r\nf\r\n$1\r\nw\r\n");
+  EXPECT_EQ(bed.database->waiting(), 0u);
+  EXPECT_TRUE(out.empty());
+}
+
+TEST(CommandAgreement, ANodeCatchingUpAnswersNothingItHasNotConfirmed) {
+  AgreementBed bed;
+  // The cluster holds these, and this node's view does not.
+  bed.registers->record(0, "k") = string_record("v");
+  bed.registers->record(0, "other") = string_record("w");
+  bed.registers->votes = false;
+  const auto loading = [&bed](std::vector<std::string> args) {
+    const auto reply = bed.run(args);
+    EXPECT_TRUE(reply.starts_with("-LOADING ")) << args[0] << ": " << reply;
+  };
+  loading({"MEMORY", "USAGE", "k"});
+  loading({"SORT", "k", "BY", "w_*"});
+  loading({"SORT_RO", "k", "GET", "w_*"});
+  // A script reads the keys it declares, and no other.
+  EXPECT_EQ(bed.run({"EVAL_RO", "return redis.call('GET', KEYS[1])", "1", "k"}), "$1\r\nv\r\n");
+  loading({"EVAL_RO", "return redis.call('GET', 'other')", "1", "k"});
+  loading({"EVAL_RO", "return redis.call('DBSIZE')", "1", "k"});
+  // A key confirmed for one read is not confirmed for the next.
+  loading({"EVAL", "return redis.call('GET', 'k')", "0"});
+  // A transaction that only reads is refused whole, and has ended.
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"GET", "other"}), "+QUEUED\r\n");
+  loading({"EXEC"});
+  EXPECT_EQ(bed.run({"EXEC"}), "-ERR EXEC without MULTI\r\n");
+  // One that reads no key is served.
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"PING"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "*1\r\n+PONG\r\n");
+  // Caught up, its view answers.
+  bed.registers->votes = true;
+  const int reads = bed.registers->reads;
+  EXPECT_EQ(bed.run({"GET", "k"}), "$1\r\nv\r\n");
+  EXPECT_EQ(bed.registers->reads, reads);
 }
 
 }  // namespace

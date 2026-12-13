@@ -11,9 +11,11 @@
 #include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <chrono>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "dannan/contract/time_wait.h"
 #include "mimir/command/args.h"
 #include "mimir/resp/reply_reader.h"
 
@@ -135,11 +137,7 @@ class MigrateClient : public std::enable_shared_from_this<MigrateClient> {
 class Connection : public std::enable_shared_from_this<Connection> {
  public:
   Connection(std::shared_ptr<Server> server, std::shared_ptr<dannan::listen::Stream> stream)
-      : _server(std::move(server)),
-        _stream(std::move(stream)),
-        _parser(_server->_settings.limits),
-        _buffer(_server->_settings.read_size),
-        _timer(_stream->get_executor()) {
+      : _server(std::move(server)), _stream(std::move(stream)), _parser(_server->_settings.limits), _buffer(_server->_settings.read_size) {
     _session.id = _server->_database.next_client_id();
     _session.created_ms = _server->_database.now_ms();
     _session.address = _stream->peer().address().to_string() + ":" + std::to_string(_stream->peer().port());
@@ -190,7 +188,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
       _server->_database.cancel_wait(*_wait);
       _wait.reset();
     }
-    _timer.cancel();
+    if (_timer) _timer->cancel();
   }
 
   void read() {
@@ -317,10 +315,10 @@ class Connection : public std::enable_shared_from_this<Connection> {
 
   void park(uint64_t id, double seconds) {
     _wait = id;
-    if (seconds <= 0) return;
-    _timer.expires_after(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds)));
-    _timer.async_wait([self = shared_from_this(), id](boost::system::error_code error) {
-      if (error || self->_wait != id) return;
+    const auto at = timeout_at(_server->_time.now(), seconds);
+    if (!at) return;
+    _timer = dannan::contract::TimeWait::start(_stream->get_executor(), _server->_time, *at, [self = shared_from_this(), id] {
+      if (self->_wait != id) return;
       // Served meanwhile: its wake is on its way with the reply.
       auto bytes = self->_server->_database.cancel_wait(id);
       if (!bytes) return;
@@ -330,7 +328,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
 
   void woken(std::string reply) {
     if (!_wait || _closing) return;
-    _timer.cancel();
+    if (_timer) _timer->cancel();
     resume(std::move(reply));
   }
 
@@ -364,7 +362,8 @@ class Connection : public std::enable_shared_from_this<Connection> {
   resp::RequestParser _parser;
   command::Session _session;
   std::vector<char> _buffer;
-  boost::asio::steady_timer _timer;
+  // A blocking command's timeout.
+  std::shared_ptr<dannan::contract::TimeWait> _timer;
   std::optional<uint64_t> _wait;
   // The command CLIENT PAUSE holds, to run when its wait ends.
   std::optional<std::vector<std::string>> _postponed;
@@ -374,8 +373,20 @@ class Connection : public std::enable_shared_from_this<Connection> {
   bool _closing = false;
 };
 
-Server::Server(boost::asio::io_context& io, command::Database& database, dannan::status::ScopedLogger logger, ServerSettings settings)
-    : _io(io), _database(database), _logger(std::move(logger)), _settings(settings) {}
+Server::Server(boost::asio::io_context& io, command::Database& database, const dannan::contract::TimeSource& time, dannan::status::ScopedLogger logger,
+               ServerSettings settings)
+    : _io(io), _database(database), _time(time), _logger(std::move(logger)), _settings(settings) {}
+
+std::optional<dannan::contract::TimePoint> timeout_at(dannan::contract::TimePoint now, double seconds) {
+  using Duration = dannan::contract::TimePoint::duration;
+  if (!(seconds > 0)) return std::nullopt;
+  // The most whole seconds the clock can still count from now: a timeout at
+  // or past it is never reached, so it has none, and below it the cast to
+  // the clock's ticks cannot overflow.
+  const auto reachable = std::chrono::duration_cast<std::chrono::seconds>(dannan::contract::TimePoint::max() - now).count();
+  if (seconds >= static_cast<double>(reachable)) return std::nullopt;
+  return now + std::chrono::duration_cast<Duration>(std::chrono::duration<double>(seconds));
+}
 
 void Server::serve(std::shared_ptr<dannan::listen::Stream> stream) {
   ++_accepted;

@@ -27,11 +27,11 @@ project:
     acknowledged writes or hands one lock to two clients.
   kind: service
   status: beta
-  version: "0.2.2"
+  version: "0.2.3"
   license: GPL-3.0-only
   repository: https://github.com/tomdionysus/mimir
   manifest: https://raw.githubusercontent.com/tomdionysus/mimir/HEAD/LLMS.yaml
-  checked_against: "0.2.2"
+  checked_against: "0.2.3"
   intent:
     goals:
       - Any Redis client works unchanged against any node.
@@ -74,15 +74,21 @@ project:
       - Everything is in memory. Stopping every node at once, or the only node of a cluster of one, loses every key.
       - Nodes are restarted one at a time, each only once the last has caught up from the others.
       - >-
-        Until a restarted node has caught up, a plain read there may find nothing for a key the cluster holds.
-        INFO persistence says mimir_catching_up:1 until then. A read that names its keys, outside MULTI, on a
-        connection with CLIENT STRICT ON is confirmed with a majority and is not affected. SCAN, KEYS and DBSIZE are.
+        Until a restarted node has caught up, INFO persistence says mimir_catching_up:1. A read there that names its
+        keys is confirmed with a majority, so it is slower. A read that cannot be confirmed is answered with a LOADING
+        error: SCAN, KEYS, DBSIZE, RANDOMKEY, MEMORY USAGE, SORT with a BY or GET pattern, a transaction that only
+        reads, and a script reading a key it did not declare. Try again, or ask another node.
       - >-
         Restarting a node while another is suspended or just waking can lose a write. Read from the code, not
         reproduced. Stop a node before suspending its machine.
       - >-
         A write whose outcome stays unknown after 15 seconds of retries is answered with a CLUSTERDOWN error that says
         so. It was applied once or not at all. Read the key before trying it again.
+      - >-
+        A keyspace notification reaches the subscribers of every node, and is never sent twice for one write. It can
+        be missing: the node that took the write sends it once it knows the write was applied, so if that node stops
+        first, or answers that the outcome is not known, nothing announces the write. A program that must see every
+        change reads the keys as well (README.md, Keyspace notifications).
       - >-
         A key takes about 8 writes a second, sustained, or 1,024 in a burst. Past that its writes are refused with
         "ERR too many writes to this key are in flight; try again". Write commands that change nothing count too,
@@ -417,4 +423,4 @@ verification:
   - title: Fuzz targets
     path: mimir/fuzz/
     kind: tests
-    description: The request parser, the reply reader and the RESTORE payload.
+    description: The request parser, the reply reader, the RESTORE payload and the record each key keeps in the cluster.

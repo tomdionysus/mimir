@@ -330,7 +330,7 @@ int main(int argc, char** argv) {
     }
     // PUBLISH and keyspace notifications reach every node's subscribers.
     auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub());
-    auto server = std::make_shared<mimir::server::Server>(io, database, logger.child("server"));
+    auto server = std::make_shared<mimir::server::Server>(io, database, dannan::contract::steady_time_source(), logger.child("server"));
     const auto accepted = [server](std::shared_ptr<dannan::listen::Stream> stream) { server->serve(std::move(stream)); };
 
     dannan::listen::ListenerConfig plain_config;
