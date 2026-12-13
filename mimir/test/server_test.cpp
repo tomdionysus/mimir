@@ -95,7 +95,8 @@ struct ServerBed {
   dannan::test::SteppedTime stepped;
   TellingTime time{stepped};
   std::shared_ptr<test::LocalAgreements> agreements = std::make_shared<test::LocalAgreements>(io);
-  command::Database database{wall, test::Bed::settings_with(agreements)};
+  dannan::contract::SteadyTimeSource steady;
+  command::Database database{wall, test::Bed::settings_with(agreements, steady)};
   asio::executor_work_guard<asio::io_context::executor_type> work{io.get_executor()};
   std::shared_ptr<Server> server = std::make_shared<Server>(io, database, time, dannan::status::ScopedLogger(dannan::status::null_sink(), "server"));
   dannan::listen::StreamListener listener{io, loopback()};

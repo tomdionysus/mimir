@@ -154,6 +154,7 @@ class AgreementBed {
     DatabaseSettings settings;
     settings.databases = 2;
     settings.agreements = registers;
+    settings.time = &steady;
     database = std::make_unique<Database>(stepped ? static_cast<const dannan::contract::WallClock&>(wall) : dannan::contract::system_wall_clock(), settings);
     session.id = database->next_client_id();
   }
@@ -165,6 +166,7 @@ class AgreementBed {
   }
 
   dannan::test::SteppedWall wall;
+  dannan::contract::SteadyTimeSource steady;
 
   // The command's reply, waiting for its agreement if it has one.
   // A postponed command woken with no bytes is run again, as the connection

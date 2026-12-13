@@ -313,11 +313,21 @@ Database::~Database() {
   if (_settings.agreements) _settings.agreements->close();
 }
 
+namespace {
+
+// The settings' time source: a database without one cannot be made.
+const dannan::contract::TimeSource& time_of(const DatabaseSettings& settings) {
+  if (!settings.time) throw std::invalid_argument("a database needs a time source: commands are timed by it");
+  return *settings.time;
+}
+
+}  // namespace
+
 Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings settings)
     : _wall(wall),
       _settings(std::move(settings)),
       _started_ms(wall.unix_ms()),
-      _time(_settings.time ? *_settings.time : dannan::contract::steady_time_source()),
+      _time(time_of(_settings)),
       _random(std::random_device{}()),
       _scripting(ScriptingNames{_settings.server_name, _settings.compatible_version, _settings.redis_version}) {
   // Every write commits by agreement (ruling 34): a database without the
@@ -2217,9 +2227,11 @@ bool Database::exec_only_reads_locked(const Session& session) {
 }
 
 void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> keys, std::vector<std::string> args) {
+  // Each answer counts down `left` under the lock; the last one in owns the
+  // rest of what was gathered.
   struct Gathered {
-    std::mutex mutex;
-    size_t left = 0;
+    dannan::contract::Mutex mutex;
+    size_t left DANNAN_GUARDED_BY(mutex) = 0;
     std::vector<std::pair<std::string, Agreements::Outcome>> read;
     std::string failure;
   };
@@ -2228,7 +2240,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
   for (const auto& key : keys) {
     _settings.agreements->read(db, key, [this, wait, db, key, args, gathered](Agreements::Outcome outcome) {
       {
-        std::lock_guard guard(gathered->mutex);
+        dannan::contract::Lock guard(gathered->mutex);
         if (outcome.committed)
           gathered->read.emplace_back(key, std::move(outcome));
         else if (gathered->failure.empty())
@@ -2303,9 +2315,11 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
 }
 
 void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string> keys) {
+  // Each answer counts down `left` under the lock; the last one in owns the
+  // rest of what was gathered.
   struct Gathered {
-    std::mutex mutex;
-    size_t left = 0;
+    dannan::contract::Mutex mutex;
+    size_t left DANNAN_GUARDED_BY(mutex) = 0;
     std::map<std::string, uint64_t> serials;
     std::string failure;
   };
@@ -2314,7 +2328,7 @@ void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string>
   for (const auto& key : keys) {
     _settings.agreements->read(db, key, [this, wait, db, keys, key, gathered](Agreements::Outcome outcome) {
       {
-        std::lock_guard guard(gathered->mutex);
+        dannan::contract::Lock guard(gathered->mutex);
         if (outcome.committed)
           gathered->serials[scoped(db, key)] = outcome.record.serial;
         else if (gathered->failure.empty())
@@ -2628,8 +2642,8 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
   }
   // The reply goes once every removal is decided.
   struct Gathered {
-    std::mutex mutex;
-    size_t left = 1;
+    dannan::contract::Mutex mutex;
+    size_t left DANNAN_GUARDED_BY(mutex) = 1;
     std::string reply;
     std::function<void(std::string)> done;
   };
@@ -2638,7 +2652,7 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
   const auto one_decided = [gathered] {
     std::function<void(std::string)> finish;
     {
-      std::lock_guard guard(gathered->mutex);
+      dannan::contract::Lock guard(gathered->mutex);
       if (--gathered->left > 0) return;
       finish = std::move(gathered->done);
     }
@@ -2681,7 +2695,7 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
         begin(*removal);
         removal->finished = one_decided;
         {
-          std::lock_guard guard(gathered->mutex);
+          dannan::contract::Lock guard(gathered->mutex);
           ++gathered->left;
         }
         _pending.push_back(std::move(removal));
@@ -2699,7 +2713,7 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
     std::string bytes = reply.take();
     publish_events();
     flush_tracking_locked(&bytes);
-    std::lock_guard guard(gathered->mutex);
+    dannan::contract::Lock guard(gathered->mutex);
     gathered->reply = std::move(bytes);
   }
   start_pending();

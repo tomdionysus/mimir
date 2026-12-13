@@ -24,18 +24,23 @@
 namespace mimir::test {
 
 struct Bed {
-  explicit Bed(command::DatabaseSettings settings = {}) : database(wall, settings_with(agreements, std::move(settings))) { session = make_session(); }
+  explicit Bed(command::DatabaseSettings settings = {}) : database(wall, settings_with(agreements, time, std::move(settings))) { session = make_session(); }
   Bed(const Bed&) = delete;
   Bed& operator=(const Bed&) = delete;
 
   boost::asio::io_context io;
   std::shared_ptr<LocalAgreements> agreements = std::make_shared<LocalAgreements>(io);
   dannan::test::SteppedWall wall;
+  dannan::contract::SteadyTimeSource time;
   command::Database database;
   command::Session session;
 
-  static command::DatabaseSettings settings_with(std::shared_ptr<LocalAgreements> agreements, command::DatabaseSettings settings = {}) {
+  // The settings with this bed's agreements, and its time source unless they
+  // name one.
+  static command::DatabaseSettings settings_with(std::shared_ptr<LocalAgreements> agreements, const dannan::contract::TimeSource& time,
+                                                 command::DatabaseSettings settings = {}) {
     settings.agreements = std::move(agreements);
+    if (!settings.time) settings.time = &time;
     return settings;
   }
 

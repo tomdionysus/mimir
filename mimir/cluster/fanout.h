@@ -18,6 +18,7 @@
 
 #include "dannan/context.h"
 #include "dannan/contract/thread_safety.h"
+#include "dannan/contract/time_source.h"
 #include "mimir/command/pubsub.h"
 
 // Pub/sub across the cluster (the design's "Pub/sub", agreed with Dannan and
@@ -44,7 +45,8 @@ class Fanout {
   static constexpr const char* channel = "mimir.pubsub";
 
   // Opens the channel, and hands `pubsub` its fan-out and its interest.
-  Fanout(dannan::Context& context, command::PubSub& pubsub);
+  // `time` says when a prefix routed ahead has waited long enough.
+  Fanout(dannan::Context& context, command::PubSub& pubsub, const dannan::contract::TimeSource& time);
   ~Fanout();
   Fanout(const Fanout&) = delete;
   Fanout& operator=(const Fanout&) = delete;
@@ -78,6 +80,7 @@ class Fanout {
 
   dannan::Context& _context;
   command::PubSub& _pubsub;
+  const dannan::contract::TimeSource& _time;
   dannan::identity::NodeId _self;
   std::shared_ptr<Alive> _alive = std::make_shared<Alive>();
   // Lock order: the database's lock, then the hub's, then this. A push's
@@ -93,7 +96,7 @@ class Fanout {
   // Prefixes routed ahead of their subscriber, for a held SUBSCRIBE: kept
   // until it subscribes, or for a while after it was told (a connection that
   // went meanwhile never does). time_point::max() while it waits.
-  std::map<std::string, std::chrono::steady_clock::time_point> _warm DANNAN_GUARDED_BY(_mutex);
+  std::map<std::string, dannan::contract::TimePoint> _warm DANNAN_GUARDED_BY(_mutex);
   std::vector<Waiting> _waiting DANNAN_GUARDED_BY(_mutex);
 };
 

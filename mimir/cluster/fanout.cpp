@@ -41,7 +41,8 @@ std::vector<std::string> Fanout::minimal(const std::map<std::string, size_t>& wa
   return out;
 }
 
-Fanout::Fanout(dannan::Context& context, command::PubSub& pubsub) : _context(context), _pubsub(pubsub), _self(context.identity().id()) {
+Fanout::Fanout(dannan::Context& context, command::PubSub& pubsub, const dannan::contract::TimeSource& time)
+    : _context(context), _pubsub(pubsub), _time(time), _self(context.identity().id()) {
   {
     dannan::contract::Lock lock(_alive->mutex);
     _alive->fanout = this;
@@ -83,11 +84,11 @@ void Fanout::interest(command::PubSub::Kind kind, const std::string& name, bool 
 
 bool Fanout::prepare(command::PubSub::Kind kind, const std::vector<std::string>& names, std::function<void()> done) {
   dannan::contract::Lock lock(_mutex);
-  const auto now = std::chrono::steady_clock::now();
+  const auto now = _time.now();
   // Prefixes routed ahead for a SUBSCRIBE that never came back go.
   bool expired = false;
   for (auto it = _warm.begin(); it != _warm.end();) {
-    if (it->second != std::chrono::steady_clock::time_point::max() && now - it->second > warm_for) {
+    if (it->second != dannan::contract::TimePoint::max() && now - it->second > warm_for) {
       it = _warm.erase(it);
       expired = true;
     } else {
@@ -103,7 +104,7 @@ bool Fanout::prepare(command::PubSub::Kind kind, const std::vector<std::string>&
     if (expired) resubscribe_locked();
     return true;
   }
-  for (const auto& prefix : needed) _warm[prefix] = std::chrono::steady_clock::time_point::max();
+  for (const auto& prefix : needed) _warm[prefix] = dannan::contract::TimePoint::max();
   resubscribe_locked();
   _waiting.push_back(Waiting{std::move(needed), std::move(done)});
   return false;
@@ -119,7 +120,7 @@ void Fanout::pushed(const std::shared_ptr<uint64_t>& id) {
       if (subscription == *id) held = true;
     if (!held) return;
     _pushed.insert(*id);
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = _time.now();
     for (auto it = _waiting.begin(); it != _waiting.end();) {
       bool all = true;
       for (const auto& prefix : it->prefixes)

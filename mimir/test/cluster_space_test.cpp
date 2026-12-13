@@ -155,8 +155,9 @@ class Cluster {
     command::DatabaseSettings settings;
     settings.agreements = agreements[i];
     settings.notify_keyspace_events = "KA";
+    settings.time = &steady;
     databases[i] = std::make_unique<command::Database>(*walls[i], settings);
-    fanouts[i] = std::make_unique<Fanout>(nodes[i]->context(), databases[i]->pubsub());
+    fanouts[i] = std::make_unique<Fanout>(nodes[i]->context(), databases[i]->pubsub(), steady);
     sessions[i] = command::Session{};
     sessions[i].id = databases[i]->next_client_id();
   }
@@ -298,6 +299,7 @@ class Cluster {
     return false;
   }
 
+  dannan::contract::SteadyTimeSource steady;
   std::vector<dannan::identity::NodeId> ids;
   std::vector<std::unique_ptr<OffsetWall>> walls;
   std::vector<std::unique_ptr<dannan::Node>> nodes;
@@ -494,6 +496,8 @@ TEST(ClusterSpace, EveryNodeListsWhereEveryNodeTakesClients) {
   settings.agreements = std::make_shared<test::LocalAgreements>(local);
   settings.nodes = [&cluster] { return cluster.spaces[0]->client_addresses(); };
   settings.users = {"user watcher on nopass +@all -mimir|nodes"};
+  dannan::contract::SteadyTimeSource steady;
+  settings.time = &steady;
   command::Database database(wall, settings);
   command::Session session;
   session.id = database.next_client_id();

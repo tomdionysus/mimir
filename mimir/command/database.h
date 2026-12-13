@@ -78,7 +78,7 @@ struct DatabaseSettings {
   // LATENCY HISTOGRAM's answer. On by default, as Valkey's; CONFIG SET
   // changes it.
   bool latency_tracking = true;
-  // The monotonic clock commands are timed by; none: the steady clock.
+  // The monotonic clock commands are timed by. Required; the root hands it in.
   const dannan::contract::TimeSource* time = nullptr;
   // SHUTDOWN's way to stop the node (ruling 31), called on the command's
   // thread under the database's lock: it must only post the stop. None: a

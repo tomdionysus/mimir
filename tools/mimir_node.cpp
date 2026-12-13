@@ -315,6 +315,7 @@ int main(int argc, char** argv) {
     database_settings.agreements = agreements;
     // MIMIR NODES (ruling 40): every node's client address, read from the roster.
     database_settings.nodes = [&space] { return space->client_addresses(); };
+    database_settings.time = &dannan::contract::steady_time_source();
     std::unique_ptr<mimir::command::Database> made;
     try {
       made = std::make_unique<mimir::command::Database>(dannan::contract::system_wall_clock(), database_settings);
@@ -333,7 +334,7 @@ int main(int argc, char** argv) {
       });
     }
     // PUBLISH and keyspace notifications reach every node's subscribers.
-    auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub());
+    auto fanout = std::make_unique<mimir::cluster::Fanout>(node->context(), database.pubsub(), dannan::contract::steady_time_source());
     auto server = std::make_shared<mimir::server::Server>(io, database, dannan::contract::steady_time_source(), logger.child("server"));
     const auto accepted = [server](std::shared_ptr<dannan::listen::Stream> stream) { server->serve(std::move(stream)); };
 
