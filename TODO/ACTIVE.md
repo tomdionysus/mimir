@@ -39,15 +39,13 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   2026-12-13 09:44-09:47Z, one core, once each; the results are in
   `TODO/2026-12-11-named-orders.md`). None stayed green. Next: the orders to
   write (1-8, 10's first half, 11, 12, 14), each red with its rule out, then
-  the seeds loop and `MIMIR_SIM_SEEDS` go, then the gate once. In progress:
+  the gate once. In progress:
   - Orders 1, 4, 10, 11 and 12 go in `command_applied_once_test.cpp`, on its
     `Two` bed. `Lost{taken, meanwhile, told}` holds a try's answers and runs a
     named step before the retry: no seed, no network.
-  - Orders 2, 3, 5, 6, 7 and 8 need the real agreement with one kind of
-    message held (say, an accept's answers). Dannan's `SimNetwork` only blocks
-    links (`block`, `partition`). Its `sim::Cluster` has `hold`/`release`, but
-    per link, not per message. Ask Dannan for a hold by message type on
-    `SimNetwork`, its fixture to change, not Mimir's.
+  - Orders 2, 3, 5, 6, 7 and 8 are owed to 0.2.4, on Dannan 0.16.0's hold by
+    message type on `SimNetwork` (see Decisions, 2026-12-13). The seeds loop
+    stays in `cluster_sim_test.cpp` until then.
   - Order 14 (one keyspace event per retried write) needs a subscriber on the
     `Two` bed; read `command_notifications_test.cpp` for how.
   The rule-out for each: order 1 and order 4 use variant 1 (the record's look).
@@ -337,6 +335,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Decisions
 
+- **The six network orders wait for 0.2.4 (the coordinating session,
+  2026-12-13):** 0.2.3 ships with the orders the existing beds can force (1,
+  4, 10's first half, 11, 12, 14). Orders 2, 3, 5, 6, 7 and 8 need an accept's
+  answers, or a prepare, held while other messages pass. Dannan's `SimNetwork`
+  can only block whole links. Dannan adds hold and release by message type in
+  0.16.0, first in that release. Reason: each of the six rules already has a
+  test that goes red without it, and the live nodes need the catch-up fix.
+  0.2.3's notes name the six as owed. The seeds loop goes in 0.2.4.
 - **How 0.2.3 answers reads while a node catches up (2026-12-11):**
   - A read naming keys, `SORT` without `STORE` and the read-only script
     commands that declare keys included, goes through `read_strictly`.

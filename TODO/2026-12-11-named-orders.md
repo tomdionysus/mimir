@@ -53,6 +53,12 @@ to 10 ms). Their order does not come from it.
 
 ## To write
 
+Orders 2, 3, 5, 6, 7 and 8 wait for 0.2.4 and Dannan 0.16.0's hold by
+message type (the coordinating session's ruling, 2026-12-13). Orders 1, 4,
+10's first half, 11 and 12 are on the applied-once bed in
+`command_applied_once_test.cpp`, which holds a try's answers and runs a named
+step before the retry.
+
 On the simulated network, one seed, the order made by holding and releasing
 named messages, never by chance.
 
