@@ -35,24 +35,40 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   route. tomcully.com's session: the site waits for 0.2.3 to close the
   catch-up window, no `CLIENT STRICT ON` (the maintainer's decision); its lock
   (`SET NX PX`, released by a script) holds across nodes.
-- **The six orders forced already: each red with its rule out** (node-c,
-  2026-12-13 09:44-09:47Z, one core, once each; the results are in
-  `TODO/2026-12-11-named-orders.md`). None stayed green. Next: the orders to
-  write (1-8, 10's first half, 11, 12, 14), each red with its rule out, then
-  the gate once. In progress:
-  - Orders 1, 4, 10, 11 and 12 go in `command_applied_once_test.cpp`, on its
-    `Two` bed. `Lost{taken, meanwhile, told}` holds a try's answers and runs a
-    named step before the retry: no seed, no network.
+- **The named orders for 0.2.3** (`TODO/2026-12-11-named-orders.md`):
+  - The six forced already: each red with its rule out (node-c, 2026-12-13
+    09:44-09:47Z).
+  - Orders 1, 4, 10 (first half), 11 and 12 are written in
+    `command_applied_once_test.cpp` (worktree `build/wt-0.2.3`, uncommitted),
+    on its `Two` bed. Each is green on the code as it is and red with its rule
+    out (2026-12-13, about 09:55Z). The variants are in `build/mutants/1`
+    (no record lookup), `7` (a deleted key's record cleared) and `8` (the
+    expiry on the live clock). The coordinating session accepted the results.
+  - Order 14 (`AWriteTriedAgainRaisesOneEvent`): the told-flag case, kept by
+    the coordinating session's condition, asserts :5 with one event. The real
+    unknown case (taken, then forgotten after b's write 121 s on, stepped)
+    raises nothing on a, and b raises its own `incrby` (Valkey's event for
+    INCR). Its EVAL form loads the body first: EVAL shares its body by a
+    SCRIPT LOAD of its own after the write, which otherwise changes the store
+    after the snapshot. Variant 9 (speculative events published) was red.
+    Running now: the rewritten case once as it is and once with variant 9
+    (node-c, claim `orders5`, log `/root/mimir-work/orders5.log`; the job
+    clang-formats the test there, so copy the file back after).
+  - Next: commit the tests on `feature/catch-up-reads`; then 0.2.3's gate once
+    (with one `-fsigned-char` run).
   - Orders 2, 3, 5, 6, 7 and 8 are owed to 0.2.4, on Dannan 0.16.0's hold by
     message type on `SimNetwork` (see Decisions, 2026-12-13). The seeds loop
     stays in `cluster_sim_test.cpp` until then.
-  - Order 14 (one keyspace event per retried write) needs a subscriber on the
-    `Two` bed; read `command_notifications_test.cpp` for how.
-  The rule-out for each: order 1 and order 4 use variant 1 (the record's look).
-  Order 10 needs the place that writes a deleted key's record (it keeps
-  `applied`). Order 11 needs the expiry computed on the live clock instead of
-  the issue time (`speculate_keys`' `FixedClock`), with a try not taken.
-  Order 12 uses variant 1 with `SPOP`.
+- **0.3.0's store:** Dagda's DurableStore contract, version 2, is in
+  `../dagda/build/durable-contract.md` (read only). It takes the node's Suite,
+  is built on Dannan 0.15.0, and comes after Dagda 0.8.6. Set
+  `max_value_bytes` to 256 MiB and size `max_queued_bytes` to the nodes'
+  memory (up to 3 x max_value_bytes at work). Set `fresh` only from Mimir's
+  own record of founding the space or of a new node id.
+- **Mesh:** Dannan confirmed that a node probes at its first pass after start
+  and retries each heartbeat. macnessa needs no restart. The forwards must
+  work before inverbeg restarts. Waiting on the coordinating session's word
+  that the forwards are in.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
