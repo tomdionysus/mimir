@@ -80,10 +80,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   return secrets (passwords, hashes, TLS key paths, anything that signs in):
   the API redacts them, not the plugin (Tir Admin, 2026-12-13). Tir Admin
   waits on nothing; tell it the scopes when the plugin builds.
-- **0.3.0's design, may start; builds wait.** It depends on (1) Dannan
-  0.15.0 being served from apt (signed, not yet copied; build nothing
-  against it until the coordinating session says so) and (2) Dagda's
-  DurableStore release (v2, after 0.8.6), which persistence needs. Dannan's
+- **0.3.0's work may start, on Dannan 0.15.0.** Dannan 0.15.0 is served
+  and checked (2026-12-13): 0.3.0's work may build against the packaged
+  0.15.0 on its feature branch, with no version step. DurableStore waits for
+  Dagda 0.9.0. Dannan's
   answer on the client TLS port: 0.15.0's listener does all of it, and Mimir
   sets nothing on the OpenSSL context. `TlsPolicy::tuning.groups` has no default:
   Mimir's root passes the Suite's `crypto::TlsAlgorithms` groups
