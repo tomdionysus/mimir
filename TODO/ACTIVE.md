@@ -90,8 +90,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      AChannelOverDannansFanoutBoundIsRefusedNamingIt). Fix written:
      PubSub::uncarried, set by Fanout; SUBSCRIBE, PSUBSCRIBE, SSUBSCRIBE,
      PUBLISH and SPUBLISH refuse naming Dannan 0.16.0; a long key's event
-     stays on its node, counted (events_uncarried, not yet in INFO). Green
-     run on node-a (log dev/pub-green.log), then commit.
+     stays on its node, counted (events_uncarried, not yet in INFO); the
+     routing step skips it. Committed 199415e (node-a, Cluster/Command/
+     PubSub/Server: 396 ran, 396 passed).
   1c. Capability audit sent to the coordinating session (2026-12-13; table
      in build/cap-audit-2026-12-13.md): D1-D4 Dannan 0.16.0; M1-M14 Mimir,
      awaiting its ruling on which go in 0.3.0 (recommended M1 multi-key
