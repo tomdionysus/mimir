@@ -118,6 +118,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   push main and the tag; build both architectures' packages from the tag
   against one Dannan (the package step fails if they differ); stage them
   unsigned for the maintainer.
+- **For 0.2.4, the unit waits for clock sync** (Dagda, through the
+  coordinating session, 2026-12-13): the packaged unit gets
+  `Wants=time-sync.target` and `After=time-sync.target` (Wants, not
+  Requires: if sync never comes the node still starts, and its clock-offset
+  refusal guards it). The package enables no wait service; docs/packaging.md
+  says to enable chrony-wait.service (chrony) or
+  systemd-time-wait-sync.service (timesyncd). The package step reads the
+  ordering back with `systemctl show`. Live nodes take it at the next
+  deploy, not before.
 - **For 0.2.4, polls to move onto conditions** (the coordinating session,
   2026-12-13): `ServerBed::wait_until` (server_test.cpp, a 1 ms sleep up to
   5000 times) waits for connections to close, in ~ServerBed after
