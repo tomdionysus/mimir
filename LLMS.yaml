@@ -38,6 +38,10 @@ project:
       - While the nodes' clocks agree, a lock is never held twice and a pop never delivers an element twice, whichever nodes the clients use.
       - A cluster serves reads and writes while a majority of its nodes are up.
       - Compatibility is decided by named tests against Valkey 8, not by judgement.
+      - >-
+        As capable as Redis. Mimir's only limits are Redis's own, configurable, with Redis's defaults. Where a lower
+        layer still imposes one, the error and this file name it as that layer's, with its fix; every gap listed under
+        constraints is planned away, most of it in 0.3.0 (TODO/ACTIVE.md).
     non_goals:
       - Reusing any code of Redis or Valkey. Their documented behaviour is the specification and nothing is copied.
       - Replication to or from a Redis or Valkey server.
@@ -45,6 +49,9 @@ project:
       - Loadable modules.
       - RDB or AOF files.
       - Merging two sides of a split. Only the side with a majority commits.
+      - >-
+        A web page, or a sign-in by pasting a token into one. Clients authenticate with the Redis AUTH command, over
+        TLS unless the operator allows plaintext; people sign in through Lugh only, never by a pasted token.
     principles:
       - No node is special. There is no leader, no primary and no failover.
       - A lone node is a cluster of one and takes the same path as any other.
@@ -66,10 +73,20 @@ project:
       - The data fits in the memory of every node.
       - The nodes' clocks are synchronised. Expiry follows the clock of the node a client uses, and a node more than two seconds from more than half of the cluster refuses writes (README.md, Clocks).
     constraints:
-      - A write that names more than one key is refused, in transactions and scripts included, until Dannan can commit across replica sets.
+      - >-
+        A write that names more than one key is refused (MSET, RENAME, LMOVE, the STORE forms, a writing transaction
+        over several keys and the like). Dannan 0.15.0 commits across keys; Mimir moves onto it in 0.3.0.
+      - A script must declare every key it touches, and a script that declares none may not write. Standalone Valkey allows both; 0.3.0 lifts it.
+      - FLUSHDB, FLUSHALL, SWAPDB, MOVE, COPY and MIGRATE are refused in a cluster.
+      - >-
+        KEYS, SCAN, DBSIZE and RANDOMKEY answer from the asked node's own view of the keyspace, which can lack a key
+        written on another node. 0.3.0 makes them cluster-wide.
+      - PUBLISH's count and PUBSUB's CHANNELS, NUMSUB and NUMPAT count the asked node's subscribers only.
+      - Scripts have no time limit. SCRIPT KILL and FUNCTION KILL answer NOTBUSY, and BUSY is never sent.
+      - SET's IFEQ option (Valkey 8.1) is missing.
       - A cluster is its founding nodes. Nodes cannot yet be added to one that is running.
       - The shard count is 1 to 8192, 256 by default, and fixed for the life of the cluster.
-      - A cluster has 1 to 1024 databases.
+      - A cluster has 1 to 1024 databases, 1 by default (Valkey's default is 16; 0.3.0 changes it).
       - A plain read may trail a write just made on another node. A read confirmed with a majority is asked for per connection.
       - Everything is in memory. Stopping every node at once, or the only node of a cluster of one, loses every key.
       - Nodes are restarted one at a time, each only once the last has caught up from the others.
@@ -93,10 +110,12 @@ project:
         A key takes about 8 writes a second, sustained, or 1,024 in a burst. Past that its writes are refused with
         "ERR too many writes to this key are in flight; try again". Write commands that change nothing count too,
         such as a refused SET NX. Read from the code, not measured.
-      - A value over 64 KiB can stay stale in plain reads on other nodes after a write.
+      - A value over 64 KiB can stay stale in plain reads on other nodes after a write, until it is written again.
       - >-
         Values of 8 MiB are known to work. Random values of 64 MiB and over are refused after 19 to 33 seconds with
-        a CLUSTERDOWN error, though the protocol accepts 512 MiB. Sizes between are not measured.
+        a CLUSTERDOWN error, though the protocol accepts 512 MiB. Sizes between are not measured. The bound is
+        Dannan's agreement layer (a value is one agreement message), to be lifted in Dannan 0.16.0.
+      - A publish or subscribe channel name is at most 4094 bytes, a bound of Dannan's message layer, to be lifted in Dannan 0.16.0.
       - There is no eviction. Memory is bounded by the data kept.
 
 stack:
