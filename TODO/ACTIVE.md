@@ -112,7 +112,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   the coordinating session (TellingTime too; park()'s read is the only
   read of the bed's clock, confirmed by reading). After the gate:
   0.2.3's notes, version and LLMS.yaml are committed on the branch
-  (a57-ish "Describe 0.2.3 and set its version"); send LLMS.yaml's path
+  (c82ffbb, after the gate's commit; docs and version only); send LLMS.yaml's path
   to the coordinating session; record the gate in COMPLETED.md; squash onto
   develop as "Release 0.2.3: ..."; push develop; merge to main; tag 0.2.3;
   push main and the tag; build both architectures' packages from the tag
