@@ -446,6 +446,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the start, end and duration logged, and each repair counted in INFO,
   because meanwhile the cluster has 2 of 3 voters and no tolerance for a
   second failure. ready(Slot) is not asked: repairs are rare and short.
+- **Transaction size (tomcully.com, on the maintainer's decision, and the
+  coordinating session, 2026-12-13).** The site asked for Redis's bound on
+  one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
+  in 0.3.0. The 256-shard cap never binds at the default 256 shards. The
+  byte cap is Dannan's (transact() carries every value in one record);
+  Dannan is asked whether staged records installed by digest work on
+  0.15.0 or are 0.16.0 protocol. If 0.16, the lift is held, and the site
+  fits under the cap or brings its per-article fallback to the coordinating
+  session. Mimir writes no commit layer of its own.
 - **Everything planned is 0.3.0 unless descoped (the maintainer, through
   the coordinating session, 2026-12-13).** "for Mimir, ALL new
   functionality planned until the end of time is 0.3.0. We MIGHT descope
