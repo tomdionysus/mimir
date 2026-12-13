@@ -22,8 +22,14 @@ the work. What it fixed:
 ## Forced already
 
 Read on 2026-12-11 against 0.2.2's code. Each makes its order by what it does
-(answers lost on purpose, a partition, a restart), not by chance. Not yet run
-with the rule out: that is one run each, with the change named here.
+(answers lost on purpose, a partition, a restart), not by chance. Each was run
+once with its rule out on 2026-12-13 (node-c, one core, 0.2.3's tree at
+ee816e9, the variants in the untracked `build/mutants/`), and all six failed on
+the assertion their rule guards; none stayed green. In the table's order:
+`INCR` answered 3 and the record held three entries; the restarted node held
+none of the dropped bars; the missed key was not held, so a second `SET NX`
+was told OK; the node knew nothing of the promised name; the node was ready
+after 1.4 s, not ten; `GET` gave `old`.
 
 | Order | Test | Mimir's rule, and how it is taken out |
 |---|---|---|

@@ -35,14 +35,11 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   route. tomcully.com's session: the site waits for 0.2.3 to close the
   catch-up window, no `CLIENT STRICT ON` (the maintainer's decision); its lock
   (`SET NX PX`, released by a script) holds across nodes.
-- **Running: the six orders forced already, each once with its rule out**
-  (`TODO/2026-12-11-named-orders.md`), node-c, one core, claim `orders`,
-  started 09:44Z: `build/orders-out.sh` puts each variant from
-  `build/mutants/<n>/` in, builds, runs only that order's test and puts the
-  code back. Variant 4 leaves out a name whose state has no accepted ballot
-  (`AcceptorState::accepted`, Dannan's `caspaxos.h`). A test still green with
-  its rule out goes to the coordinating session. Then the orders to write,
-  then the gate.
+- **The six orders forced already: each red with its rule out** (node-c,
+  2026-12-13 09:44-09:47Z, one core, once each; the results are in
+  `TODO/2026-12-11-named-orders.md`). None stayed green. Next: the orders to
+  write (1-8, 10's first half, 11, 12, 14), each red with its rule out, then
+  the seeds loop and `MIMIR_SIM_SEEDS` go, then the gate once.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
