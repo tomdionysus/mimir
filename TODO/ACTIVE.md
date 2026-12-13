@@ -78,6 +78,19 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
        null).
     6. Red run: that test built with `-fsanitize=float-cast-overflow`, the
        clamp taken out (a variant). Then green with it, once each.
+    Written, uncommitted in `build/wt-0.2.3`: `timeout_at(now, seconds)` in
+    server.h (zero or less, or at or past the clock's whole-second reach
+    from now, is no timeout), park() on TimeWait, the root on
+    `steady_time_source()`, the 0.05 s test stepped, and the two new tests
+    `ATimeoutPastWhatTheClockCanCountNeverRunsOut` and
+    `ALongTimeoutRunsItsFullLength`. Each covers BLPOP, XREADGROUP, and
+    XREAD on a node that is catching up. The red and green runs started on
+    node-c at 11:00Z (`build/orders-out6.sh`: UBSan float-cast-overflow, a
+    build of its own in /t/build-ci/ubsan, variant 10 = the reach check out,
+    log /root/mimir-work/park1.log, claim park1). Then: commit on
+    `feature/catch-up-reads`; report to the coordinating session, naming
+    MigrateClient's own raw steady_timer (server.cpp, a pre-existing IoC
+    breach, not mended here); the gate once with the -fsigned-char run.
   - Then 0.2.3's gate once on Dannan 0.14.1 (with one `-fsigned-char` run). 0.2.3's notes say that Mimir sends whole
     values only and its changes are repeatable, so Dannan's need_whole fault
     (0.10.0 to 0.14.2) cannot reach it, and that Mimir takes the mend at 0.15.0.
