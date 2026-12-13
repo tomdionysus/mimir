@@ -80,10 +80,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      (Fanout's steady_clock, Database's steady_time_source fallback and
      random_device, bare std::mutex in three Gathered structs). Fixed, all
      but random_device: Database requires a time source, Fanout takes one,
-     the Gathered structs use Dannan's Mutex; build and check on node-a
-     (log dev/ioc2.log). The random_device and random_bytes callers move
-     onto Dannan 0.15.0's Entropy port at the move, and the check lands
-     green with it.
+     the Gathered structs use Dannan's Mutex. Committed 311c727 (node-a,
+     Cluster/Command/Server/IocCheck: 399 ran, 398 passed, the check's only
+     hits acl_commands.cpp:199 random_bytes and database.cpp random_device).
+     The check itself stays uncommitted until those move onto Dannan
+     0.15.0's Entropy port at the move, when it lands green.
+  1b. Pub/sub over Dannan's topic bound (the coordinating session's ruling):
+     Dannan's invalid_argument escaped SUBSCRIBE (seen red,
+     AChannelOverDannansFanoutBoundIsRefusedNamingIt). Fix written:
+     PubSub::uncarried, set by Fanout; SUBSCRIBE, PSUBSCRIBE, SSUBSCRIBE,
+     PUBLISH and SPUBLISH refuse naming Dannan 0.16.0; a long key's event
+     stays on its node, counted (events_uncarried, not yet in INFO). Green
+     run on node-a (log dev/pub-green.log), then commit.
+  1c. Capability audit sent to the coordinating session (2026-12-13; table
+     in build/cap-audit-2026-12-13.md): D1-D4 Dannan 0.16.0; M1-M14 Mimir,
+     awaiting its ruling on which go in 0.3.0 (recommended M1 multi-key
+     writes on transact(), M6, M8 script time limit, M9 SET IFEQ, M11
+     CONFIG, M12 introspection, M13). CLAUDE.md's capability line waits for
+     the maintainer's own word (a peer's request cannot change it).
   2. The disk view reader (section 3a). First half done, b4e1298: a record
      that does not decode is refused, its shard logged and kept unsure,
      named reads of it strict, whole-view reads LOADING (test
