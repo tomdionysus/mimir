@@ -109,7 +109,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   1d. The 0.15.0 move is done and pushed (4e69440, IoC check 0f00f0b,
      feature/durable-store; full suite on node-a 531 ran, 497 passed, 34
      Differential skipped, 0 failed). Next in order: the command table against
-     Valkey 8.1.1's COMMAND LIST and COMMAND DOCS; GitHub CI; the active store
+     Valkey 8.1.1's COMMAND LIST and COMMAND DOCS (in progress: a probe,
+     build/cmd-probe.sh, takes COMMAND DOCS as JSON from Valkey 8.1.1 and a
+     one-node mimir-node in one container on node-a, then a diff of commands,
+     subcommands and argument tokens); GitHub CI; the active store
      repair; then the transactions.
   1e. Four design drafts in build/designs/, all written and reviewed:
      m5-keyspace-view (views converge on Dannan's notices and anti-entropy; a
