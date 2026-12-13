@@ -51,7 +51,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   1a. An IoC check test, as Lugh's `lugh/test/node_ioc_check_test.cpp`
      (the maintainer's global rule; Mimir has none). Expect more breaches;
      report them to the coordinating session before fixing.
-  2. The disk view reader (section 3a), with a damaged page. In progress.
+  2. The disk view reader (section 3a), with a damaged page. In progress:
+     test ADamagedRecordInTheStoreIsReadFromAMajority written and seen red
+     on node-a (empty GET, DBSIZE served); the fix is being written.
      Read 2026-12-13: `Agreements::finish_recovery` (agreements.cpp ~219)
      skips a record that fails `parse_name`/`decode_value` silently, so the
      key is missing from the view once catching-up ends and a plain read
