@@ -84,13 +84,24 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     `steady_time_source()`, the 0.05 s test stepped, and the two new tests
     `ATimeoutPastWhatTheClockCanCountNeverRunsOut` and
     `ALongTimeoutRunsItsFullLength`. Each covers BLPOP, XREADGROUP, and
-    XREAD on a node that is catching up. The red and green runs started on
-    node-c at 11:00Z (`build/orders-out6.sh`: UBSan float-cast-overflow, a
+    XREAD on a node that is catching up. Red (UBSan: "9.22337e+24 is outside the range of representable
+    values of type 'long int'", variant 10) and green (Server.* 18/18,
+    mimir-node built) on node-c, 2026-12-13 10:15-10:25Z; committed on
+    `feature/catch-up-reads`. The runs were (`build/orders-out6.sh`: UBSan float-cast-overflow, a
     build of its own in /t/build-ci/ubsan, variant 10 = the reach check out,
     log /root/mimir-work/park1.log, claim park1). Then: commit on
     `feature/catch-up-reads`; report to the coordinating session, naming
     MigrateClient's own raw steady_timer (server.cpp, a pre-existing IoC
     breach, not mended here); the gate once with the -fsigned-char run.
+    The parked wait is a condition, not a poll: `TellingTime` in
+    server_test wraps the SteppedTime and signals on reads and watches (the
+    coordinating session asks Dannan for a watcher-added signal in
+    SteppedTime 0.16.0, after which it can go).
+- **For 0.2.4, polls to move onto conditions** (the coordinating session,
+  2026-12-13): `ServerBed::wait_until` (server_test.cpp, a 1 ms sleep up to
+  5000 times) waits for connections to close, in ~ServerBed after
+  close_all() and in `CloseAllFinishesEveryConnection`. Give the Server a
+  closed-connections signal and remove wait_until.
   - Then 0.2.3's gate once on Dannan 0.14.1 (with one `-fsigned-char` run). 0.2.3's notes say that Mimir sends whole
     values only and its changes are repeatable, so Dannan's need_whole fault
     (0.10.0 to 0.14.2) cannot reach it, and that Mimir takes the mend at 0.15.0.
