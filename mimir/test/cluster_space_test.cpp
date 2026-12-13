@@ -606,6 +606,46 @@ TEST(ClusterDatabase, ASubscriberThatLeavesAndComesBackIsReachedAgain) {
   EXPECT_TRUE(eventually_heard(*heard, "again"));
 }
 
+// Dannan 0.15.0's fan-out carries a topic of at most 4096 bytes, two of them
+// the kind's: a channel name over that is refused in words that name the
+// bound as Dannan's and its fix, never thrown out of the fan-out or dropped
+// unsaid (a defect, lifted in Dannan 0.16.0, when this test takes Valkey's
+// behaviour). A keyspace event of a key that long is raised on its own node
+// and the write stands.
+TEST(ClusterDatabase, AChannelOverDannansFanoutBoundIsRefusedNamingIt) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  auto heard = std::make_shared<Heard>();
+  cluster.sessions[2].push = [heard](std::string bytes) {
+    std::lock_guard guard(heard->mutex);
+    heard->pushes.push_back(std::move(bytes));
+  };
+  const std::string over(4095, 'c');
+  const std::string most(4094, 'm');
+  const auto names_dannan = [](const std::string& reply) {
+    return reply.rfind("-ERR ", 0) == 0 && reply.find("Dannan") != std::string::npos && reply.find("0.16.0") != std::string::npos;
+  };
+  EXPECT_TRUE(names_dannan(cluster.run(2, {"SUBSCRIBE", over})));
+  EXPECT_TRUE(names_dannan(cluster.run(2, {"SSUBSCRIBE", over})));
+  EXPECT_TRUE(names_dannan(cluster.run(2, {"PSUBSCRIBE", over + "*"})));
+  EXPECT_TRUE(names_dannan(cluster.run(0, {"PUBLISH", over, "lost"})));
+  EXPECT_TRUE(names_dannan(cluster.run(0, {"SPUBLISH", over, "lost"})));
+  EXPECT_EQ(cluster.run(2, {"PUBSUB", "NUMSUB", over}), "*2\r\n$4095\r\n" + over + "\r\n:0\r\n");
+  // A pattern is carried by its literal part: a long tail is no matter.
+  cluster.run(2, {"PSUBSCRIBE", "p:*" + over});
+  EXPECT_TRUE(heard->saw("psubscribe"));
+  // At the bound, carried from any node.
+  cluster.run(2, {"SUBSCRIBE", most});
+  ASSERT_TRUE(heard->saw(most));
+  EXPECT_EQ(cluster.run(0, {"PUBLISH", most, "carried"}), ":0\r\n");
+  EXPECT_TRUE(eventually_heard(*heard, "carried"));
+  // A key past it, with keyspace events on: the write stands and the node
+  // answers on.
+  EXPECT_EQ(cluster.run(1, {"SET", std::string(5000, 'k'), "v"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"PING"}), "+PONG\r\n");
+}
+
 TEST(ClusterDatabase, ANodeRestartedWithoutItsStateCatchesUpBeforeItVotes) {
   Cluster cluster(3);
   ASSERT_TRUE(cluster.converged());

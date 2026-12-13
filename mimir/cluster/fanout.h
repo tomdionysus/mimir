@@ -7,11 +7,13 @@
 
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -56,6 +58,13 @@ class Fanout {
   // The prefixes of `wanted` that no other of them covers: a topic matches at
   // most one, so no message is delivered twice.
   static std::vector<std::string> minimal(const std::map<std::string, size_t>& wanted);
+  // Dannan 0.15.0 carries a topic of at most this many bytes: a defect of
+  // Dannan's, lifted in 0.16.0. Why a name of `kind` cannot be carried, or
+  // nothing.
+  static constexpr size_t max_topic = 4096;
+  static std::optional<std::string> uncarried(command::PubSub::Kind kind, const std::string& name);
+  // Keyspace events of keys too long to carry, raised on their own node only.
+  uint64_t events_uncarried() const { return _events_uncarried.load(); }
 
  private:
   // What a push's acknowledgement reaches: this fan-out while it lives.
@@ -98,6 +107,7 @@ class Fanout {
   // went meanwhile never does). time_point::max() while it waits.
   std::map<std::string, dannan::contract::TimePoint> _warm DANNAN_GUARDED_BY(_mutex);
   std::vector<Waiting> _waiting DANNAN_GUARDED_BY(_mutex);
+  std::atomic<uint64_t> _events_uncarried{0};
 };
 
 }  // namespace mimir::cluster

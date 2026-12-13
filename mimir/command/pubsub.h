@@ -74,6 +74,14 @@ class PubSub {
   using Prepare = std::function<bool(Kind kind, const std::vector<std::string>& names, std::function<void()> done)>;
   void set_prepare(Prepare prepare);
   bool prepare(Kind kind, const std::vector<std::string>& names, std::function<void()> done);
+  // The cluster's bound on what it can carry: why a name of `kind` cannot be
+  // carried to the other nodes, or nothing when it can. A name it cannot carry
+  // is refused by SUBSCRIBE and PUBLISH in those words, never published here
+  // alone. With no fan-out every name is carried. Set once, before the first
+  // command. Thread-safe.
+  using Uncarried = std::function<std::optional<std::string>(Kind kind, const std::string& name)>;
+  void set_uncarried(Uncarried uncarried);
+  std::optional<std::string> uncarried(Kind kind, const std::string& name);
   // A message published on another node: delivered here, never carried on.
   size_t deliver(Kind kind, const std::string& channel, const std::string& message);
 
@@ -99,6 +107,7 @@ class PubSub {
   Fanout _fanout DANNAN_GUARDED_BY(_mutex);
   Interest _interest DANNAN_GUARDED_BY(_mutex);
   Prepare _prepare DANNAN_GUARDED_BY(_mutex);
+  Uncarried _uncarried DANNAN_GUARDED_BY(_mutex);
 };
 
 }  // namespace mimir::command

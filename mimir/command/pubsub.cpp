@@ -123,6 +123,21 @@ bool PubSub::prepare(Kind kind, const std::vector<std::string>& names, std::func
   return !prepare || prepare(kind, names, std::move(done));
 }
 
+void PubSub::set_uncarried(Uncarried uncarried) {
+  dannan::contract::Lock lock(_mutex);
+  _uncarried = std::move(uncarried);
+}
+
+std::optional<std::string> PubSub::uncarried(Kind kind, const std::string& name) {
+  Uncarried uncarried;
+  {
+    dannan::contract::Lock lock(_mutex);
+    uncarried = _uncarried;
+  }
+  if (!uncarried) return std::nullopt;
+  return uncarried(kind, name);
+}
+
 size_t PubSub::publish(const std::string& channel, const std::string& text) {
   Fanout fanout;
   size_t received = 0;

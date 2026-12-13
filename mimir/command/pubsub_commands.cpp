@@ -21,8 +21,16 @@ using Kind = PubSub::Kind;
 
 size_t& counter(Session& session, Kind kind) { return kind == Kind::shard ? session.shard_subscriptions : session.subscriptions; }
 
+// A name the cluster cannot carry is refused before anything is done, so no
+// subscription or message is left on this node alone.
+void refuse_uncarried(Call& call, Kind kind, size_t first, size_t last) {
+  for (size_t i = first; i < last; ++i)
+    if (auto why = call.database.pubsub().uncarried(kind, call.args[i])) throw CommandError("ERR " + *why);
+}
+
 void subscribe_generic(Call& call, Kind kind, std::string_view verb) {
   if (!call.session.push) throw CommandError("ERR this connection cannot subscribe");
+  refuse_uncarried(call, kind, 1, call.args.size());
   for (size_t i = 1; i < call.args.size(); ++i) {
     call.database.pubsub().subscribe(kind, call.session.id, call.args[i], call.session.push, call.session.protocol, verb, counter(call.session, kind));
   }
@@ -51,8 +59,15 @@ void unsubscribe(Call& call) { unsubscribe_generic(call, Kind::channel, "unsubsc
 void punsubscribe(Call& call) { unsubscribe_generic(call, Kind::pattern, "punsubscribe"); }
 void sunsubscribe(Call& call) { unsubscribe_generic(call, Kind::shard, "sunsubscribe"); }
 
-void publish(Call& call) { call.reply.integer(static_cast<int64_t>(call.database.pubsub().publish(call.args[1], call.args[2]))); }
-void spublish(Call& call) { call.reply.integer(static_cast<int64_t>(call.database.pubsub().spublish(call.args[1], call.args[2]))); }
+void publish(Call& call) {
+  refuse_uncarried(call, Kind::channel, 1, 2);
+  call.reply.integer(static_cast<int64_t>(call.database.pubsub().publish(call.args[1], call.args[2])));
+}
+
+void spublish(Call& call) {
+  refuse_uncarried(call, Kind::shard, 1, 2);
+  call.reply.integer(static_cast<int64_t>(call.database.pubsub().spublish(call.args[1], call.args[2])));
+}
 
 void pubsub(Call& call) {
   if (help::reply_help(call, "pubsub")) return;

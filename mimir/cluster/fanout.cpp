@@ -41,6 +41,13 @@ std::vector<std::string> Fanout::minimal(const std::map<std::string, size_t>& wa
   return out;
 }
 
+std::optional<std::string> Fanout::uncarried(command::PubSub::Kind kind, const std::string& name) {
+  const std::string prefix = prefix_of(kind, name);
+  if (prefix.size() <= max_topic) return std::nullopt;
+  return "this channel needs " + std::to_string(prefix.size() - 2) + " bytes of name carried between nodes; Dannan 0.15.0 carries at most " +
+         std::to_string(max_topic - 2) + ", a defect of Dannan's lifted in Dannan 0.16.0";
+}
+
 Fanout::Fanout(dannan::Context& context, command::PubSub& pubsub, const dannan::contract::TimeSource& time)
     : _context(context), _pubsub(pubsub), _time(time), _self(context.identity().id()) {
   {
@@ -51,8 +58,17 @@ Fanout::Fanout(dannan::Context& context, command::PubSub& pubsub, const dannan::
   _pubsub.set_interest([this](command::PubSub::Kind kind, const std::string& name, bool held) { interest(kind, name, held); });
   _pubsub.set_prepare(
       [this](command::PubSub::Kind kind, const std::vector<std::string>& names, std::function<void()> done) { return prepare(kind, names, std::move(done)); });
+  _pubsub.set_uncarried([](command::PubSub::Kind kind, const std::string& name) { return uncarried(kind, name); });
   _pubsub.set_fanout([this](command::PubSub::Kind kind, const std::string& name, const std::string& text) {
-    (void)_context.channels().publish(channel, topic_of(kind, name), dannan::net::Bytes(text.begin(), text.end()));
+    // PUBLISH refused it already: only a keyspace event of a long key comes
+    // here, raised on this node alone (an event may be missing, never doubled).
+    std::string topic = topic_of(kind, name);
+    if (topic.size() > max_topic) {
+      ++_events_uncarried;
+      return;
+    }
+    // Notify delivery: at most once, a peer with no route or a busy one missed.
+    (void)_context.channels().publish(channel, std::move(topic), dannan::net::Bytes(text.begin(), text.end()));
   });
 }
 
@@ -63,6 +79,7 @@ Fanout::~Fanout() {
     _alive->fanout = nullptr;
   }
   _pubsub.set_fanout(nullptr);
+  _pubsub.set_uncarried(nullptr);
   _pubsub.set_prepare(nullptr);
   _pubsub.set_interest(nullptr);
   dannan::contract::Lock lock(_mutex);
@@ -97,6 +114,8 @@ bool Fanout::prepare(command::PubSub::Kind kind, const std::vector<std::string>&
   }
   std::vector<std::string> needed;
   for (const auto& name : names) {
+    // One that cannot be carried is the command's to refuse, not routed.
+    if (uncarried(kind, name)) continue;
     const auto prefix = prefix_of(kind, name);
     if (!routed_locked(prefix)) needed.push_back(prefix);
   }
