@@ -46,8 +46,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   routing and following Dannan's placement (slot moves need Dannan 0.16.0's
   Registers slot function); stages 4 to 6 and the Lugh plugin (no outside
   blocker: proposed for the site's persistence ASAP, the maintainer's call);
-  stage 5 as written (persistence on Dagda's registers), superseded by
-  DurableStore, to be struck. In by this list: the ruled scope, the
+  stage 5 as written (persistence on Dagda's registers) is struck,
+  superseded by DurableStore (the coordinating session, 2026-12-13). In by this list: the ruled scope, the
   transactions and repair, the registrar off plaintext AUTH (Mimir's part),
   what atomic commit unblocks (flushes, SWAPDB, SORT STORE, ACL SETUSER in
   MULTI, the AthenaSIP scripts), stage 2's owed items, P0 and IoC (Hash and
@@ -433,7 +433,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   vote), then ready() true by the store itself. The node abstains everywhere
   meanwhile, so each slot needs a majority of its other replicas. A
   per-slot ready(Slot) is an ask to the coordinating session, with a
-  measured cost, only if whole-node abstention proves too dear.
+  measured cost, only if whole-node abstention proves too dear. Ruled (the
+  coordinating session, 2026-12-13): repair abstains store-wide under the
+  bound `store_repair_wait`; never the damaged value, never an empty state;
+  the start, end and duration logged, and each repair counted in INFO,
+  because meanwhile the cluster has 2 of 3 voters and no tolerance for a
+  second failure. ready(Slot) is not asked: repairs are rare and short.
 - **Everything planned is 0.3.0 unless descoped (the maintainer, through
   the coordinating session, 2026-12-13).** "for Mimir, ALL new
   functionality planned until the end of time is 0.3.0. We MIGHT descope
@@ -852,8 +857,8 @@ The full table is in the audits; the corrections it makes:
   timers and random source handed in from the root; the root split from
   the settings reader; an IoC check test. The audits list each site.
 - **Later stages**: 4, the merge class and the heal rule (the maintainer's
-  `decided` for a merging write, asked when it starts); 5, persistence on
-  Dagda's registers (ruling 43); 6, eviction, then the Lugh plugin.
+  `decided` for a merging write, asked when it starts); 5 struck (DurableStore
+  supersedes it); 6, eviction, then the Lugh plugin.
 - The dashboard: now the Tir Admin plugin (see the plugin split above).
 - AthenaSIP's redis:// driver: `lease` and `counter_add` run today; the
   call index and the presence scripts wait on the atomic commit
