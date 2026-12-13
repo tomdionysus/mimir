@@ -105,12 +105,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   mesh on 16379 since 2026-12-13 13:50Z (COMPLETED.md). Nightly reboots at
   03:00, 03:30 and 04:00 London stay (the maintainer); the memory-only risk
   stands until 0.3.0.
-- **The forge is in step with GitHub** (2026-12-13, at the coordinating
-  session's request): develop, main, feature/checkpoints,
-  feature/catch-up-reads and tag 0.2.3 pushed, fast-forwards only;
-  `feature/applied-once` deleted there after its bundle
+- **The forge hold stands** until the coordinating session says it is
+  lifted. Push to GitHub only; push to the forge only in a slot the
+  coordinating session gives. One slot was used on 2026-12-13 (accepted):
+  develop, main, feature/checkpoints, feature/catch-up-reads and tag 0.2.3,
+  fast-forwards only; `feature/applied-once` deleted there after its bundle
   (`build/branch-bundles/2026-12-11-feature-applied-once.bundle`) verified;
-  `git ls-remote` identical. Push both, branch by branch, from now on.
+  `git ls-remote` identical. When the hold ends: push what GitHub has gained
+  since, and compare.
 - **No live node is restarted or upgraded without the maintainer's word**,
   and never two at once. If one restarts by itself, tell the coordinating
   session at once and compare that node's keys with the other two before any
