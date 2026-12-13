@@ -21,25 +21,28 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   The maintainer (2026-12-13, through the coordinating session): keep the
   automatic reboots as they are, no guard; the risk stands until 0.3.0. What
   a full mesh needs was sent to the coordinating session, which puts it to the
-  maintainer: TCP 16379 forwarded at live-b's and live-c's routers, and each
-  node advertising its public name (today bare host names), by the staged
+  maintainer, who said yes (2026-12-13): they set the two forwards (TCP
+  16379 at live-b's and live-c's routers, limited to peer addresses where the
+  router allows); Mimir does the rest by the staged route. First to the
+  coordinating session: each node's config change, the order, the way back,
+  and Dannan's answer on whether a node redials a peer whose advertised
+  address changed without its own restart. Then, once the forwards are
+  confirmed: test each from the peers with a temporary listener; change and
+  restart one node at a time, never 02:45-04:30 London and never with apt or
+  dpkg running; before the next, that node caught up, DBSIZE and digests equal
+  on all three, and links to both others (`ss`, inbound_capable=true). Done
+  when every pair is linked and the digests are equal.
   route. tomcully.com's session: the site waits for 0.2.3 to close the
   catch-up window, no `CLIENT STRICT ON` (the maintainer's decision); its lock
   (`SET NX PX`, released by a script) holds across nodes.
-- **Next: the six orders forced already, each once with its rule out**
-  (`TODO/2026-12-11-named-orders.md`), one core, one job that applies each
-  change in turn, builds, runs only that order's test and puts the code back.
-  The changes, located 2026-12-13 in `build/wt-0.2.3`:
-  1. `Database::settled` (`database.cpp`): skip the `base.find` loop.
-  2. `Agreements::recover` (`cluster/agreements.cpp`): finish the recovery at
-     once (votes without catching up).
-  3. The same: `recovery->enough = 1`.
-  4. The `shard_names` route's `_space.store().load(slot, {}, true, false, ...)`:
-     leave out names only promised (the flag's meaning is to be read in
-     Dannan's `dannan/agree/agreement.h:59` first).
-  5. The same file: `after(_wait, ...)` with no wait.
-  6. `Database::install_locked`: drop `version <= known`.
-  A test still green with its rule out goes to the coordinating session.
+- **Running: the six orders forced already, each once with its rule out**
+  (`TODO/2026-12-11-named-orders.md`), node-c, one core, claim `orders`,
+  started 09:44Z: `build/orders-out.sh` puts each variant from
+  `build/mutants/<n>/` in, builds, runs only that order's test and puts the
+  code back. Variant 4 leaves out a name whose state has no accepted ballot
+  (`AcceptorState::accepted`, Dannan's `caspaxos.h`). A test still green with
+  its rule out goes to the coordinating session. Then the orders to write,
+  then the gate.
 - **Released:** 0.2.1 (2026-12-11, `main` at 6aeeec5), the recovery fix, on
   apt for arm64 and amd64, signed by the maintainer. All three live nodes run
   it since 2026-12-11, 11:58Z (the record is in COMPLETED.md).
@@ -103,10 +106,6 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
   `feature/checkpoints` (5143933) and the tag 0.2.2. When the hold ends: push
   what GitHub has since gained, compare the two with `git ls-remote`, and
   delete `feature/applied-once` there. GitHub goes on as usual.
-- **Hands off the three live nodes since 2026-12-11, 12:20Z**, until the
-  coordinating session says another project's library swap there is finished:
-  no change, reload, restart or login. If the maintainer asks for something
-  there, tell them of the swap, and the coordinating session first.
 - **No live node is restarted or upgraded without the maintainer's word**,
   and never two at once. If one restarts by itself, tell the coordinating
   session at once and compare that node's keys with the other two before any
