@@ -55,9 +55,30 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
     `feature/catch-up-reads`. The coordinating session accepted order 14 and
     asked for one more assertion: in the EVAL case the script cache holds the
     body exactly once after the retry.
-  - Next: that assertion; the input-handling read of the changed files, sent
-    to the coordinating session; then 0.2.3's gate once on Dannan 0.14.x
-    (with one `-fsigned-char` run). 0.2.3's notes say that Mimir sends whole
+  - The assertion is done: green once on node-c, committed as 718eda1. The
+    input-handling read and the need_whole reading went to the coordinating
+    session, which accepted both (held accepts included).
+  - **In progress, the park() mend (the coordinating session, 2026-12-13: in
+    0.2.3, before the gate).** `server.cpp` park() casts a double count of
+    seconds to steady_clock nanoseconds. block_timeout allows up to
+    LLONG_MAX/1000 s, so the cast overflows (undefined; it saturates on
+    aarch64). The mend:
+    1. Server takes `const dannan::contract::TimeSource&`. The root passes
+       `steady_time_source()`, as it passes `system_wall_clock()`.
+    2. park() waits with Dannan's `TimeWait`, not a raw asio timer.
+    3. Before any cast, the double is checked against the largest whole-second
+       count the clock can still reach from now(). At or above it means no
+       timeout. No arbitrary cut: a 400-day BLPOP waits 400 days. The parse
+       bounds stay as Valkey's.
+    4. `LocalAgreements` gets a `votes` switch.
+    5. server_test, on a `SteppedTime`: park for LLONG_MAX/1000 s, step a year,
+       still parked (a push wakes it with the element). Repeat at the boundary
+       count. Do the same for XREADGROUP BLOCK, and XREAD BLOCK on a node that
+       is catching up. Also 400 days stepped 399 (parked) and 401 (answered
+       null).
+    6. Red run: that test built with `-fsanitize=float-cast-overflow`, the
+       clamp taken out (a variant). Then green with it, once each.
+  - Then 0.2.3's gate once on Dannan 0.14.1 (with one `-fsigned-char` run). 0.2.3's notes say that Mimir sends whole
     values only and its changes are repeatable, so Dannan's need_whole fault
     (0.10.0 to 0.14.2) cannot reach it, and that Mimir takes the mend at 0.15.0.
   - Orders 2, 3, 5, 6, 7 and 8 are owed to 0.2.4, on Dannan 0.16.0's hold by
