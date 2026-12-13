@@ -198,10 +198,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      Second half done (acc839a, feature/durable-store): the repair, green,
      in COMPLETED. Recovery's own catch-up already writes every name the
      others hold whole, so damage on disk at restart is healed there unseen;
-     the repair takes what that misses. Still to do here: kept-aside bytes
-     (16 at most, 1 MiB each, a debug command), and LOADING naming the
-     failed repair. A fill at a ready start (DurableStore) will need a store
-     wrapper.
+     the repair takes what that misses. LOADING names a failed repair
+     (e2bff4a). Still to do here: kept-aside bytes (16 at most, 1 MiB each,
+     a debug command). A fill at a ready start (DurableStore) will need a
+     store wrapper. Damage the catch-up heals unseen is a Dannan and Dagda
+     ask (the store reports names failing their check on any load, catch_up
+     passes on those it overwrote); the coordinating session carries it in
+     the batch with the four designs. Mimir does not decode every value
+     itself (coordinating session, 2026-12-13).
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.

@@ -21,6 +21,10 @@ The record, newest first. Each entry says what landed, with its gate counts.
   test therefore models a store that misses one write.
 - Gate: the cluster suites once on node-b, mimir-dev:trixie (now Dannan
   0.15.0), -j2: 87 ran, 87 passed.
+- LOADING names a failed repair (e2bff4a): while a repair is past its
+  bound, a refused read says "could not repair (shards N)" and points at
+  the log. Seen red on node-b; then the cluster suites once: 87 ran, 87
+  passed.
 
 ## 2026-12-13: Dannan 0.15.0, the IoC check, the four gap designs, LLMS.yaml
 
