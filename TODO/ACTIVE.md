@@ -148,8 +148,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      GitHub CI.
   1h. Redis Cluster clients cannot attach (CLUSTER is refused), and this
      was not among the fourteen. Proposed as M15 to the coordinating
-     session, 2026-12-13; awaiting its acceptance, and nothing is designed
-     until then. The proposal, Mimir only, for 0.3.0:
+     session, 2026-12-13, and accepted the same day: design first, with its
+     limits set out against Valkey's. The gate is a test client, the
+     differential check against Valkey 8.1.1, and valkey-cli -c and
+     valkey-cli --cluster check on three nodes driven from GoogleTest, with
+     a membership change mid-run. redis-py RedisCluster waits on the
+     maintainer's exception to "No Python tests" (asked through the
+     coordinating session). Shard-aligned slot ranges are a later
+     speed-up, not part of M15. The design, Mimir only, for 0.3.0:
      - every node derives one slot map from the agreed membership, the
        slots split evenly in node-id order and the other members as
        replicas;
