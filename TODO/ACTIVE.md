@@ -146,6 +146,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      to Mimir because it refuses CLUSTER SLOTS, SHARDS and NODES. Mimir's
      own routing and ACL checks use its key functions. It is placed after
      GitHub CI.
+  1h. Redis Cluster clients cannot attach (CLUSTER is refused), and this
+     was not among the fourteen. Proposed as M15 to the coordinating
+     session, 2026-12-13; awaiting its acceptance, and nothing is designed
+     until then. The proposal, Mimir only, for 0.3.0:
+     - every node derives one slot map from the agreed membership, the
+       slots split evenly in node-id order and the other members as
+       replicas;
+     - never MOVED or ASK, since every node serves every key;
+     - no CROSSSLOT;
+     - CLUSTER SLOTS, SHARDS, NODES, INFO, MYID, MYSHARDID and KEYSLOT
+       answered, COUNTKEYSINSLOT and GETKEYSINSLOT after M5;
+     - READONLY, READWRITE and ASKING return OK;
+     - the operator commands refused, naming Dannan's admission;
+     - a cluster register of client endpoints, with
+       cluster-announce-ip and cluster-announce-port.
   1e. Four design drafts in build/designs/, all written and reviewed:
      m5-keyspace-view (views converge on Dannan's notices and anti-entropy; a
      shard not whole here paged from a replica; strict reads need
