@@ -99,7 +99,13 @@ cluster of one included, commits through Dannan's leaderless agreement on a majo
 - a stored record that does not decode at restart read again from a majority and
   written over the damaged one before the node votes, its bytes kept aside for an
   admin's `MIMIR DAMAGED` (bounded by `mimir-damaged-records-kept` and
-  `mimir-damaged-record-bytes`).
+  `mimir-damaged-record-bytes`). A key found holding a transaction's intent, in the
+  store or in a commit notice, is no damage: it keeps the value the intent kept and is
+  read strictly until a newer value is seen;
+- `DBSIZE`, `KEYS`, `SCAN` and `RANDOMKEY` inside an `EXEC` that writes refused whole
+  (`ERR Mimir cannot read the whole keyspace inside a transaction that writes`), since
+  the transaction answers for its named keys alone; an `EXEC` that only reads answers
+  them as before.
 
 **Not yet** (the limits of this release are in the README's "Limits"):
 
