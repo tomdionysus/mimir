@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-13. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-14. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -16,14 +16,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
 - **Now (feature/durable-store, wt-durable, last commit 6f0c0fc):** the
   store repair, its LOADING message and MIMIR DAMAGED are done and pushed
-  (COMPLETED). Next: the transaction tests red, then transact() for EXEC
-  and multi-key EVAL; tell tomcully.com when it lands (its MULTI/EXEC
-  batches wait on it; its throttle and sign-in back-off use one-key
-  EVALs, GET and PTTL included, which work today). Uncommitted in
+  (COMPLETED). Next, as ruled (Decisions, 2026-12-14): section 7's
+  refusal (test red, then code); section 6's intent checks in recovery,
+  notices and view; every test of sections 2, 3 and 5 seen red. Then,
+  on the Dannan develop commit with the Registers slot function (the
+  coordinating session says when), Mimir onto Registers and transact()
+  for EXEC and multi-key EVAL; tell tomcully.com when it lands (its
+  MULTI/EXEC batches wait on it; its throttle and sign-in back-off use
+  one-key EVALs, GET and PTTL included, which work today). Uncommitted in
   wt-durable: CommandGeneric.PttlInsideAReadOnlyScript gains the plain
   EVAL case tomcully.com uses; it runs with the next build, then commits.
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
-  size-scaled deadline); Dagda 0.9.0 (DurableStore; keep() fsynced on this
+  size-scaled deadline; the Registers slot function, early on Dannan's
+  develop, for transactions); Dagda 0.9.0 (DurableStore; keep() fsynced on this
   node); the damage-report ask to Dannan and Dagda, in the coordinating
   session's batch with the four designs.
 
@@ -534,6 +539,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-14, the coordinating session: transactions go through
+  agree::Registers, at Dannan 0.16.0.** EXEC and multi-key EVAL take
+  `Registers::transact()` with a caller's slot function (Dannan 0.16.0,
+  Mimir's ask of 2026-12-08), and Mimir's change and read move onto
+  Registers with them, following slot moves rather than the genesis set.
+  Why: on the raw Agreement a locked name comes back as an intent, and
+  handling it (decline, finish or wait, kept value to reads) is
+  Registers' code (registers.cpp:182-369); a copy in Mimir is the
+  duplication rule 3 forbids. No 0.15.x for it (a new argument is new
+  functionality); Dannan lands it early on its develop, and Mimir builds
+  against that commit while developing, pinning the 0.16.0 tag at
+  release. Now: every test of the addendum's sections 2, 3, 5 and 7, each
+  seen red; section 7's refusal and section 6's intent checks (recovery,
+  notices, view: a key holding an intent is read strictly, never counted
+  as damaged) land now. The hosted site keeps single-key batches until
+  then.
 
 - **2026-12-14, the maintainer, on git identity.** Commits carry Tom
   Cully <mail@tomcully.com>, author, committer and tagger ("Yes but the
