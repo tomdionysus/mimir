@@ -69,7 +69,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   fn lifetime rule; 0.17.0 widen in place and the grouped acceptor queue
   (Dagda's group-commit the other half); the 4096-name gaps stay against
   "transactions of any size". Mimir 0.3.0 waits on Dannan 0.16.0 for
-  these; until then their tests are DISABLED_, each seen red once. New tests named
+  these; until then their tests are DISABLED_, each seen red once.
+  Compatibility (Dannan, via the coordinating session): the guarded
+  change is refused at the proposer unless every acceptor advertises it,
+  so Mimir guards only on an all-0.16.0 cluster; AppliedWindow's new
+  encoding is opt-in at construction (0.15.0's the default), switched on
+  only once every node runs 0.16.0, and said so in the upgrade notes.
+  New tests named
   there go into the refreshed designs: AWriteRacingAFlushIsAppliedOnce,
   AScriptReadingManyKeysAndWritingOneCommits,
   AWideningScriptIsNotStarvedByOlderTransactions,
