@@ -624,7 +624,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   coordinating session, with each sweep pass bounded: a names() page
   limit per pass and a resume cursor). Dannan asked Q1 (every chosen
   value surfaces, a dead proposer's late accept included) and Q2
-  (transact notices carry the id and part count).** Under Dannan's accepted A guarantee a write
+  (transact notices carry the id and part count).** Dannan's answers: Q1
+  yes, through names() (it pages enough replicas to meet any choosing
+  majority; an unsettled name is settled by a strict identity read, which
+  commits the orphan), so the sweep needs no marks; an orphan adoption
+  sends no notice today, fixed in 0.16.0 (a notice with previous empty);
+  a gap in previous proves nothing. Q2 not today; in 0.16.0 after A, B, C
+  each part's notice gains the transaction id and the count of names it
+  resolves. Notices are at most once: M2 holds parts with a fallback to
+  txn_state() on the record or a strict read under a deadline, with a
+  test that drops one part's notice; the torn-read test stays DISABLED_
+  until those fields land. Under Dannan's accepted A guarantee a write
   guarded on the old dbtable copy can be chosen after the flush, so a
   one-shot sweep leaks. Replaced: no reclaim set; ids monotonic, dead =
   below next_id and unmapped; a dead id's name met anywhere (notice,
