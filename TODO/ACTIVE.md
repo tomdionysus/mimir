@@ -14,9 +14,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
   docs before that date name the old history; the map is
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
-- **Now (feature/durable-store, wt-durable, last commit 319675e, clean):**
+- **Now (feature/durable-store, wt-durable, last commit 319675e):**
   M5 step (a) landed (3262099), the test clients' read deadline
   (45ef919) and M3's MIGRATE bug test, DISABLED_ (319675e); all pushed.
+- **In progress, uncommitted in wt-durable: Mimir onto Registers.** Red
+  test written: ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
+  (cluster_space_test.cpp; found_on moves every shard onto nodes 0 and 1,
+  then SET on node 0 must commit; today Mimir proposes to the genesis set
+  only). Staged on node-b in /root/mimir-work/dev16: src (319675e plus
+  the test), dannan (develop 6f089d69, 0.16.0, contains 55d5d18c) and
+  dev16-run.sh (copy in mimir/build/), which installs that Dannan once
+  into /t/dannan-install and builds Mimir with CMAKE_PREFIX_PATH and
+  MIMIR_DANNAN_VERSION=0.16.0 in /t/build16. A claim on node-b is queued
+  (reg-red). Code begun: `slot_of_name` in register.h/.cpp (a key's
+  register in its key's shard, any other name by Dannan's slot_of). To
+  do: Agreements takes `dannan::agree::Registers&` from the composition
+  root (mimir_node.cpp, the three test fixtures), made with
+  slot_of_name; change() and read() go through it; notify() sends to
+  `_registers.serving(shard)`; recovery stays on the genesis set until
+  M5 (b). The CMake pin moves to 0.16.0 with it (the branch then builds
+  only against Dannan develop until 0.16.0 ships). Known gap, to record:
+  a node outside a shard's set cannot change its keys (a closure cannot
+  be forwarded; apply() can); the design follows with transact().
 - **Then:** pin Dannan develop 55d5d18c or later (slot function f741e7bc
   and Registers::names), move Mimir's change and read onto Registers
   with the slot function from the composition root (red first), then
