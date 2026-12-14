@@ -32,6 +32,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   session says when), Mimir onto Registers and transact() for EXEC and
   multi-key EVAL; tell tomcully.com when it lands (its MULTI/EXEC batches
   wait on it; its one-key EVALs, GET and PTTL included, work today).
+- **Section 7 is a known capability gap, not behaviour (the coordinating
+  session, 2026-12-14).** Its refusal stays only until M5's 2.10 overlay
+  (ruled by the maintainer 2026-12-13) replaces it; the error says "does
+  not yet support", and docs/overview.md and LLMS.yaml list it under
+  gaps. The overlay is wanted in 0.3.0; if it cannot make it, the descope
+  goes to the maintainer through the coordinating session with the reason
+  and the minor it lands in. The coordinating session accepted M5 2.10 for
+  0.3.0 on 2026-12-14, and Dannan takes the strict slot listing
+  (`Registers::names`, M5 2.6) in 0.16.0; strict connections keep the
+  refusal until it lands. Sections 2 and 3's tests landed DISABLED_
+  (42cb9e2: AnExecOverKeysOfSeveralShardsCommitsWhole,
+  AWrongTypeInsideAnExecOverSeveralShardsKeepsTheRest,
+  AScriptOverSeveralShardsCommitsWholeOrNothing); 2.10's tests are next.
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline; the Registers slot function, early on Dannan's
   develop, for transactions); Dagda 0.9.0 (DurableStore; keep() fsynced on this
