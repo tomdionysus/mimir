@@ -59,9 +59,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Then, now unblocked:** pin Dannan develop f741e7bc, move Mimir's
   change and read onto Registers with the slot function from the root (red
   first), then transact() for EXEC and multi-key EVAL, enabling 42cb9e2's
-  tests. Owed alongside: M2, M3, M4 refreshed and the combined Dannan asks
-  (Decisions, 2026-12-14). Order to settle with the coordinating session:
-  it said build M5 meanwhile; Registers is the 0.3.0 critical path.
+  tests. Order accepted by the coordinating session: M5 (a), then
+  Registers, then M5 (b) to (d). The combined Dannan asks went to it on
+  2026-12-14: for 0.16.0 the guarded change merged with M2's read
+  condition, and AppliedWindow 5(a); not blocking 0.3.0 are M4 5(c),
+  widen in place, the fn lifetime and 5(d) (reported). New tests named
+  there go into the refreshed designs: AWriteRacingAFlushIsAppliedOnce,
+  AScriptReadingManyKeysAndWritingOneCommits,
+  AWideningScriptIsNotStarvedByOlderTransactions,
+  AClosedConnectionsTransactionNeverTouchesItsState. Still owed: M2, M3,
+  M4 refreshed against wt-durable and Dannan develop, re-expressed on
+  Registers.
 - **M5 (build/designs/m5-keyspace-view.md, accepted), each step test
   first.** In order:
   (a) local: a strict connection's four refused (ruling 3 above),
