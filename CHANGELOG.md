@@ -39,6 +39,13 @@ Fixed:
 
 Changed:
 
+- A node started without `databases` (or `--databases`) now has 16 databases, as Valkey
+  does, not 1. The packaged configuration already set 16. The count is still fixed for a
+  cluster's life, and 0.3.0 founds a new cluster.
+- On a `CLIENT STRICT ON` connection, `KEYS`, `SCAN`, `DBSIZE` and `RANDOMKEY`, alone or
+  in a transaction, now answer `ERR Mimir does not yet support KEYS, SCAN, DBSIZE or
+  RANDOMKEY on a strict connection` instead of a plain, possibly stale, answer. This is
+  a gap, not a design: it closes when Dannan 0.16.0 can list a slot's committed names.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.

@@ -68,9 +68,9 @@ struct DatabaseSettings {
   std::string compatible_version = "8.1.1";
   // INFO's redis_version: what Valkey 8 reports there for clients that read it.
   std::string redis_version = "7.2.4";
-  // How many databases SELECT may choose among (ruling 21): one by default,
-  // fixed for the cluster's life.
-  size_t databases = 1;
+  // How many databases SELECT may choose among: sixteen by default, as
+  // Valkey's (M5 2.9), fixed for the cluster's life.
+  size_t databases = 16;
   // Whether AUTH and HELLO's AUTH are taken on a plaintext connection (ruling
   // 28): off by default, so a password never crosses the network in clear.
   bool auth_plaintext = false;

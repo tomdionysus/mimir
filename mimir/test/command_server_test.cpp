@@ -46,7 +46,7 @@ std::string bulks(const std::vector<std::string>& items) {
 TEST(CommandServer, ConfigGetAndSet) {
   Bed bed;
   EXPECT_EQ(bed.run({"CONFIG", "GET", "maxmemory"}), bulks({"maxmemory", "0"}));
-  EXPECT_EQ(bed.run({"CONFIG", "GET", "databases", "nosuch"}), bulks({"databases", "1"}));
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "databases", "nosuch"}), bulks({"databases", "16"}));
   EXPECT_EQ(bed.run({"CONFIG", "SET", "notify-keyspace-events", "KEA"}), ok());
   // Answered in Valkey's order: 'A' first, then K, E (the differential gate's finding).
   EXPECT_EQ(bed.run({"CONFIG", "GET", "notify-keyspace-events"}), bulks({"notify-keyspace-events", "AKE"}));

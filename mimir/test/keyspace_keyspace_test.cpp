@@ -19,6 +19,7 @@
 #include <string>
 
 #include "dannan/test/fixtures/stepped_time.h"
+#include "mimir/keyspace/slot.h"
 
 namespace mimir::keyspace {
 namespace {
@@ -38,6 +39,57 @@ TEST(KeyspaceKeyspace, PutFindErase) {
   EXPECT_TRUE(keys.erase("k"));
   EXPECT_FALSE(keys.erase("k"));
   EXPECT_EQ(keys.size(), 0u);
+}
+
+// DBSIZE sums a shard's slots (M5 2.5): each slot's count follows every way
+// a key comes and goes, an expired key counted until it is removed, as size().
+TEST(KeyspaceKeyspace, CountEachSlotsKeysThroughPutEraseRenameAndExpiry) {
+  dannan::test::SteppedWall wall;
+  Keyspace keys(wall);
+  const uint16_t a = key_slot("{a}"), b = key_slot("{b}");
+  ASSERT_NE(a, b);
+  EXPECT_EQ(keys.slot_size(a), 0u);
+  keys.put("{a}1", string_entry("v"));
+  keys.put("{a}2", string_entry("v"));
+  keys.put("{b}1", string_entry("v", wall.unix_ms() + 1000));
+  keys.put("{a}1", string_entry("again"));
+  EXPECT_EQ(keys.slot_size(a), 2u);
+  EXPECT_EQ(keys.slot_size(b), 1u);
+  EXPECT_TRUE(keys.erase("{a}2"));
+  EXPECT_EQ(keys.slot_size(a), 1u);
+  keys.rename("{a}1", "{b}2");
+  EXPECT_EQ(keys.slot_size(a), 0u);
+  EXPECT_EQ(keys.slot_size(b), 2u);
+  wall.advance(1000ms);
+  EXPECT_EQ(keys.slot_size(b), 2u);
+  EXPECT_EQ(keys.find("{b}1"), nullptr);
+  EXPECT_EQ(keys.slot_size(b), 1u);
+  keys.clear();
+  EXPECT_EQ(keys.slot_size(b), 0u);
+}
+
+// A page in a shard read here stops at the shard's end when the next shard is
+// read elsewhere (M5 2.4), its cursor the next shard's first position.
+TEST(KeyspaceKeyspace, ScanStopsAtTheGivenEndPositionAndResumesInTheNextShard) {
+  dannan::test::SteppedWall wall;
+  Keyspace keys(wall);
+  const bool a_first = key_slot("{a}") < key_slot("{b}");
+  const std::string low = a_first ? "{a}" : "{b}", high = a_first ? "{b}" : "{a}";
+  for (int i = 0; i < 5; ++i) {
+    keys.put(low + std::to_string(i), string_entry("v"));
+    keys.put(high + std::to_string(i), string_entry("v"));
+  }
+  const uint64_t until = static_cast<uint64_t>(key_slot(high)) << 48;
+  const auto first = keys.scan(0, 100, std::nullopt, until);
+  EXPECT_EQ(first.keys.size(), 5u);
+  for (const auto& key : first.keys) EXPECT_TRUE(key.starts_with(low)) << key;
+  EXPECT_EQ(first.cursor, until);
+  const auto second = keys.scan(first.cursor, 100);
+  EXPECT_EQ(second.keys.size(), 5u);
+  for (const auto& key : second.keys) EXPECT_TRUE(key.starts_with(high)) << key;
+  EXPECT_EQ(second.cursor, 0u);
+  // A shard with nothing before its end still hands on to the next.
+  EXPECT_EQ(keys.scan(until - 1, 100, std::nullopt, until).cursor, until);
 }
 
 TEST(KeyspaceKeyspace, AnExpiredKeyIsNeverSeenAndGoesWhenFound) {

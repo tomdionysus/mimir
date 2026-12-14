@@ -334,7 +334,7 @@ TEST(Server, MigrateMovesKeysToAnotherServer) {
   ask(s, "EXISTS l k", ":0\r\n");
   ask(t, "LRANGE l 0 -1", "*2\r\n$1\r\na\r\n$1\r\nb\r\n");
   ask(s, "SET k x", "+OK\r\n");
-  ask(s, "MIGRATE 127.0.0.1 " + port + " k 9 1000", "-ERR Target instance replied with error: ERR DB index is out of range\r\n");
+  ask(s, "MIGRATE 127.0.0.1 " + port + " k 16 1000", "-ERR Target instance replied with error: ERR DB index is out of range\r\n");
   ask(s, "EXISTS k", ":1\r\n");
 }
 

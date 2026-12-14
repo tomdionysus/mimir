@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
       });
 
     mimir::command::DatabaseSettings database_settings;
-    database_settings.databases = static_cast<size_t>(settings.number("databases", 1, 1024).value_or(1));
+    database_settings.databases = static_cast<size_t>(settings.number("databases", 1, 1024).value_or(16));
     database_settings.auth_plaintext = settings.toggle("auth.plaintext").value_or(false);
     database_settings.users = settings.list("acl.users");
     database_settings.notify_keyspace_events = settings.text("notify.keyspace_events").value_or("");

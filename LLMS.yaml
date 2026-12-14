@@ -90,7 +90,7 @@ project:
       - SET's IFEQ option (Valkey 8.1) is missing.
       - A cluster is its founding nodes. Nodes cannot yet be added to one that is running.
       - The shard count is 1 to 8192, 256 by default, and fixed for the life of the cluster.
-      - A cluster has 1 to 1024 databases, 1 by default (Valkey's default is 16; 0.3.0 changes it).
+      - A cluster has 1 to 1024 databases, 16 by default as in Valkey, fixed for the cluster's life.
       - A plain read may trail a write just made on another node. A read confirmed with a majority is asked for per connection.
       - Everything is in memory. Stopping every node at once, or the only node of a cluster of one, loses every key.
       - Nodes are restarted one at a time, each only once the last has caught up from the others.

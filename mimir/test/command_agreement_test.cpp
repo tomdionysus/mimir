@@ -503,6 +503,28 @@ TEST(CommandAgreement, AStrictWholeKeyspaceReadInsideAWritingExecIsNotYetSupport
   EXPECT_EQ(bed.run({"EXISTS", "new"}), ":0\r\n");
 }
 
+// A strict connection asked for a majority's keyspace, which only Dannan's
+// strict slot listing (0.16.0) can give: until then its whole-keyspace reads
+// are refused, never served plain (the coordinating session, 2026-12-14).
+TEST(CommandAgreement, AStrictConnectionsWholeKeyspaceReadIsNotYetSupported) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "other", "1"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  const std::string refused =
+      "-ERR Mimir does not yet support KEYS, SCAN, DBSIZE or RANDOMKEY on a strict connection: it waits on Dannan 0.16.0's strict slot listing\r\n";
+  for (const std::vector<std::string>& whole : {std::vector<std::string>{"DBSIZE"}, {"KEYS", "*"}, {"SCAN", "0"}, {"RANDOMKEY"}}) {
+    EXPECT_EQ(bed.run(whole), refused) << whole[0];
+    // Inside an EXEC that only reads, the same, the transaction discarded.
+    EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+    EXPECT_EQ(bed.run({"GET", "other"}), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run(whole), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run({"EXEC"}), refused) << whole[0];
+    EXPECT_EQ(bed.run({"EXEC"}), "-ERR EXEC without MULTI\r\n") << whole[0];
+  }
+  EXPECT_EQ(bed.run({"CLIENT", "STRICT", "OFF"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"DBSIZE"}), ":1\r\n");
+}
+
 // With the strict slot listing, a strict connection answers it too, the
 // listing confirmed at a majority under the queue's own effects.
 TEST(CommandAgreement, DISABLED_AStrictDbsizeInsideAWritingExecCountsItsOwnCreate) {

@@ -180,11 +180,17 @@ bool sort_only_reads(const Spec& spec, const std::vector<std::string>& args) {
   return true;
 }
 
+// KEYS, SCAN, DBSIZE and RANDOMKEY: a read of the whole keyspace.
+bool reads_whole_keyspace(const Spec& spec) {
+  const std::string_view name = spec.name;
+  return name == "scan" || name == "keys" || name == "dbsize" || name == "randomkey";
+}
+
 // Whether a command reads more of the view than the keys it names: all of it,
 // or the keys SORT's patterns make from the elements it finds.
 bool reads_unnamed_keys(const Spec& spec, const std::vector<std::string>& args) {
   const std::string_view name = spec.name;
-  if (name == "scan" || name == "keys" || name == "dbsize" || name == "randomkey") return true;
+  if (reads_whole_keyspace(spec)) return true;
   // Its key is not one COMMAND GETKEYS gives.
   if (name == "memory") return args.size() > 2 && iequals(args[1], "USAGE");
   if (name != "sort" && name != "sort_ro") return false;
@@ -1334,6 +1340,8 @@ Database::Blocking Database::blocking_locked(const Spec& spec, const std::vector
 }
 
 std::optional<std::string> Database::cluster_refusal_locked(const Spec& spec, const std::vector<std::string>& args, const Session& session) {
+  static const std::string strict_whole_refusal =
+      "ERR Mimir does not yet support KEYS, SCAN, DBSIZE or RANDOMKEY on a strict connection: it waits on Dannan 0.16.0's strict slot listing";
   static const std::string several =
       "ERR this command writes more than one key, which Mimir refuses until Dannan's atomic commit across replica sets (ruling 35)";
   const std::string_view name = spec.name;
@@ -1345,14 +1353,20 @@ std::optional<std::string> Database::cluster_refusal_locked(const Spec& spec, co
     }
     // A writing EXEC runs over its named keys alone, so a read of the whole
     // keyspace inside it could not answer for the database (the transactions
-    // addendum, section 7).
+    // addendum, section 7; M5 2.10 closes it).
     const auto whole = [](const std::vector<std::string>& queued) {
       const Spec* read = find_spec(queued[0]);
-      return read && (read->name == "dbsize" || read->name == "keys" || read->name == "scan" || read->name == "randomkey");
+      return read && reads_whole_keyspace(*read);
     };
-    if (std::any_of(session.queued.begin(), session.queued.end(), whole) && exec_key_locked(session).writes)
-      return "ERR Mimir does not yet support reading the whole keyspace inside a transaction that writes";
+    if (std::any_of(session.queued.begin(), session.queued.end(), whole)) {
+      if (exec_key_locked(session).writes) return "ERR Mimir does not yet support reading the whole keyspace inside a transaction that writes";
+      if (session.strict) return strict_whole_refusal;
+    }
   }
+  // A strict connection asked for a majority's keyspace, which only Dannan's
+  // strict slot listing can give; served plain it would break that quietly
+  // (the coordinating session, 2026-12-14).
+  if (session.strict && !session.in_multi && reads_whole_keyspace(spec)) return strict_whole_refusal;
   // Several keys commit together only where the cluster can commit them so:
   // a capability of the cluster, not of a node (ruling 35).
   if (_settings.agreements->several_keys()) return std::nullopt;

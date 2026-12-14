@@ -42,6 +42,7 @@ Keyspace::Keyspace(const dannan::contract::WallClock& wall) : _wall(wall) {}
 
 void Keyspace::forget(Map::iterator it) {
   if (it->second.expires_at) --_expiring;
+  --_slot_keys[it->first.first >> 48];
   _keys.erase(it);
 }
 
@@ -80,7 +81,9 @@ Entry& Keyspace::put(std::string_view key, Entry entry) {
   }
   if (entry.expires_at) ++_expiring;
   if (it == _keys.end()) {
+    if (_slot_keys.empty()) _slot_keys.resize(slot_count);
     Entry& stored = _keys.emplace(Key(position, std::string(key)), std::move(entry)).first->second;
+    ++_slot_keys[position >> 48];
     if (_listener.created) _listener.created(key);
     return stored;
   }
@@ -111,10 +114,14 @@ void Keyspace::rename(std::string_view from, std::string_view to) {
 void Keyspace::clear() noexcept {
   _keys.clear();
   _expiring = 0;
+  _slot_keys.clear();
+  _slot_keys.shrink_to_fit();
   _expire_cursor = 0;
 }
 
-ScanPage Keyspace::scan(uint64_t cursor, size_t count, std::optional<Type> type) {
+size_t Keyspace::slot_size(uint16_t slot) const noexcept { return slot < _slot_keys.size() ? _slot_keys[slot] : 0; }
+
+ScanPage Keyspace::scan(uint64_t cursor, size_t count, std::optional<Type> type, std::optional<uint64_t> until) {
   ScanPage page;
   if (count == 0) count = 1;
   auto it = _keys.lower_bound(std::pair<uint64_t, std::string_view>(cursor, std::string_view()));
@@ -123,6 +130,10 @@ ScanPage Keyspace::scan(uint64_t cursor, size_t count, std::optional<Type> type)
   size_t examined = 0;
   uint64_t last = 0;
   while (it != _keys.end()) {
+    if (until && it->first.first >= *until) {
+      page.cursor = *until;
+      return page;
+    }
     if (examined >= count && it->first.first != last) break;
     ++examined;
     last = it->first.first;
@@ -135,7 +146,7 @@ ScanPage Keyspace::scan(uint64_t cursor, size_t count, std::optional<Type> type)
     page.keys.push_back(here->first.second);
   }
   if (it == _keys.end()) {
-    page.cursor = 0;
+    page.cursor = until ? *until : 0;
   } else {
     page.cursor = it->first.first;
     // A key at position zero is only ever the first; a later cursor of zero

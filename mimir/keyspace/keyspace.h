@@ -91,12 +91,16 @@ class Keyspace {
   // Live and not yet removed expired keys alike: DBSIZE's answer is approximate
   // in the same way as Valkey's.
   size_t size() const noexcept { return _keys.size(); }
+  // The keys of one hash slot, counted as size() counts them.
+  size_t slot_size(uint16_t slot) const noexcept;
   size_t expiring() const noexcept { return _expiring; }
   uint64_t now_ms() const noexcept { return _wall.unix_ms(); }
 
   // Up to `count` keys from `cursor` on, of `type` when given, live only. The
-  // page may be shorter than `count` and still not the last.
-  ScanPage scan(uint64_t cursor, size_t count, std::optional<Type> type = std::nullopt);
+  // page may be shorter than `count` and still not the last. Given `until`,
+  // the page stops before that position and, having reached it, its cursor
+  // is `until`: where the next shard begins.
+  ScanPage scan(uint64_t cursor, size_t count, std::optional<Type> type = std::nullopt, std::optional<uint64_t> until = std::nullopt);
   // Every live key: KEYS. The caller filters.
   std::vector<std::string> keys();
   // A live key chosen at random, or none: RANDOMKEY. `seed` picks it.
@@ -130,6 +134,9 @@ class Keyspace {
   Listener _listener;
   Map _keys;
   size_t _expiring = 0;
+  // Keys per hash slot, made with the first key: 64 KiB for a database in
+  // use, nothing for one never written.
+  std::vector<uint32_t> _slot_keys;
   // Where active expiry resumes.
   uint64_t _expire_cursor = 0;
 };

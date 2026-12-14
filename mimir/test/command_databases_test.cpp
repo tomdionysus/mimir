@@ -31,11 +31,12 @@ struct Sixteen : Bed {
   std::string run(std::vector<std::string> args) { return run_as(session, std::move(args)); }
 };
 
-TEST(CommandDatabases, OneByDefault) {
+// Valkey's default (M5 2.9, superseding ruling 21's one).
+TEST(CommandDatabases, SixteenByDefault) {
   Bed bed;
-  EXPECT_EQ(bed.run({"SELECT", "0"}), ok());
-  EXPECT_EQ(bed.run({"SELECT", "1"}), error("ERR DB index is out of range"));
-  EXPECT_EQ(bed.run({"CONFIG", "GET", "databases"}), array({bulk("databases"), bulk("1")}));
+  EXPECT_EQ(bed.run({"SELECT", "15"}), ok());
+  EXPECT_EQ(bed.run({"SELECT", "16"}), error("ERR DB index is out of range"));
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "databases"}), array({bulk("databases"), bulk("16")}));
 }
 
 TEST(CommandDatabases, EachDatabaseIsItsOwnKeyspace) {

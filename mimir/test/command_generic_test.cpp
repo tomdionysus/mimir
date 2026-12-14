@@ -161,7 +161,7 @@ TEST(CommandGeneric, Copy) {
   bed.run({"SET", "dolly", "lamb"});
   EXPECT_EQ(bed.run({"COPY", "dolly", "clone", "REPLACE"}), integer(1));
   EXPECT_EQ(bed.run({"GET", "clone"}), bulk("lamb"));
-  EXPECT_EQ(bed.run({"COPY", "dolly", "x", "DB", "1"}), error("ERR DB index is out of range"));
+  EXPECT_EQ(bed.run({"COPY", "dolly", "x", "DB", "16"}), error("ERR DB index is out of range"));
   EXPECT_EQ(bed.run({"COPY", "nosuch", "x"}), integer(0));
 }
 
@@ -200,7 +200,8 @@ TEST(CommandConnection, PingEchoSelectTime) {
   EXPECT_EQ(bed.run({"PING", "a", "b"}), error("ERR wrong number of arguments for 'ping' command"));
   EXPECT_EQ(bed.run({"ECHO", "Hello World!"}), bulk("Hello World!"));
   EXPECT_EQ(bed.run({"SELECT", "0"}), ok());
-  EXPECT_EQ(bed.run({"SELECT", "1"}), error("ERR DB index is out of range"));
+  EXPECT_EQ(bed.run({"SELECT", "15"}), ok());
+  EXPECT_EQ(bed.run({"SELECT", "16"}), error("ERR DB index is out of range"));
   EXPECT_EQ(bed.run({"SELECT", "x"}), error("ERR value is not an integer or out of range"));
   const uint64_t now = bed.wall.unix_ms();
   EXPECT_EQ(bed.run({"TIME"}), array({bulk(std::to_string(now / 1000)), bulk(std::to_string((now % 1000) * 1000))}));
