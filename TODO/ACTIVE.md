@@ -620,6 +620,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   root; a forwarded op carries the sender's slot, a member refuses one past
   its table with 400. Dannan gates 2205/2205. Registers::names is next in
   Dannan.
+- **2026-12-14, M3 cleanup against late landers (proposed to the
+  coordinating session).** Under Dannan's accepted A guarantee a write
+  guarded on the old dbtable copy can be chosen after the flush, so a
+  one-shot sweep leaks. Replaced: no reclaim set; ids monotonic, dead =
+  below next_id and unmapped; a dead id's name met anywhere (notice,
+  anti-entropy, names(), fill, local view) is never served and queued for
+  forget(); a periodic names() sweep at the anti-entropy period, forever,
+  jumping live ids' ranges; only a strictly read table condemns; a name
+  of an id at or past the cached next_id is held unserved, never
+  forgotten. Needs from Dannan (asked to confirm): every chosen value is
+  eventually committed with a notice or listed; otherwise its acceptor
+  marks. Tests: AWriteLandingAfterTheFlushAndItsFirstSweepIsReclaimed,
+  AKeyOfANewerGenerationSeenBeforeItsTableIsKept. Notice order: nothing
+  in M3 to M5 relies on it; M2's multi-shard EXEC can be seen torn by a
+  plain read elsewhere, closed if transact's notices carry the id and
+  part list (asked), test
+  AWritingExecOverSeveralShardsIsNeverSeenTornByAPlainRead, DISABLED_.
 - **2026-12-14, guards in one slot per transaction (Dannan 0.16.0's
   form).** Mimir's answer to the coordinating session: no case needs
   guards in several slots for correctness. The dbtable copies change only
