@@ -338,7 +338,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      Mimir's own part: the per-try deadline (5 s) and the write window
      (proposal_window_ms, 15 s) grow with the value's size, the allowance
      per byte measured by Mimir's three-node 64 MiB SET test at the 0.16.0
-     repin (Dannan's two-node run: under 4.5 s, too near 5 s). Dannan advises
+     repin (Dannan's two-node run: under 4.5 s, too near 5 s). Accepted by
+     the coordinating session. Dannan 0.16.0 also stops abandoning an
+     accept still moving (a round bounds silence, a transfer its
+     no-progress watch), so the deadline covers the whole write, not each
+     round; measure with that in. Dannan advises
      against one accept carrying the value (its cap is 256 MiB, a constant):
      put a large value into Dagda in immutable pieces, durable on a majority
      first, then commit a small record with its reference, length and digest;
