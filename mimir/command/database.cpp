@@ -1343,6 +1343,15 @@ std::optional<std::string> Database::cluster_refusal_locked(const Spec& spec, co
       if (changes_functions(queued)) return "ERR in a cluster FUNCTION's changes commit on their own, not inside MULTI (ruling 39)";
       if (changes_config(queued)) return "ERR in a cluster CONFIG SET of a cluster-wide setting commits on its own, not inside MULTI";
     }
+    // A writing EXEC runs over its named keys alone, so a read of the whole
+    // keyspace inside it could not answer for the database (the transactions
+    // addendum, section 7).
+    const auto whole = [](const std::vector<std::string>& queued) {
+      const Spec* read = find_spec(queued[0]);
+      return read && (read->name == "dbsize" || read->name == "keys" || read->name == "scan" || read->name == "randomkey");
+    };
+    if (std::any_of(session.queued.begin(), session.queued.end(), whole) && exec_key_locked(session).writes)
+      return "ERR Mimir cannot read the whole keyspace inside a transaction that writes";
   }
   // Several keys commit together only where the cluster can commit them so:
   // a capability of the cluster, not of a node (ruling 35).

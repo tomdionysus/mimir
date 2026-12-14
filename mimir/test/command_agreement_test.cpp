@@ -431,6 +431,33 @@ TEST(CommandAgreement, ATransactionOverOneKeyCommitsWhole) {
   EXPECT_TRUE(bed.registers->record(0, "k").expires_at);
 }
 
+// A writing EXEC runs over its named keys alone, so a read of the whole
+// keyspace inside it could not answer for the database: refused, the
+// transaction discarded and nothing written (the 0.3.0 transactions
+// addendum, section 7). An EXEC that only reads answers them as before.
+TEST(CommandAgreement, AWholeKeyspaceReadInsideAWritingExecIsRefused) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "other", "1"}), "+OK\r\n");
+  const int proposed = bed.registers->proposals;
+  const std::string refused = "-ERR Mimir cannot read the whole keyspace inside a transaction that writes\r\n";
+  for (const std::vector<std::string>& whole : {std::vector<std::string>{"DBSIZE"}, {"KEYS", "*"}, {"SCAN", "0"}, {"RANDOMKEY"}}) {
+    EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+    EXPECT_EQ(bed.run({"SET", "k", "v"}), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run(whole), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run({"EXEC"}), refused) << whole[0];
+    // Discarded: no transaction is open after it.
+    EXPECT_EQ(bed.run({"EXEC"}), "-ERR EXEC without MULTI\r\n") << whole[0];
+  }
+  EXPECT_EQ(bed.registers->proposals, proposed);
+  EXPECT_FALSE(bed.registers->record(0, "k").payload);
+  EXPECT_EQ(bed.run({"EXISTS", "k"}), ":0\r\n");
+  // Reading only, the whole keyspace answers from this node's view.
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"GET", "other"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"DBSIZE"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n$1\r\n1\r\n:1\r\n");
+}
+
 TEST(CommandAgreement, AWatchedKeyWrittenElsewhereAbortsTheExec) {
   AgreementBed bed;
   EXPECT_EQ(bed.run({"WATCH", "k"}), "+OK\r\n");

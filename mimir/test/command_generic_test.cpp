@@ -95,6 +95,9 @@ TEST(CommandGeneric, PttlInsideAReadOnlyScript) {
   bed.run({"PEXPIRE", "k", "60000"});
   bed.wall.advance(1500ms);
   EXPECT_EQ(bed.run({"EVAL_RO", script, "1", "k"}), "*2\r\n$1\r\n3\r\n:58500\r\n");
+  // A client may run the same read under plain EVAL; the answer is the same.
+  EXPECT_EQ(bed.run({"EVAL", script, "1", "k"}), "*2\r\n$1\r\n3\r\n:58500\r\n");
+  EXPECT_EQ(bed.run({"EVAL", script, "1", "missing"}), "*2\r\n$-1\r\n:-2\r\n");
 }
 
 TEST(CommandGeneric, ExpireGtAndLt) {
