@@ -26,6 +26,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   one-key EVALs, GET and PTTL included, which work today). Uncommitted in
   wt-durable: CommandGeneric.PttlInsideAReadOnlyScript gains the plain
   EVAL case tomcully.com uses; it runs with the next build, then commits.
+- **Section 7, where it goes:** `Database::cluster_refusal_locked`
+  (database.cpp ~1336) refuses an EXEC whose queue writes
+  (`exec_key_locked(session).writes`) and holds DBSIZE, KEYS, SCAN or
+  RANDOMKEY, with `-ERR Mimir cannot read the whole keyspace inside a
+  transaction that writes`; called at database.cpp ~964. The test goes in
+  command_agreement_test.cpp beside ATransactionOverOneKeyCommitsWhole
+  (one key written, so it reaches the agreement today).
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline; the Registers slot function, early on Dannan's
   develop, for transactions); Dagda 0.9.0 (DurableStore; keep() fsynced on this
