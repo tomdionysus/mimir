@@ -63,7 +63,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Registers, then M5 (b) to (d). The combined Dannan asks went to it on
   2026-12-14: for 0.16.0 the guarded change merged with M2's read
   condition, and AppliedWindow 5(a); not blocking 0.3.0 are M4 5(c),
-  widen in place, the fn lifetime and 5(d) (reported). New tests named
+  widen in place, the fn lifetime and 5(d) (reported). Ranked by the
+  coordinating session behind names(): Dannan 0.16.0 takes the guarded
+  change, AppliedWindow 5(a) with the 5(c) guarantee beside it, and the
+  fn lifetime rule; 0.17.0 widen in place and the grouped acceptor queue
+  (Dagda's group-commit the other half); the 4096-name gaps stay against
+  "transactions of any size". Mimir 0.3.0 waits on Dannan 0.16.0 for
+  these; until then their tests are DISABLED_, each seen red once. New tests named
   there go into the refreshed designs: AWriteRacingAFlushIsAppliedOnce,
   AScriptReadingManyKeysAndWritingOneCommits,
   AWideningScriptIsNotStarvedByOlderTransactions,
