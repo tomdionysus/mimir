@@ -18,28 +18,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   M5 step (a) landed (3262099), the test clients' read deadline
   (45ef919) and M3's MIGRATE bug test, DISABLED_ (319675e); all pushed.
 - **In progress, uncommitted in wt-durable: Mimir onto Registers.** Red
-  test written: ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
-  (cluster_space_test.cpp; found_on moves every shard onto nodes 0 and 1,
-  then SET on node 0 must commit; today Mimir proposes to the genesis set
-  only). Staged on node-b in /root/mimir-work/dev16: src (319675e plus
-  the test), dannan (develop 6f089d69, 0.16.0, contains 55d5d18c) and
-  dev16-run.sh (copy in mimir/build/), which installs that Dannan once
-  into /t/dannan-install and builds Mimir with CMAKE_PREFIX_PATH and
-  MIMIR_DANNAN_VERSION=0.16.0 in /t/build16. A claim on node-b is queued
-  (reg-red). Code begun: `slot_of_name` in register.h/.cpp (a key's
-  register in its key's shard, any other name by Dannan's slot_of). To
-  do: Agreements takes `dannan::agree::Registers&` from the composition
-  root (mimir_node.cpp, the three test fixtures), made with
-  slot_of_name; change() and read() go through it; notify() sends to
-  `_registers.serving(shard)`; recovery stays on the genesis set until
-  M5 (b). The CMake pin moves to 0.16.0 with it (the branch then builds
-  only against Dannan develop until 0.16.0 ships). Known gap, to record:
-  a node outside a shard's set cannot change its keys (a closure cannot
-  be forwarded; apply() can); the design follows with transact().
-- **Then:** pin Dannan develop 55d5d18c or later (slot function f741e7bc
-  and Registers::names), move Mimir's change and read onto Registers
-  with the slot function from the composition root (red first), then
-  transact() for EXEC and multi-key EVAL, enabling 42cb9e2's tests; lift
+  test: ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
+  (found_on moves every shard onto nodes 0 and 1; SET on node 0 must
+  commit). Red run in flight on node-b (dev16: src 319675e plus the test
+  only, Dannan develop 6f089d69 installed by dev16-run.sh, copy in
+  mimir/build/; claim reg-red). The green code is written locally, not
+  yet synced: `slot_of_name` (register.h/.cpp); Agreements takes
+  `dannan::agree::Registers&` (mimir_node.cpp and the cluster_space,
+  cluster_recovery and cluster_sim fixtures make it with slot_of_name and
+  outlive Agreements with it); change() and read() go through it;
+  notify() sends to `_registers.serving(shard)`; recovery stays on the
+  genesis set until M5 (b). Still to do: the CMake pin to 0.16.0 (the
+  branch then builds only against Dannan develop until 0.16.0 ships),
+  CHANGELOG, then sync, format, green run of the cluster tests and the
+  whole suite, commit, push. Known gap, to record: a node outside a
+  shard's set cannot change its keys (a closure cannot be forwarded;
+  apply() can); the design follows with transact().
+- **Then:** transact() for EXEC and multi-key EVAL, enabling 42cb9e2's tests; lift
   the strict whole-keyspace refusal on names(), enabling
   AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; tell tomcully.com
   when transact() lands. Then M5 (b) to (d). Order accepted by the
