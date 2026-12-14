@@ -42,6 +42,12 @@
 // as Valkey's are. The cluster stage replaces the one lock with a shard's.
 namespace mimir::command {
 
+// The defaults of mimir-damaged-records-kept and mimir-damaged-record-bytes:
+// the damaged stored records kept aside for MIMIR DAMAGED, and the bytes of
+// each (0.3.0's design, section 8).
+inline constexpr size_t damaged_records_kept = 16;
+inline constexpr size_t damaged_record_bytes = 1048576;
+
 // A node of the cluster as a client can reach it (ruling 40): its id, its
 // name, where it takes clients, and whether it is the node asked.
 struct NodeAddress {

@@ -101,6 +101,11 @@ project:
         (mimir_store_damaged_records, mimir_store_repairs). A repair not done in a minute is named there
         (mimir_store_repair_failed:<shards>) and in the log, retried each minute, and the node stays catching up; its LOADING errors name the shards.
       - >-
+        A refused record's bytes are kept aside in memory, never served: MIMIR DAMAGED (@admin @dangerous) lists
+        shard, db, key, name, length, why and the first bytes. CONFIG settings mimir-damaged-records-kept (16) and
+        mimir-damaged-record-bytes (1048576) bound it; the excess is logged and counted
+        (mimir_store_damaged_records_not_kept).
+      - >-
         Restarting a node while another is suspended or just waking can lose a write. Read from the code, not
         reproduced. Stop a node before suspending its machine.
       - >-
@@ -207,7 +212,8 @@ interfaces:
     role: server
     description: >-
       The Redis protocol on a plaintext port. Mimir adds MIMIR NODES, which
-      lists the nodes a client may use, and CLIENT STRICT, which confirms each
+      lists the nodes a client may use, MIMIR DAMAGED, which shows an admin the
+      stored records this node refused as damaged, and CLIENT STRICT, which confirms each
       read on a connection with a majority.
     versions: [RESP2, RESP3]
     transports: [tcp]

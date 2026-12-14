@@ -380,7 +380,13 @@ Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings set
              {"slowlog-log-slower-than", "10000"},
              {"slowlog-max-len", "128"},
              {"latency-tracking", _settings.latency_tracking ? "yes" : "no"},
-             {"latency-tracking-info-percentiles", "50 99 99.9"}};
+             {"latency-tracking-info-percentiles", "50 99 99.9"},
+             // Mimir's own: how many damaged stored records are kept aside for
+             // MIMIR DAMAGED, and how many bytes of each (0.3.0's design,
+             // section 8). Bounds Redis has not, so settings.
+             {"mimir-damaged-records-kept", std::to_string(damaged_records_kept)},
+             {"mimir-damaged-record-bytes", std::to_string(damaged_record_bytes)}};
+  _settings.agreements->keep_damaged(damaged_records_kept, damaged_record_bytes);
   dannan::contract::Lock lock(_mutex);
   bind_listeners();
   for (const std::string& line : _settings.users) {

@@ -121,9 +121,10 @@ std::optional<uint64_t> memory_value(std::string_view text) {
 // `value` is good, made then as CONFIG GET answers it.
 std::optional<std::string> checked_setting(const std::string& name, std::string& value) {
   static const std::set<std::string_view> counts = {
-      "set-max-intset-entries",    "set-max-listpack-entries", "set-max-listpack-value", "hash-max-listpack-entries",
-      "zset-max-listpack-entries", "stream-node-max-entries",  "lua-time-limit",         "busy-reply-threshold"};
-  static const std::set<std::string_view> memory = {"hash-max-listpack-value", "zset-max-listpack-value", "hll-sparse-max-bytes", "stream-node-max-bytes"};
+      "set-max-intset-entries",  "set-max-listpack-entries", "set-max-listpack-value", "hash-max-listpack-entries", "zset-max-listpack-entries",
+      "stream-node-max-entries", "lua-time-limit",           "busy-reply-threshold",   "mimir-damaged-records-kept"};
+  static const std::set<std::string_view> memory = {"hash-max-listpack-value", "zset-max-listpack-value", "hll-sparse-max-bytes", "stream-node-max-bytes",
+                                                    "mimir-damaged-record-bytes"};
   if (counts.count(name)) {
     const auto parsed = parse_integer(value);
     if (!parsed) return "argument couldn't be parsed into an integer";
@@ -196,6 +197,10 @@ void config(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
         settings["busy-reply-threshold"] = value;
       } else {
         settings[name] = value;
+      }
+      if (name == "mimir-damaged-records-kept" || name == "mimir-damaged-record-bytes") {
+        call.database.settings().agreements->keep_damaged(std::stoull(settings["mimir-damaged-records-kept"]),
+                                                          std::stoull(settings["mimir-damaged-record-bytes"]));
       }
     }
     call.reply.simple("OK");

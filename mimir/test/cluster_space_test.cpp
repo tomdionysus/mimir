@@ -563,7 +563,8 @@ TEST(ClusterSpace, EveryNodeListsWhereEveryNodeTakesClients) {
   EXPECT_EQ(out, "-ERR unknown subcommand 'WHAT'. Try MIMIR HELP.\r\n");
   out.clear();
   database.execute(session, {"MIMIR", "HELP"}, out);
-  EXPECT_EQ(out.rfind("*5\r\n+MIMIR <subcommand> [<arg> [value] [opt] ...]. Subcommands are:\r\n+NODES\r\n", 0), 0u) << out;
+  EXPECT_EQ(out.rfind("*7\r\n+MIMIR <subcommand> [<arg> [value] [opt] ...]. Subcommands are:\r\n+DAMAGED\r\n", 0), 0u) << out;
+  EXPECT_NE(out.find("\r\n+NODES\r\n"), std::string::npos) << out;
   out.clear();
   database.execute(session, {"MIMIR", "HELP", "x"}, out);
   EXPECT_EQ(out, "-ERR wrong number of arguments for 'mimir|help' command\r\n");
@@ -802,6 +803,64 @@ TEST(ClusterDatabase, ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid) {
   const auto info = cluster.run(2, {"INFO", "persistence"});
   EXPECT_NE(info.find("mimir_store_repair_failed:\r\n"), std::string::npos) << info;
   EXPECT_NE(info.find("mimir_store_repairs:1\r\n"), std::string::npos) << info;
+}
+
+// What a damaged record held is kept aside for diagnosis (0.3.0's design,
+// section 8): its bytes in memory, never served, shown to an admin by MIMIR
+// DAMAGED. How many are kept and how much of each are settings, defaulting to
+// 16 and 1 MiB, since Redis has no such bound (the capability principle).
+TEST(ClusterDatabase, ADamagedRecordIsKeptAsideAndShownToAnAdmin) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"CONFIG", "GET", "mimir-damaged-records-kept"}), "*2\r\n$26\r\nmimir-damaged-records-kept\r\n$2\r\n16\r\n");
+  EXPECT_EQ(cluster.run(2, {"CONFIG", "GET", "mimir-damaged-record-bytes"}), "*2\r\n$26\r\nmimir-damaged-record-bytes\r\n$7\r\n1048576\r\n");
+  EXPECT_TRUE(cluster.run(2, {"CONFIG", "SET", "mimir-damaged-record-bytes", "x"}).starts_with("-ERR CONFIG SET failed"));
+  EXPECT_EQ(cluster.run(2, {"MIMIR", "DAMAGED"}), "*0\r\n");
+  // Only an admin may read what the store held.
+  const auto dangerous = cluster.run(2, {"ACL", "CAT", "dangerous"});
+  EXPECT_NE(dangerous.find("mimir|damaged"), std::string::npos) << dangerous;
+  const auto admin = cluster.run(2, {"ACL", "CAT", "admin"});
+  EXPECT_NE(admin.find("mimir|damaged"), std::string::npos) << admin;
+  // Two of the three bytes are kept, and the length says three.
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  EXPECT_EQ(cluster.run(2, {"CONFIG", "SET", "mimir-damaged-record-bytes", "2"}), "+OK\r\n");
+  cluster.stores[2]->damage(name_of(0, "key:7"), 1);
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  const auto shard = shard_of("key:7", shards);
+  const auto named = name_of(0, "key:7");
+  const std::string name(named.begin(), named.end());
+  EXPECT_EQ(cluster.run(2, {"MIMIR", "DAMAGED"}), "*1\r\n*14\r\n$5\r\nshard\r\n:" + std::to_string(shard) +
+                                                      "\r\n$2\r\ndb\r\n:0\r\n$3\r\nkey\r\n$5\r\nkey:7\r\n" + "$4\r\nname\r\n$" + std::to_string(name.size()) +
+                                                      "\r\n" + name + "\r\n$6\r\nlength\r\n:3\r\n" +
+                                                      "$3\r\nwhy\r\n$26\r\nthe record does not decode\r\n$5\r\nbytes\r\n$2\r\n\xff\xff\r\n");
+  // Kept aside, never served: the key reads as the cluster holds it.
+  EXPECT_EQ(cluster.run(2, {"GET", "key:7"}), "$1\r\n7\r\n");
+  const auto info = cluster.run(2, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_damaged_records_not_kept:0\r\n"), std::string::npos) << info;
+}
+
+// A damaged record past the number kept is counted and logged, not kept.
+TEST(ClusterDatabase, ADamagedRecordPastTheNumberKeptIsCounted) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  EXPECT_EQ(cluster.run(2, {"CONFIG", "SET", "mimir-damaged-records-kept", "0"}), "+OK\r\n");
+  cluster.stores[2]->damage(name_of(0, "key:7"), 1);
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_EQ(cluster.run(2, {"MIMIR", "DAMAGED"}), "*0\r\n");
+  const auto info = cluster.run(2, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_damaged_records:1\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_damaged_records_not_kept:1\r\n"), std::string::npos) << info;
 }
 
 // A node's view is empty when it restarts: until it has caught up, a read that

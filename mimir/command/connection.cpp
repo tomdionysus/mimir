@@ -288,10 +288,41 @@ void mimir(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
       call.reply.bulk("self");
       call.reply.integer(node.self ? 1 : 0);
     }
+  } else if (sub == "damaged") {
+    // The stored records this node refused as damaged, kept aside in memory
+    // for diagnosis and never served (0.3.0's design, section 8).
+    if (call.args.size() != 2) throw CommandError("ERR wrong number of arguments for 'mimir|damaged' command");
+    const auto kept = call.database.settings().agreements->damaged_records();
+    call.reply.array(kept.size());
+    for (const auto& record : kept) {
+      call.reply.map(7);
+      call.reply.bulk("shard");
+      call.reply.integer(record.shard);
+      call.reply.bulk("db");
+      if (record.db)
+        call.reply.integer(static_cast<int64_t>(*record.db));
+      else
+        call.reply.null();
+      call.reply.bulk("key");
+      if (record.key)
+        call.reply.bulk(*record.key);
+      else
+        call.reply.null();
+      call.reply.bulk("name");
+      call.reply.bulk(record.name);
+      call.reply.bulk("length");
+      call.reply.integer(static_cast<int64_t>(record.length));
+      call.reply.bulk("why");
+      call.reply.bulk(record.why);
+      call.reply.bulk("bytes");
+      call.reply.bulk(record.bytes);
+    }
   } else if (sub == "help") {
     if (call.args.size() != 2) throw CommandError("ERR wrong number of arguments for 'mimir|help' command");
     constexpr std::string_view lines[] = {
         "MIMIR <subcommand> [<arg> [value] [opt] ...]. Subcommands are:",
+        "DAMAGED",
+        "    Return the stored records this node refused as damaged, kept aside and never served: shard, db, key, name, length, why, and their first bytes.",
         "NODES",
         "    Return every node of the cluster a client may connect to: its id, name, host, port, TLS port, and whether it is this node.",
         "HELP",
@@ -697,7 +728,8 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     for (const auto slot : health.repair_failed) failed += (failed.empty() ? "" : ",") + std::to_string(slot);
     text << "mimir_store_damaged_records:" << health.damaged_records << "\r\n"
          << "mimir_store_repairs:" << health.repairs << "\r\n"
-         << "mimir_store_repair_failed:" << failed << "\r\n";
+         << "mimir_store_repair_failed:" << failed << "\r\n"
+         << "mimir_store_damaged_records_not_kept:" << health.damaged_not_kept << "\r\n";
   }
   if (wanted("replication")) {
     section("Replication");

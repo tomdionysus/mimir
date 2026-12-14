@@ -72,6 +72,8 @@ class Agreements final : public command::Agreements {
   bool key_settled(const std::string& key) const override;
   bool view_whole() const override;
   StoreHealth store_health() const override;
+  void keep_damaged(size_t records, size_t bytes) override;
+  std::vector<DamagedRecord> damaged_records() const override;
   // As Dannan judges it, from its clock probes of the peers.
   bool clock_in_bounds() const override { return _space.context().hlc().issuing(); }
   void close() override { _open->store(false); }
@@ -102,6 +104,7 @@ class Agreements final : public command::Agreements {
   void repair(std::shared_ptr<Recovery> recovery);
   void repair_later(std::shared_ptr<Recovery> recovery);
   void notify(size_t db, const std::string& key, const std::string& version, const cluster::Record& record);
+  void keep_aside(dannan::agree::Slot shard, const dannan::agree::Name& name, const dannan::agree::Bytes& value, std::string why);
 
   Space& _space;
   const dannan::status::ScopedLogger _log;
@@ -126,6 +129,12 @@ class Agreements final : public command::Agreements {
   std::set<dannan::agree::Slot> _repair_failed DANNAN_GUARDED_BY(_unsure_mutex);
   std::atomic<uint64_t> _damaged_records{0};
   std::atomic<uint64_t> _repairs{0};
+  // The damaged records kept aside for MIMIR DAMAGED, and their bounds (set by
+  // the database from its settings before recovery).
+  std::vector<DamagedRecord> _kept DANNAN_GUARDED_BY(_unsure_mutex);
+  size_t _kept_records DANNAN_GUARDED_BY(_unsure_mutex) = 16;
+  size_t _kept_bytes DANNAN_GUARDED_BY(_unsure_mutex) = 1048576;
+  std::atomic<uint64_t> _not_kept{0};
 };
 
 }  // namespace mimir::cluster

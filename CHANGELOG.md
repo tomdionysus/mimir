@@ -26,6 +26,12 @@ Fixed:
   repairs (`mimir_store_repairs`). If a repair takes more than a minute, `INFO persistence`
   names its shards (`mimir_store_repair_failed`) and so does the log; the repair is tried
   again every minute, and `SCAN`, `KEYS` and `DBSIZE` answer `LOADING`, naming the shards, until it finishes.
+- What a damaged record held is kept aside in memory, never served, for diagnosis. The new
+  `MIMIR DAMAGED` (ACL categories `@admin` and `@dangerous`) lists each one: its shard, db,
+  key, stored name, length, why it was refused, and its first bytes. Two new settings, read
+  and changed with `CONFIG GET` and `CONFIG SET`, bound it: `mimir-damaged-records-kept`
+  (default 16) and `mimir-damaged-record-bytes` (default 1 MiB). A record past the number
+  kept is logged and counted in `INFO persistence` (`mimir_store_damaged_records_not_kept`).
 - A blocking command's timeout (`BLPOP` and the others in seconds, `BLOCK` of `XREAD` and
   `XREADGROUP` in milliseconds) larger than the node's clock can count, about 292 years,
   was converted in a way the language leaves undefined. Such a timeout now never runs out,

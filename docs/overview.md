@@ -95,7 +95,11 @@ cluster of one included, commits through Dannan's leaderless agreement on a majo
 - an expired key deleted by agreement;
 - users and permissions, scripts and function libraries changed by agreement, so every
   node answers alike;
-- `MIMIR NODES`, every node a client may use.
+- `MIMIR NODES`, every node a client may use;
+- a stored record that does not decode at restart read again from a majority and
+  written over the damaged one before the node votes, its bytes kept aside for an
+  admin's `MIMIR DAMAGED` (bounded by `mimir-damaged-records-kept` and
+  `mimir-damaged-record-bytes`).
 
 **Not yet** (the limits of this release are in the README's "Limits"):
 

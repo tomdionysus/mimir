@@ -260,6 +260,10 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
       const auto parsed = parse_name(held.names[i]);
       const auto record = parsed && parsed->second.size() <= max_key ? decode(*state.value) : std::nullopt;
       if (!record) {
+        keep_aside(shard, held.names[i], *state.value,
+                   !parsed                           ? "the name does not parse"
+                   : parsed->second.size() > max_key ? "the key is longer than proto-max-bulk-len"
+                                                     : "the record does not decode");
         refused.push_back(held.names[i]);
         continue;
       }
@@ -295,7 +299,47 @@ Agreements::StoreHealth Agreements::store_health() const {
   health.repairs = _repairs.load();
   dannan::contract::Lock lock(_unsure_mutex);
   health.repair_failed.assign(_repair_failed.begin(), _repair_failed.end());
+  health.damaged_not_kept = _not_kept.load();
   return health;
+}
+
+void Agreements::keep_damaged(size_t records, size_t bytes) {
+  dannan::contract::Lock lock(_unsure_mutex);
+  _kept_records = records;
+  _kept_bytes = bytes;
+}
+
+std::vector<Agreements::DamagedRecord> Agreements::damaged_records() const {
+  dannan::contract::Lock lock(_unsure_mutex);
+  return _kept;
+}
+
+void Agreements::keep_aside(agree::Slot shard, const agree::Name& name, const agree::Bytes& value, std::string why) {
+  DamagedRecord kept;
+  kept.shard = shard;
+  if (const auto parsed = parse_name(name)) {
+    kept.db = parsed->first;
+    kept.key = parsed->second;
+  }
+  kept.name = text_of(name);
+  kept.length = value.size();
+  kept.why = std::move(why);
+  dannan::contract::Lock lock(_unsure_mutex);
+  // The same record refused again (a second recovery) is kept once, as now.
+  for (auto& held : _kept) {
+    if (held.name != kept.name) continue;
+    kept.bytes = text_of(std::span<const uint8_t>(value).first(std::min(value.size(), _kept_bytes)));
+    held = std::move(kept);
+    return;
+  }
+  if (_kept.size() >= _kept_records) {
+    ++_not_kept;
+    _log.warn("shard " + std::to_string(shard) + ": a damaged record of " + std::to_string(value.size()) +
+              " bytes was not kept aside: " + std::to_string(_kept.size()) + " are kept already (mimir-damaged-records-kept)");
+    return;
+  }
+  kept.bytes = text_of(std::span<const uint8_t>(value).first(std::min(value.size(), _kept_bytes)));
+  _kept.push_back(std::move(kept));
 }
 
 void Agreements::repair(std::shared_ptr<Recovery> recovery) {

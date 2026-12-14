@@ -8,7 +8,9 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -103,9 +105,31 @@ class Agreements {
     uint64_t damaged_records = 0;
     uint64_t repairs = 0;
     std::vector<uint32_t> repair_failed;
+    // The damaged records refused past the number kept aside.
+    uint64_t damaged_not_kept = 0;
   };
   // Thread-safe; waits on nothing.
   virtual StoreHealth store_health() const { return {}; }
+  // A stored record that did not decode, kept aside in memory for diagnosis
+  // (0.3.0's design, section 8): never served, only shown by MIMIR DAMAGED.
+  // `db` and `key` are absent when the name itself does not parse; `bytes` is
+  // at most the byte bound, `length` the whole record's.
+  struct DamagedRecord {
+    uint32_t shard = 0;
+    std::optional<size_t> db;
+    std::optional<std::string> key;
+    std::string name;
+    uint64_t length = 0;
+    std::string why;
+    std::string bytes;
+  };
+  // How many damaged records are kept aside and how much of each, from the
+  // settings mimir-damaged-records-kept and mimir-damaged-record-bytes; a
+  // record past the number is counted and logged, not kept. Thread-safe;
+  // waits on nothing.
+  virtual void keep_damaged(size_t /*records*/, size_t /*bytes*/) {}
+  // The records kept aside, oldest first. Thread-safe; waits on nothing.
+  virtual std::vector<DamagedRecord> damaged_records() const { return {}; }
   // Whether this node's clock agrees with its peers': false while it is off
   // from more than half of them by more than Dannan's bound. Thread-safe;
   // waits on nothing.

@@ -84,6 +84,19 @@ TEST(CommandGeneric, TtlRoundsToTheNearestSecond) {
   EXPECT_EQ(bed.run({"PTTL", "k"}), integer(2400));
 }
 
+// A script reads a key and its time left in one go, as Valkey's: a missing
+// key's GET is false (a null bulk) and its PTTL -2, no expiry -1.
+TEST(CommandGeneric, PttlInsideAReadOnlyScript) {
+  Bed bed;
+  const std::string script = "return {redis.call('GET', KEYS[1]), redis.call('PTTL', KEYS[1])}";
+  EXPECT_EQ(bed.run({"EVAL_RO", script, "1", "k"}), "*2\r\n$-1\r\n:-2\r\n");
+  bed.run({"SET", "k", "3"});
+  EXPECT_EQ(bed.run({"EVAL_RO", script, "1", "k"}), "*2\r\n$1\r\n3\r\n:-1\r\n");
+  bed.run({"PEXPIRE", "k", "60000"});
+  bed.wall.advance(1500ms);
+  EXPECT_EQ(bed.run({"EVAL_RO", script, "1", "k"}), "*2\r\n$1\r\n3\r\n:58500\r\n");
+}
+
 TEST(CommandGeneric, ExpireGtAndLt) {
   Bed bed;
   bed.run({"SET", "k", "v"});
