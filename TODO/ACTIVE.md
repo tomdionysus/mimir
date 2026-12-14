@@ -25,27 +25,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline); Dagda 0.9.0 (DurableStore; keep() fsynced on this
   node); the damage-report ask to Dannan and Dagda, in the coordinating
-  session's batch with the four designs; the maintainer's re-sign
-  without 0.2.3.
+  session's batch with the four designs.
 
-- **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
-  This is exactly the sort of pointless release we don't need.").** Done:
-  tag 0.2.3 deleted on GitHub and the forge (the maintainer's yes in this
-  session); the four staged debs moved out of
-  `../tomcully-apt/incoming/mimir/` into `build/dropped-0.2.3/`. Left, the
-  maintainer's: amd64 `mimir` and `mimir-dbgsym` 0.2.3 are already served
-  (the InRelease of 2026-12-13 13:53Z); removing them is a reprepro remove,
-  a re-sign with the archive key and the upload. The permission check
-  refused the remove from this session, and the key is not cached. The
-  live nodes stay on 0.2.1 until the 0.3.0 window. Then check the served
-  index holds no 0.2.3.
+- **0.2.3 is dropped and gone (the maintainer, 2026-12-13: "Drop is
+  completely.").** Tag deleted on both remotes; the staged debs are in
+  `build/dropped-0.2.3/`. Checked 2026-12-14: the served index (InRelease
+  of 2026-12-13 17:00:16Z, good signature from the archive key) lists
+  mimir 0.2.0 to 0.2.2 only on both architectures, and the 0.2.3 pool
+  files answer 404. The live nodes stay on 0.2.1 until the 0.3.0 window.
 - **Release rule (the maintainer, 2026-12-13):** a release only for new
   functionality or something that needs it; or, for software in use, one
   patch batching its bug fixes. A version request names which.
 - **0.3.0's scope is ruled (the coordinating session, 2026-12-13; Decisions).**
-  The changelog is folded to it (248f67d, feature/durable-store). Owed: tell
-  the coordinating session when the served index is clean of 0.2.3 after
-  the maintainer's re-sign. The CMake project version on develop still
+  The changelog is folded to it (248f67d, feature/durable-store). The CMake project version on develop still
   reads 0.2.3; it changes only with the coordinating session's yes (ask at
   the release, naming 0.3.0). Atomic multi-key writes are now in 0.3.0
   (Decisions). Their design addendum is accepted
