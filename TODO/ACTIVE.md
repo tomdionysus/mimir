@@ -620,6 +620,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   root; a forwarded op carries the sender's slot, a member refuses one past
   its table with 400. Dannan gates 2205/2205. Registers::names is next in
   Dannan.
+- **2026-12-14, Dannan's Registers::names landed: develop 55d5d18c.**
+  `names(slot, after, limit, deadline, executor, done)` answers a
+  NamesPage {listed, names (byte order), more, last (the next cursor),
+  answered, why, serving}: committed names with a value only, never a
+  transaction record; only a node in the slot's set answers, one outside
+  refused with serving (route to the set; forwarding is Dannan 0.17.0).
+  Unblocks strict whole-keyspace reads: lift the strict refusal on it,
+  AStrictDbsize... enabled and green. Pin 55d5d18c or later on the move
+  to Registers. Next from Dannan, after its retiring-race fix: the
+  guarded change, AppliedWindow, the fn lifetime rule.
 - **2026-12-14, the coordinating session on M2, M3, M4.** All three:
   refresh file:line against wt-durable 948afd0 and Dannan develop, and
   re-express on agree::Registers. M2 accepted with conditions: a key only
