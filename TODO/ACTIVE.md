@@ -14,25 +14,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
   docs before that date name the old history; the map is
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
-- **Now (feature/durable-store, wt-durable, last commit 6f0c0fc):** the
-  store repair, its LOADING message and MIMIR DAMAGED are done and pushed
-  (COMPLETED). Next, as ruled (Decisions, 2026-12-14): section 7's
-  refusal (test red, then code); section 6's intent checks in recovery,
-  notices and view; every test of sections 2, 3 and 5 seen red. Then,
-  on the Dannan develop commit with the Registers slot function (the
-  coordinating session says when), Mimir onto Registers and transact()
-  for EXEC and multi-key EVAL; tell tomcully.com when it lands (its
-  MULTI/EXEC batches wait on it; its throttle and sign-in back-off use
-  one-key EVALs, GET and PTTL included, which work today). Uncommitted in
-  wt-durable: CommandGeneric.PttlInsideAReadOnlyScript gains the plain
-  EVAL case tomcully.com uses; it runs with the next build, then commits.
-- **Section 7, where it goes:** `Database::cluster_refusal_locked`
-  (database.cpp ~1336) refuses an EXEC whose queue writes
-  (`exec_key_locked(session).writes`) and holds DBSIZE, KEYS, SCAN or
-  RANDOMKEY, with `-ERR Mimir cannot read the whole keyspace inside a
-  transaction that writes`; called at database.cpp ~964. The test goes in
-  command_agreement_test.cpp beside ATransactionOverOneKeyCommitsWhole
-  (one key written, so it reaches the agreement today).
+- **Now (feature/durable-store, wt-durable, last commit 5ad9475 plus an
+  uncommitted docs/overview.md line for both):** sections 7 and 6 are done
+  and pushed (COMPLETED). Next, as ruled (Decisions, 2026-12-14): the
+  tests of sections 2, 3 and 5, each seen red, in the cluster fixture
+  (cluster_space_test.cpp: run(), eventually(), MULTI per node session).
+  Section 2: EXEC over keys of two shards commits whole on every node; a
+  WRONGTYPE inside keeps the rest; EXECABORT writes nothing. Section 3:
+  a multi-shard EVAL commits whole; one that declines writes nothing and
+  answers 0. The forced tests (3's owner race, 5's proposer stopped before
+  or after the decide, a replica lost in the lock) need fault hooks around
+  transact(), so they come with the Registers work. Tests that stay red
+  until transact() lands are committed DISABLED_, named in this file, and
+  enabled with it (my call, 2026-12-14: a committed red test breaks every
+  gate; GoogleTest still counts them as disabled). Then, on the Dannan
+  develop commit with the Registers slot function (the coordinating
+  session says when), Mimir onto Registers and transact() for EXEC and
+  multi-key EVAL; tell tomcully.com when it lands (its MULTI/EXEC batches
+  wait on it; its one-key EVALs, GET and PTTL included, work today).
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline; the Registers slot function, early on Dannan's
   develop, for transactions); Dagda 0.9.0 (DurableStore; keep() fsynced on this
@@ -547,6 +546,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-14, this session: tests that wait on transact() are committed
+  DISABLED_.** A test of the addendum written and seen red before the code
+  it needs can land would break every gate if committed live; it is
+  committed with GoogleTest's DISABLED_ prefix, listed in Resume here, and
+  enabled in the commit that makes it pass. Never deleted, and still
+  counted (GoogleTest reports the disabled count).
 - **2026-12-14, the coordinating session: transactions go through
   agree::Registers, at Dannan 0.16.0.** EXEC and multi-key EVAL take
   `Registers::transact()` with a caller's slot function (Dannan 0.16.0,

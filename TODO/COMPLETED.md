@@ -2,6 +2,33 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-14: transactions addendum, sections 7 and 6
+
+- feature/durable-store 3171e5f, pushed to both remotes. Section 7: an
+  EXEC that writes and queues DBSIZE, KEYS, SCAN or RANDOMKEY is refused
+  whole (`ERR Mimir cannot read the whole keyspace inside a transaction
+  that writes`) and discarded; a reading EXEC answers them as before
+  (Database::cluster_refusal_locked). Test
+  CommandAgreement.AWholeKeyspaceReadInsideAWritingExecIsRefused, seen
+  red (each read answered from the view, the write went through). The
+  plain-EVAL case of CommandGeneric.PttlInsideAReadOnlyScript landed with
+  it. Gate on node-b: CommandAgreement.* and CommandGeneric.*, 47/47.
+- feature/durable-store 5ad9475, pushed to both remotes. Section 6: a
+  commit notice carrying an intent (readable or not) leaves the view as it
+  was and holds the key strict; filling the view from the store gives an
+  intent's key its kept value, holds it strict and logs an unreadable
+  intent; Dannan's reserved transaction-record names are skipped. None is
+  counted, kept aside or repaired. A key is settled by a value newer than
+  its intent's version (notice, read or change); key_settled() is false
+  for a held key in any database. No Mimir key can take the reserved
+  prefix (databases stop at 1024; the prefix needs db 0xFF00). Tests
+  ClusterDatabase.AnIntentOrATransactionRecordInTheStoreIsNoDamage and
+  ClusterDatabase.ANoticeOfAnIntentKeepsTheViewAndReadsTheKeyStrictly,
+  both seen red (recovery hung on repair; notices refused). The test
+  store now damages several names with given bytes and can plant a name.
+  Gate on node-b: ClusterDatabase.* and CommandAgreement.*, 59/59.
+- docs/overview.md says both.
+
 ## 2026-12-14: git identity rewritten to mail@tomcully.com
 
 - The maintainer's order: every commit's author and committer, and every
