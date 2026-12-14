@@ -631,6 +631,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   shards meeting the record bound, is a gap recorded against
   "transactions of any size"; test
   AScriptReadingManyKeysAcrossShardsAndWritingOneCommits, DISABLED_.
+  Accepted by the coordinating session: the intent condition goes to
+  Dannan as part of the guarded change with a forcing test; M2's refresh
+  states the split (first-slot reads guarded, other slots locked read
+  parts) and carries the gap and its test beside the one-shard version,
+  saying what the test fails with against today's record bound. The
+  guarded change may change shape (held on a design point): build against
+  its API, not its internals.
 - **2026-12-14, Dannan's Registers::names landed: develop 55d5d18c.**
   `names(slot, after, limit, deadline, executor, done)` answers a
   NamesPage {listed, names (byte order), more, last (the next cursor),
