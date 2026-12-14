@@ -46,6 +46,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   AWrongTypeInsideAnExecOverSeveralShardsKeepsTheRest,
   AScriptOverSeveralShardsCommitsWholeOrNothing) and 2.10's (948afd0),
   all accepted.
+- **In progress, uncommitted in wt-durable (M5 step a):** tests
+  CommandAgreement.AStrictConnectionsWholeKeyspaceReadIsNotYetSupported
+  and CommandDatabases.SixteenByDefault (OneByDefault rewritten to the
+  ruling), and their code: `reads_whole_keyspace()` and the strict refusal
+  in `cluster_refusal_locked`, `databases` 16 in database.h,
+  mimir_node.cpp, the man page and LLMS.yaml. Not yet built: run red with
+  node-b holding only the tests, then green with the whole suite (the
+  default's change touches many tests). Then per-slot counts
+  (`Keyspace::slot_size`, kept in put/forget) and `scan(..., until)`,
+  tests in keyspace_keyspace_test.cpp. The README's YAML already says 16.
 - **Next: build M5 (build/designs/m5-keyspace-view.md, accepted), each
   step test first, while the slot function is awaited.** In order:
   (a) local: a strict connection's four refused (ruling 3 above),
