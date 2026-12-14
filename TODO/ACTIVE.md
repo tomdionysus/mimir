@@ -11,13 +11,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-14. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
-- **Now (feature/durable-store, wt-durable, last commit e2bff4a):** the
-  store repair and its LOADING message are done and pushed (COMPLETED).
-  In hand: the kept-aside bytes of a damaged record (16 at most, 1 MiB
-  each, never served). Proposed to the coordinating session, waiting on
-  its answer: a `MIMIR DAMAGED` subcommand, ACL `@admin @dangerous`
-  (Mimir's DEBUG is refused as Valkey's default is). Then the
-  transaction tests red, then transact().
+- **Now (feature/durable-store, wt-durable, last commit bf41a3b):** the
+  store repair, its LOADING message and MIMIR DAMAGED are done and pushed
+  (COMPLETED). Next: the transaction tests red, then transact() for EXEC
+  and multi-key EVAL; tell tomcully.com when it lands (its MULTI/EXEC
+  batches wait on it; its throttle and sign-in back-off use one-key
+  EVALs, GET and PTTL included, which work today).
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline); Dagda 0.9.0 (DurableStore; keep() fsynced on this
   node); the damage-report ask to Dannan and Dagda, in the coordinating
@@ -538,6 +537,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-14, the coordinating session, on the kept-aside bytes.** A
+  damaged record's bytes are shown by `MIMIR DAMAGED`, ACL `@admin
+  @dangerous`, not DEBUG (refused, as Valkey's default). The 16-record
+  and 1 MiB bounds are protective bounds Redis lacks, so under the
+  capability principle they are CONFIG settings
+  (`mimir-damaged-records-kept`, `mimir-damaged-record-bytes`) with those
+  defaults, and the excess is counted and logged.
 
 - **2026-12-13, the maintainer through the coordinating session, on M15's
   gate.** redis-py's RedisCluster (Debian's python3-redis) is allowed in the

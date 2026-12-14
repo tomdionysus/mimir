@@ -2,6 +2,22 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-14: MIMIR DAMAGED, and PTTL inside a script
+
+- feature/durable-store bf41a3b, pushed to both remotes. A record refused
+  as damaged at restart keeps its bytes in memory, never served; `MIMIR
+  DAMAGED` (`@admin @dangerous`) lists shard, db, key, name, length, why
+  and the first bytes. CONFIG settings `mimir-damaged-records-kept` (16)
+  and `mimir-damaged-record-bytes` (1048576, a memory value); the excess
+  is logged and counted (`mimir_store_damaged_records_not_kept` in INFO
+  persistence). MIMIR HELP gains DAMAGED.
+- A test pins PTTL inside a read-only one-key script (GET and PTTL:
+  [nil, -2], [v, -1], [v, ms left]), asked by tomcully.com for its sign-in
+  back-off; it passed on the old code, as told to that session.
+- Gates on node-b, once each: red 99 passed, 3 failed (the two new
+  cluster tests and the MIMIR HELP test); green 102/102 (filter
+  `Cluster*:*Recovery*:*Agreement*:CommandGeneric.*`, 55 compiles).
+
 ## 2026-12-13: the store repair
 
 - A damaged stored record is repaired from a majority before the node votes
