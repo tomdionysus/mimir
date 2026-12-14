@@ -620,8 +620,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   root; a forwarded op carries the sender's slot, a member refuses one past
   its table with 400. Dannan gates 2205/2205. Registers::names is next in
   Dannan.
-- **2026-12-14, M3 cleanup against late landers (proposed to the
-  coordinating session).** Under Dannan's accepted A guarantee a write
+- **2026-12-14, M3 cleanup against late landers (accepted by the
+  coordinating session, with each sweep pass bounded: a names() page
+  limit per pass and a resume cursor). Dannan asked Q1 (every chosen
+  value surfaces, a dead proposer's late accept included) and Q2
+  (transact notices carry the id and part count).** Under Dannan's accepted A guarantee a write
   guarded on the old dbtable copy can be chosen after the flush, so a
   one-shot sweep leaks. Replaced: no reclaim set; ids monotonic, dead =
   below next_id and unmapped; a dead id's name met anywhere (notice,
