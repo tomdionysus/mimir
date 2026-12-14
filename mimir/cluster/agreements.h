@@ -10,10 +10,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
+#include "dannan/agree/caspaxos.h"
 #include "dannan/contract/thread_safety.h"
 #include "dannan/status/log.h"
 #include "mimir/cluster/space.h"
@@ -28,6 +32,9 @@
 // (ruling 32): the key, the commit's version and, when it is small, the record,
 // so each serves it to plain reads. A lost notice leaves a replica stale, as
 // ruling 5 allows; the version keeps a late one from undoing a newer commit.
+// A notice or a stored register holding a transaction's intent leaves the
+// key's view as it was (or, from the store, the value the intent kept) and
+// the key is read strictly until a newer value is seen.
 namespace mimir::cluster {
 
 // The commit notice's wire type (Dannan's user types start at 512).
@@ -105,6 +112,10 @@ class Agreements final : public command::Agreements {
   void repair_later(std::shared_ptr<Recovery> recovery);
   void notify(size_t db, const std::string& key, const std::string& version, const cluster::Record& record);
   void keep_aside(dannan::agree::Slot shard, const dannan::agree::Name& name, const dannan::agree::Bytes& value, std::string why);
+  // One stored register into the view as it is filled: none, or why it was
+  // refused (damage).
+  std::optional<std::string> fill(dannan::agree::Slot shard, const dannan::agree::Name& name, const dannan::agree::AcceptorState& state,
+                                  const Committed& committed);
 
   Space& _space;
   const dannan::status::ScopedLogger _log;
@@ -117,6 +128,12 @@ class Agreements final : public command::Agreements {
   struct Hook {
     dannan::contract::Mutex mutex;
     Committed committed DANNAN_GUARDED_BY(mutex);
+    // The keys found holding a transaction's intent, by key then database,
+    // with the intent's version: each read strictly until a value newer than
+    // it is seen (the transactions addendum, section 6).
+    std::map<std::pair<std::string, size_t>, std::string> strict DANNAN_GUARDED_BY(mutex);
+    void hold(size_t db, const std::string& key, const std::string& version);
+    void settle(size_t db, const std::string& key, const std::string& version);
   };
   std::shared_ptr<Hook> _hook = std::make_shared<Hook>();
   // Shared with every callback given to Dannan: once closed (or destroyed),

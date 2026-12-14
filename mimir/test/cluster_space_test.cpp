@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "dannan/agree/memory_store.h"
+#include "dannan/agree/transaction.h"
 #include "dannan/crypto/openssl/standard.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/node_identity.h"
@@ -73,49 +74,65 @@ class RecordingStore final : public agree::AcceptorStore {
   explicit RecordingStore(std::shared_ptr<agree::MemoryStore> held) : _held(std::move(held)) {}
   void load(agree::Slot slot, std::span<const agree::Name> names, bool every, bool values, std::function<void(agree::Held)> done) override {
     ++loads;
-    std::optional<agree::Name> name;
+    std::map<std::string, Damage> damaged;
+    std::optional<std::pair<agree::Name, agree::Bytes>> planted;
     {
       std::lock_guard lock(_damage_mutex);
-      name = damaged;
+      damaged = _damaged;
+      if (_planted && _planted->first == slot && every) planted = _planted->second;
     }
-    if (!values || !name) return _held->load(slot, names, every, values, std::move(done));
-    // The damaged name's value, wherever it is read with values, is bytes
-    // that are no record.
-    _held->load(slot, names, every, values, [name = *name, done = std::move(done)](agree::Held held) {
-      for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i)
-        if (held.names[i] == name && held.states[i].value) held.states[i].value = agree::Bytes{0xff, 0xff, 0xff};
+    if (!values || (damaged.empty() && !planted)) return _held->load(slot, names, every, values, std::move(done));
+    // A damaged name's value, wherever it is read with values, is the bytes
+    // it was damaged with; a planted name is one more held in its slot.
+    _held->load(slot, names, every, values, [damaged = std::move(damaged), planted = std::move(planted), done = std::move(done)](agree::Held held) {
+      for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i) {
+        const auto at = damaged.find(key_of(held.names[i]));
+        if (at != damaged.end() && held.states[i].value) held.states[i].value = at->second.bytes;
+      }
+      if (planted) {
+        agree::AcceptorState state;
+        state.value = planted->second;
+        state.has_value = true;
+        held.names.push_back(planted->first);
+        held.states.push_back(std::move(state));
+      }
       done(std::move(held));
     });
   }
   void keep(agree::Slot slot, const agree::Held& held, std::function<void(Kept)> done) override {
     ++keeps;
     {
-      // A record written whole over the damaged one replaces it, unless the
+      // A record written whole over a damaged one replaces it, unless the
       // store fails to write it: the next `missed` writes over it do not
       // take, every one of them while `missed` is negative.
       std::lock_guard lock(_damage_mutex);
-      if (damaged && std::find(held.names.begin(), held.names.end(), *damaged) != held.names.end()) {
-        if (missed == 0)
-          damaged.reset();
-        else if (missed > 0)
-          --missed;
+      for (const auto& name : held.names) {
+        const auto at = _damaged.find(key_of(name));
+        if (at == _damaged.end()) continue;
+        if (at->second.missed == 0)
+          _damaged.erase(at);
+        else if (at->second.missed > 0)
+          --at->second.missed;
       }
     }
     _held->keep(slot, held, std::move(done));
   }
   static constexpr int every_write = -1;
-  void damage(agree::Name name, int writes_missed) {
+  void damage(agree::Name name, int writes_missed, agree::Bytes bytes = {0xff, 0xff, 0xff}) {
     std::lock_guard lock(_damage_mutex);
-    damaged = std::move(name);
-    missed = writes_missed;
+    _damaged[key_of(name)] = Damage{writes_missed, std::move(bytes)};
+  }
+  void plant(agree::Slot slot, agree::Name name, agree::Bytes value) {
+    std::lock_guard lock(_damage_mutex);
+    _planted = {slot, {std::move(name), std::move(value)}};
   }
   void unstick() {
     std::lock_guard lock(_damage_mutex);
-    missed = 0;
+    for (auto& [name, damage] : _damaged) damage.missed = 0;
   }
   bool damage_left() {
     std::lock_guard lock(_damage_mutex);
-    return damaged.has_value();
+    return !_damaged.empty();
   }
   bool ready() const override { return _held->ready(); }
   void records(std::function<void(std::vector<std::pair<agree::Slot, agree::SlotState>>)> done) override { _held->records(std::move(done)); }
@@ -129,10 +146,16 @@ class RecordingStore final : public agree::AcceptorStore {
 
  private:
   std::shared_ptr<agree::MemoryStore> _held;
+  struct Damage {
+    int missed = 0;
+    agree::Bytes bytes;
+  };
+  // A name as a map's key.
+  static std::string key_of(const agree::Name& name) { return {name.begin(), name.end()}; }
   std::mutex _damage_mutex;
-  // Set (damage()) before the walk it damages is asked for.
-  std::optional<agree::Name> damaged;
-  int missed = 0;
+  // Set (damage(), plant()) before the walk they change is asked for.
+  std::map<std::string, Damage> _damaged;
+  std::optional<std::pair<agree::Slot, std::pair<agree::Name, agree::Bytes>>> _planted;
 };
 
 // Real Dannan nodes on loopback, each with Mimir's space, on one io context
@@ -805,6 +828,45 @@ TEST(ClusterDatabase, ARepairThatCannotFinishKeepsTheNodeAbstainingAndIsSaid) {
   EXPECT_NE(info.find("mimir_store_repairs:1\r\n"), std::string::npos) << info;
 }
 
+// A key holding a transaction's intent is no damage (the transactions
+// addendum, section 6): filling the view from the store gives it the value
+// the intent kept, if any, and reads the key strictly, even when this build
+// cannot read the intent. A transaction's record, under Dannan's reserved
+// prefix, is Dannan's and left out. None is counted, kept aside or repaired,
+// and the node votes at once.
+TEST(ClusterDatabase, AnIntentOrATransactionRecordInTheStoreIsNoDamage) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  for (int i = 0; i < 20; ++i) ASSERT_EQ(cluster.run(i % 2, {"SET", "key:" + std::to_string(i), std::to_string(i)}), "+OK\r\n");
+  const auto dumped = cluster.run(0, {"DUMP", "key:7"});
+  const auto body = dumped.find("\r\n");
+  ASSERT_NE(body, std::string::npos);
+  Record before;
+  before.payload = dumped.substr(body + 2, dumped.size() - body - 4);
+  agree::Intent keeping;
+  keeping.kept = encode(before);
+  ASSERT_TRUE(keeping.kept);
+  const agree::Intent creating;
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  cluster.stores[2]->damage(name_of(0, "key:7"), RecordingStore::every_write, agree::encode_intent(keeping));
+  cluster.stores[2]->damage(name_of(0, "key:8"), RecordingStore::every_write, agree::encode_intent(creating));
+  cluster.stores[2]->damage(name_of(0, "key:9"), RecordingStore::every_write, agree::Bytes{0xFF, 'D', 'N', 'T', 'I', 9});
+  cluster.stores[2]->plant(0, agree::record_name(agree::TxnId{}), agree::Bytes{1, 2, 3});
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_TRUE(cluster.spaces[2]->store().ready());
+  for (const auto* key : {"key:7", "key:8", "key:9"}) EXPECT_FALSE(cluster.agreements[2]->key_settled(key)) << key;
+  EXPECT_TRUE(cluster.agreements[2]->key_settled("key:3"));
+  EXPECT_TRUE(cluster.run(2, {"DBSIZE"}).starts_with(":")) << cluster.run(2, {"DBSIZE"});
+  const auto info = cluster.run(2, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_damaged_records:0\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_repairs:0\r\n"), std::string::npos) << info;
+  EXPECT_TRUE(cluster.agreements[2]->damaged_records().empty());
+}
+
 // What a damaged record held is kept aside for diagnosis (0.3.0's design,
 // section 8): its bytes in memory, never served, shown to an admin by MIMIR
 // DAMAGED. How many are kept and how much of each are settings, defaulting to
@@ -1025,11 +1087,11 @@ TEST(ClusterDatabase, ARegisterThatHoldsNoRecordIsRefused) {
   EXPECT_EQ(still.values.at(0), (agree::Bytes{'n', 'o', 't'}));
 }
 
-dannan::net::Bytes notice(size_t version_bytes, std::optional<agree::Bytes> carried) {
+dannan::net::Bytes notice(size_t version_bytes, std::optional<agree::Bytes> carried, uint8_t version = 0) {
   dannan::net::Writer out;
   out.u16(0);
   out.bytes(agree::Bytes{'k'});
-  out.bytes(agree::Bytes(version_bytes, 0));
+  out.bytes(agree::Bytes(version_bytes, version));
   out.u8(carried ? 1 : 0);
   if (carried) out.bytes(*carried);
   return out.take();
@@ -1055,6 +1117,33 @@ TEST(ClusterDatabase, NoticesAndNameRequestsThatCannotBeReadAreRefused) {
   EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, std::nullopt))), "");
   EXPECT_EQ(cluster.run(1, {"EXISTS", "k"}), ":0\r\n");
   EXPECT_EQ(refusal(cluster.ask(0, 1, shard_names, {1, 2})), "400 bad_request the request cannot be read");
+}
+
+// A notice carrying a transaction's intent, readable here or not, leaves the
+// key's view as it was and the key is read strictly, until a notice of a
+// value newer than the intent (the transactions addendum, section 6).
+TEST(ClusterDatabase, ANoticeOfAnIntentKeepsTheViewAndReadsTheKeyStrictly) {
+  Cluster cluster(2);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  ASSERT_TRUE(cluster.eventually(1, {"GET", "k"}, "$1\r\nv\r\n"));
+  const auto dumped = cluster.run(0, {"DUMP", "k"});
+  const auto body = dumped.find("\r\n");
+  ASSERT_NE(body, std::string::npos);
+  Record resolved;
+  resolved.payload = dumped.substr(body + 2, dumped.size() - body - 4);
+  EXPECT_TRUE(cluster.agreements[1]->key_settled("k"));
+  EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, agree::encode_intent(agree::Intent{}), 0x50))), "");
+  EXPECT_FALSE(cluster.agreements[1]->key_settled("k"));
+  EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, agree::Bytes{0xFF, 'D', 'N', 'T', 'I', 9}, 0x60))), "");
+  EXPECT_FALSE(cluster.agreements[1]->key_settled("k"));
+  EXPECT_EQ(cluster.run(1, {"DBSIZE"}), ":1\r\n");
+  // A value older than the newest intent does not settle the key.
+  EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, encode(resolved), 0x55))), "");
+  EXPECT_FALSE(cluster.agreements[1]->key_settled("k"));
+  EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, encode(resolved), 0x70))), "");
+  EXPECT_TRUE(cluster.agreements[1]->key_settled("k"));
 }
 
 // A change of several keys waits for Dannan's atomic commit across replica

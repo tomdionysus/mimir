@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "dannan/agree/transaction.h"
 #include "dannan/agree/wire.h"
 #include "dannan/net/codec.h"
 #include "mimir/cluster/register.h"
@@ -66,13 +67,20 @@ Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t
                                      const auto key = text_of(in.view_bytes(max_key));
                                      const auto version = text_of(in.view_bytes(version_size));
                                      const bool carried = in.u8() != 0;
-                                     std::optional<Record> record;
-                                     if (carried)
-                                       record = decode_value(in.remaining() ? std::optional<agree::Bytes>(in.bytes(notice_record_limit)) : std::nullopt);
+                                     std::optional<agree::Bytes> bytes;
+                                     if (carried && in.remaining()) bytes = in.bytes(notice_record_limit);
                                      in.finish();
                                      if (version.size() != version_size) return dannan::net::Handled::failed(400, "bad_notice", "a version is 40 bytes");
                                      if (!carried) return dannan::net::Handled::processed();
+                                     // A transaction's intent, readable here or not: the view
+                                     // keeps what it holds and the key is read strictly.
+                                     if (bytes && agree::is_intent(*bytes)) {
+                                       hook->hold(db, key, version);
+                                       return dannan::net::Handled::processed();
+                                     }
+                                     const auto record = decode_value(bytes);
                                      if (!record) return dannan::net::Handled::failed(400, "bad_notice", "the record cannot be read");
+                                     hook->settle(db, key, version);
                                      Committed committed;
                                      {
                                        dannan::contract::Lock lock(hook->mutex);
@@ -257,17 +265,10 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
     for (size_t i = 0; committed && i < held.names.size() && i < held.states.size(); ++i) {
       const auto& state = held.states[i];
       if (!state.value || !agree::holds_value(state)) continue;
-      const auto parsed = parse_name(held.names[i]);
-      const auto record = parsed && parsed->second.size() <= max_key ? decode(*state.value) : std::nullopt;
-      if (!record) {
-        keep_aside(shard, held.names[i], *state.value,
-                   !parsed                           ? "the name does not parse"
-                   : parsed->second.size() > max_key ? "the key is longer than proto-max-bulk-len"
-                                                     : "the record does not decode");
+      if (const auto why = fill(shard, held.names[i], state, committed)) {
+        keep_aside(shard, held.names[i], *state.value, *why);
         refused.push_back(held.names[i]);
-        continue;
       }
-      committed(parsed->first, parsed->second, version_text(state.accepted), *record);
     }
     if (!refused.empty()) {
       {
@@ -284,6 +285,12 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
 }
 
 bool Agreements::key_settled(const std::string& key) const {
+  {
+    // Held in any database: read strictly in all of them.
+    dannan::contract::Lock lock(_hook->mutex);
+    const auto at = _hook->strict.lower_bound({key, 0});
+    if (at != _hook->strict.end() && at->first.first == key) return false;
+  }
   dannan::contract::Lock lock(_unsure_mutex);
   return _unsure.empty() || !_unsure.contains(shard_of(key, _space.shards()));
 }
@@ -342,6 +349,51 @@ void Agreements::keep_aside(agree::Slot shard, const agree::Name& name, const ag
   _kept.push_back(std::move(kept));
 }
 
+// A transaction's record, under Dannan's reserved prefix, is Dannan's and no
+// key of Mimir's (no database reaches its first two bytes). An intent is no
+// damage: its kept value goes to the view and the key is read strictly, and
+// one this build cannot read is logged, never served (the transactions
+// addendum, sections 6 and 7).
+std::optional<std::string> Agreements::fill(agree::Slot shard, const agree::Name& name, const agree::AcceptorState& state, const Committed& committed) {
+  if (agree::is_reserved(name)) return std::nullopt;
+  const auto parsed = parse_name(name);
+  if (!parsed) return "the name does not parse";
+  if (parsed->second.size() > max_key) return "the key is longer than proto-max-bulk-len";
+  const auto& [db, key] = *parsed;
+  const auto version = version_text(state.accepted);
+  if (agree::is_intent(*state.value)) {
+    _hook->hold(db, key, version);
+    std::optional<Record> kept;
+    try {
+      const auto intent = agree::decode_intent(*state.value);
+      if (intent && intent->kept) {
+        kept = decode(*intent->kept);
+        if (!kept) _log.warn("shard " + std::to_string(shard) + ": a key's intent keeps a value that is no record; the key is read strictly");
+      }
+    } catch (const std::runtime_error& error) {
+      _log.warn("shard " + std::to_string(shard) + ": a key's intent cannot be read (" + error.what() + "); the key is read strictly");
+    }
+    if (kept && committed) committed(db, key, version, *kept);
+    return std::nullopt;
+  }
+  const auto record = decode(*state.value);
+  if (!record) return "the record does not decode";
+  if (committed) committed(db, key, version, *record);
+  return std::nullopt;
+}
+
+void Agreements::Hook::hold(size_t db, const std::string& key, const std::string& version) {
+  dannan::contract::Lock lock(mutex);
+  auto& held = strict[{key, db}];
+  held = std::max(held, version);
+}
+
+void Agreements::Hook::settle(size_t db, const std::string& key, const std::string& version) {
+  dannan::contract::Lock lock(mutex);
+  const auto at = strict.find({key, db});
+  if (at != strict.end() && version > at->second) strict.erase(at);
+}
+
 void Agreements::repair(std::shared_ptr<Recovery> recovery) {
   if (!recovery->repair_began) {
     recovery->repair_began = _space.context().time().now();
@@ -374,13 +426,7 @@ void Agreements::repair(std::shared_ptr<Recovery> recovery) {
                          for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i) {
                            const auto& state = held.states[i];
                            if (!state.value || !agree::holds_value(state)) continue;
-                           const auto parsed = parse_name(held.names[i]);
-                           const auto record = parsed && parsed->second.size() <= max_key ? decode(*state.value) : std::nullopt;
-                           if (!record) {
-                             still.push_back(held.names[i]);
-                             continue;
-                           }
-                           if (committed) committed(parsed->first, parsed->second, version_text(state.accepted), *record);
+                           if (fill(shard, held.names[i], state, committed)) still.push_back(held.names[i]);
                          }
                          if (!still.empty()) {
                            recovery->damaged[shard] = std::move(still);
@@ -487,6 +533,7 @@ void Agreements::change(size_t db, const std::string& key, Change change, std::f
           out.result.assign(outcome.result.begin(), outcome.result.end());
           out.version = version_text(outcome.ballot);
           notify(db, key, out.version, out.record);
+          _hook->settle(db, key, out.version);
         }
         done(std::move(out));
       });
@@ -496,20 +543,21 @@ void Agreements::read(size_t db, const std::string& key, std::function<void(Outc
   auto& agreement = _space.context().agreement();
   const auto& genesis = agreement.table().genesis;
   agreement.read(std::string(space), shard_of(key, _space.shards()), {name_of(static_cast<uint16_t>(db), key)}, genesis.nodes, genesis.version, {}, _deadline,
-                 _space.context().time().executor(), [open = _open, done = std::move(done)](agree::Outcome outcome) {
+                 _space.context().time().executor(), [open = _open, hook = _hook, db, key, done = std::move(done)](agree::Outcome outcome) {
                    if (!*open) return;
                    Outcome out;
                    out.committed = outcome.committed;
                    out.why = outcome.why;
                    if (outcome.committed) {
                      const auto record = decode_value(outcome.values.empty() ? std::nullopt : outcome.values[0]);
+                     out.version = version_text(outcome.ballot);
                      if (record) {
                        out.record = *record;
+                       hook->settle(db, key, out.version);
                      } else {
                        out.committed = false;
                        out.why = "the key's stored record cannot be read";
                      }
-                     out.version = version_text(outcome.ballot);
                    }
                    done(std::move(out));
                  });
