@@ -46,11 +46,7 @@ std::optional<uint16_t> port_from(const char* variable) {
 // A client that reads one whole reply at a time, whatever its shape.
 class Client {
  public:
-  explicit Client(uint16_t port) {
-    _socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"), port));
-    timeval limit{5, 0};
-    setsockopt(_socket.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
-  }
+  explicit Client(uint16_t port) { _socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"), port)); }
 
   std::string call(const std::vector<std::string>& args) {
     send(args);
@@ -82,10 +78,23 @@ class Client {
     _buffer.erase(0, count);
     return out;
   }
+  // Gives up after five seconds, on asio's own clock: a socket receive
+  // timeout does not bound asio's blocking read.
   void fill() {
     char chunk[4096];
-    boost::system::error_code error;
-    const size_t got = _socket.read_some(asio::buffer(chunk), error);
+    boost::system::error_code error = asio::error::timed_out;
+    size_t got = 0;
+    _socket.async_read_some(asio::buffer(chunk), [&](const boost::system::error_code& e, size_t n) {
+      error = e;
+      got = n;
+    });
+    _io.restart();
+    _io.run_for(std::chrono::seconds(5));
+    if (!_io.stopped()) {
+      _socket.cancel();
+      _io.restart();
+      _io.run();
+    }
     if (error) throw std::runtime_error("read: " + error.message());
     _buffer.append(chunk, got);
   }

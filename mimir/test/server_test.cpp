@@ -134,23 +134,32 @@ struct ServerBed {
   }
 };
 
-// A blocking client whose every read gives up after five seconds.
+// A client whose every read gives up after five seconds. The wait is asio's
+// own: a socket receive timeout does not bound asio's blocking read, which
+// polls again without limit when the timeout fires, so a reply shorter than
+// expected would hang the suite instead of failing the test.
 struct Client {
   asio::io_context io;
   asio::ip::tcp::socket socket{io};
 
-  explicit Client(uint16_t port) {
-    socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"), port));
-    timeval limit{5, 0};
-    setsockopt(socket.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
-  }
+  explicit Client(uint16_t port) { socket.connect(asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"), port)); }
   void send(const std::string& bytes) { asio::write(socket, asio::buffer(bytes)); }
   std::string read(size_t bytes) {
     std::string out(bytes, '\0');
-    boost::system::error_code error;
-    const size_t got = asio::read(socket, asio::buffer(out), error);
+    size_t got = 0;
+    asio::async_read(socket, asio::buffer(out), [&](const boost::system::error_code&, size_t n) { got = n; });
+    finish_within_deadline();
     out.resize(got);
     return out;
+  }
+  void finish_within_deadline() {
+    io.restart();
+    io.run_for(std::chrono::seconds(5));
+    if (!io.stopped()) {
+      socket.cancel();
+      io.restart();
+      io.run();
+    }
   }
   // One line, its CRLF included.
   std::string line() {
@@ -167,8 +176,13 @@ struct Client {
     std::string out;
     char chunk[4096];
     for (;;) {
-      boost::system::error_code error;
-      const size_t got = socket.read_some(asio::buffer(chunk), error);
+      boost::system::error_code error = asio::error::operation_aborted;
+      size_t got = 0;
+      socket.async_read_some(asio::buffer(chunk), [&](const boost::system::error_code& e, size_t n) {
+        error = e;
+        got = n;
+      });
+      finish_within_deadline();
       out.append(chunk, got);
       if (error) return out;
     }
