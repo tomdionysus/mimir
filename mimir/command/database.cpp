@@ -1351,7 +1351,7 @@ std::optional<std::string> Database::cluster_refusal_locked(const Spec& spec, co
       return read && (read->name == "dbsize" || read->name == "keys" || read->name == "scan" || read->name == "randomkey");
     };
     if (std::any_of(session.queued.begin(), session.queued.end(), whole) && exec_key_locked(session).writes)
-      return "ERR Mimir cannot read the whole keyspace inside a transaction that writes";
+      return "ERR Mimir does not yet support reading the whole keyspace inside a transaction that writes";
   }
   // Several keys commit together only where the cluster can commit them so:
   // a capability of the cluster, not of a node (ruling 35).

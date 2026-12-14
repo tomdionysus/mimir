@@ -439,7 +439,7 @@ TEST(CommandAgreement, AWholeKeyspaceReadInsideAWritingExecIsRefused) {
   AgreementBed bed;
   EXPECT_EQ(bed.run({"SET", "other", "1"}), "+OK\r\n");
   const int proposed = bed.registers->proposals;
-  const std::string refused = "-ERR Mimir cannot read the whole keyspace inside a transaction that writes\r\n";
+  const std::string refused = "-ERR Mimir does not yet support reading the whole keyspace inside a transaction that writes\r\n";
   for (const std::vector<std::string>& whole : {std::vector<std::string>{"DBSIZE"}, {"KEYS", "*"}, {"SCAN", "0"}, {"RANDOMKEY"}}) {
     EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
     EXPECT_EQ(bed.run({"SET", "k", "v"}), "+QUEUED\r\n");

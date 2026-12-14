@@ -81,6 +81,10 @@ project:
       - >-
         KEYS, SCAN, DBSIZE and RANDOMKEY answer from the asked node's own view of the keyspace, which can lack a key
         written on another node. 0.3.0 makes them cluster-wide.
+      - >-
+        KEYS, SCAN, DBSIZE and RANDOMKEY inside an EXEC that writes are not yet supported: such an EXEC is refused
+        whole ("ERR Mimir does not yet support reading the whole keyspace inside a transaction that writes") rather
+        than answered without its own earlier writes. A known capability gap, being designed for 0.3.0.
       - PUBLISH's count and PUBSUB's CHANNELS, NUMSUB and NUMPAT count the asked node's subscribers only.
       - Scripts have no time limit. SCRIPT KILL and FUNCTION KILL answer NOTBUSY, and BUSY is never sent.
       - SET's IFEQ option (Valkey 8.1) is missing.
