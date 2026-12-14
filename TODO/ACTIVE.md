@@ -620,6 +620,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   root; a forwarded op carries the sender's slot, a member refuses one past
   its table with 400. Dannan gates 2205/2205. Registers::names is next in
   Dannan.
+- **2026-12-14, guards in one slot per transaction (Dannan 0.16.0's
+  form).** Mimir's answer to the coordinating session: no case needs
+  guards in several slots for correctness. The dbtable copies change only
+  together (flush and swap are one transact of every copy), so a
+  transaction guards only its first part's copy, provided a guarded name
+  held by another transaction's intent counts as changed at the commit
+  point (asked of Dannan). Watched keys and script reads in other shards
+  become locked read parts. The cost, read-heavy transactions across
+  shards meeting the record bound, is a gap recorded against
+  "transactions of any size"; test
+  AScriptReadingManyKeysAcrossShardsAndWritingOneCommits, DISABLED_.
 - **2026-12-14, Dannan's Registers::names landed: develop 55d5d18c.**
   `names(slot, after, limit, deadline, executor, done)` answers a
   NamesPage {listed, names (byte order), more, last (the next cursor),
