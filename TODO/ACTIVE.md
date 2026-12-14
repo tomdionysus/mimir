@@ -56,8 +56,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   default's change touches many tests). Then per-slot counts
   (`Keyspace::slot_size`, kept in put/forget) and `scan(..., until)`,
   tests in keyspace_keyspace_test.cpp. The README's YAML already says 16.
-- **Next: build M5 (build/designs/m5-keyspace-view.md, accepted), each
-  step test first, while the slot function is awaited.** In order:
+- **Then, now unblocked:** pin Dannan develop f741e7bc, move Mimir's
+  change and read onto Registers with the slot function from the root (red
+  first), then transact() for EXEC and multi-key EVAL, enabling 42cb9e2's
+  tests. Owed alongside: M2, M3, M4 refreshed and the combined Dannan asks
+  (Decisions, 2026-12-14). Order to settle with the coordinating session:
+  it said build M5 meanwhile; Registers is the 0.3.0 critical path.
+- **M5 (build/designs/m5-keyspace-view.md, accepted), each step test
+  first.** In order:
   (a) local: a strict connection's four refused (ruling 3 above),
   `databases` 16 by default (2.9), per-slot counts and `Keyspace::scan`
   with an end position (2.4, 2.5); (b) onto Dannan's notices and
@@ -583,6 +589,50 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-14, Dannan's slot function landed: develop f741e7bc.**
+  `agree::Registers(agreement, space, time, TxnClock clock = {},
+  Registers::SlotFn slot = slot_of)`, SlotFn =
+  `std::function<Slot(std::span<const uint8_t> name, uint32_t count)>`;
+  change, read, forget, apply and transact place names by it; a slot past
+  the table refuses ("past the table"); an empty function throws
+  invalid_argument; every node's facades for a space use the same function,
+  so Mimir's (Valkey slot to shard range) is given from the composition
+  root; a forwarded op carries the sender's slot, a member refuses one past
+  its table with 400. Dannan gates 2205/2205. Registers::names is next in
+  Dannan.
+- **2026-12-14, the coordinating session on M2, M3, M4.** All three:
+  refresh file:line against wt-durable 948afd0 and Dannan develop, and
+  re-express on agree::Registers. M2 accepted with conditions: a key only
+  read is still rewritten into the transaction record (Dannan
+  agreement.h:627-629), so read-large-write-small and the TRYAGAIN rounds
+  bound (3.7) are gaps recorded with their Dannan versions; the script
+  runs on Mimir's executor against the parts' values, fn only compares
+  them byte for byte and emits the precomputed writes, declining on any
+  difference (no Lua under Dannan's mutex); BUSY a flag checked before
+  the lock, kill readable without it; FLUSHDB, SWAPDB, MOVE, SELECT in a
+  script or EXEC add M3's dbtable to the footprint, names carry physical
+  ids; the rounds test changes the named key (a pointer), not a read
+  value; Q2 by agreement, Q3 a recorded gap, Q4 UNKILLABLE as Valkey, Q6
+  ask now with the read condition merged with M3's guard (one unlocked
+  "unchanged" condition checked in the same round). M3: rework 2.2 (the
+  parallel strict table read is unsound under a flush: use Dannan
+  0.16.0's guarded change; test AWriteRacingAFlushIsAppliedOnce red
+  first); per-shard dbtable copies from the start, saying how the slot
+  function places dbtable/<shard>; plain reads after a flush lag as ruling
+  32 allows; physical ids 4 bytes, never 0xFF 0x00 first, never
+  system_db; MIGRATE KEYS over 4096 names in a shard names Dannan's bound
+  as a gap; the MIGRATE bug (database.cpp:2765, OK before the removals
+  decide) gets a red test now; SWAPDB refused as a gap only if Dannan
+  cannot give the guard. M4 accepted with conditions: adopt Dannan's
+  AppliedWindow (operations.h:44-156) with 5(a) asked for 0.16.0, a
+  register.cpp change only as a recorded interim; a queued command keeps
+  its arrival deadline and is answered, never proposed, once past it; a
+  command over 1 MiB goes alone; 3.4's bound derived from the node count;
+  count M3's per-write table read in section 7; Q2 through Dannan's
+  encoding, Q3 fixed constants, Q5 a recorded gap, Q6 after measuring.
+  Owed to the coordinating session: the three designs refreshed, and the
+  combined Dannan asks (M2 widen-in-place, read condition with M3's
+  guard, fn lifetime, M4 5(a), 5(c), 5(d) with its Dagda half).
 - **2026-12-14, the coordinating session: M5 accepted as written; build
   it now.** Its open questions: (1) the overlay inside a writing EXEC;
   (2) a catching-up or unsure node answers the four from peers, LOADING
