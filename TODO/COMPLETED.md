@@ -2,6 +2,24 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-14: M5 step (a), test client deadlines, the MIGRATE bug test
+
+- feature/durable-store 45ef919: every read of the server and
+  differential test clients has a five-second deadline on asio's clock
+  (SO_RCVTIMEO does not bound asio's blocking read; a short reply hung
+  the suite for three hours on node-a).
+- 3262099, M5 step (a): a strict connection's KEYS, SCAN, DBSIZE and
+  RANDOMKEY refused as a gap until Dannan's slot listing; `databases` 16
+  by default; `Keyspace::slot_size` and `scan(..., until)`. Tests
+  assuming one database rewritten to the ruling (MIGRATE, SELECT, COPY
+  ... DB, CONFIG GET databases). Red on node-b: 4 failed, 49 passed.
+  Green, whole suite on node-b: 508 passed, 1 failed (CommandGeneric.Copy,
+  fixed; CommandGeneric.* and CommandConnection.* then 18/18), 34
+  skipped (Differential, no Valkey), 8 disabled.
+- 319675e: ClusterMigrate.DISABLED_MigrateAnswersAnErrorWhenRemovingTheMovedKeyFails,
+  red on node-b with disabled tests run (answered +OK). M3 fixes it.
+- All pushed to both remotes.
+
 ## 2026-12-14: section 7 named a gap; the tests that wait on transact()
 
 - feature/durable-store 8368cef: docs/overview.md for sections 7 and 6.

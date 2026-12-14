@@ -14,29 +14,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
   docs before that date name the old history; the map is
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
-- **In progress (feature/durable-store, wt-durable, last commit 948afd0;
-  M5 step a uncommitted):** the strict refusal of KEYS, SCAN, DBSIZE and
-  RANDOMKEY (`reads_whole_keyspace()`, `cluster_refusal_locked`),
-  `databases` 16 by default (database.h, mimir_node.cpp, man page,
-  LLMS.yaml, CHANGELOG), `Keyspace::slot_size` (per-slot counts kept in
-  put, forget and clear) and `scan(..., until)`. Red seen on node-b: 4
-  failed (AStrictConnectionsWholeKeyspaceReadIsNotYetSupported,
-  SixteenByDefault, CountEachSlotsKeysThroughPutEraseRenameAndExpiry,
-  ScanStopsAtTheGivenEndPositionAndResumesInTheNextShard), 49 passed.
-  The green whole-suite run hung twice (node-b, then node-a for three
-  hours, its claim reclaimed): Server.MigrateMovesKeysToAnotherServer
-  migrated to db 9, valid with 16 databases, and the test client's read
-  waited without a deadline, since SO_RCVTIMEO does not bound asio's
-  blocking read. Fixed, uncommitted: db 16 in the test; server_test's
-  and differential_test's clients now wait on asio's own five seconds.
-  Next: the whole suite green once; commit step (a) with the red and
-  green counts; then the client-deadline fix as its own commit (it is a
-  fix, not M5).
-- **Also uncommitted, its own commit after (a):**
-  ClusterMigrate.DISABLED_MigrateAnswersAnErrorWhenRemovingTheMovedKeyFails
-  in command_applied_once_test.cpp (the M3 MIGRATE bug, OK set at
-  database.cpp:2765 before the removals decide), to be seen red once
-  with disabled tests run.
+- **Now (feature/durable-store, wt-durable, last commit 319675e, clean):**
+  M5 step (a) landed (3262099), the test clients' read deadline
+  (45ef919) and M3's MIGRATE bug test, DISABLED_ (319675e); all pushed.
 - **Then:** pin Dannan develop 55d5d18c or later (slot function f741e7bc
   and Registers::names), move Mimir's change and read onto Registers
   with the slot function from the composition root (red first), then
