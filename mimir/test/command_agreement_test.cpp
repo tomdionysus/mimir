@@ -458,6 +458,63 @@ TEST(CommandAgreement, AWholeKeyspaceReadInsideAWritingExecIsRefused) {
   EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n$1\r\n1\r\n:1\r\n");
 }
 
+// M5 2.10 (accepted for 0.3.0): a whole-keyspace read inside a writing EXEC
+// answers as Valkey does, from the plain whole-keyspace answer with the
+// queue's own creates and deletes laid over it at that point. The tests
+// marked DISABLED_ are enabled with the overlay, which removes the refusal
+// above; until then each is refused.
+TEST(CommandAgreement, DISABLED_DbsizeInsideAWritingExecCountsItsOwnCreate) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "other", "1"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"SET", "new", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"DBSIZE"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n+OK\r\n:2\r\n");
+}
+
+TEST(CommandAgreement, DISABLED_KeysInsideAWritingExecLeavesOutItsOwnDelete) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "a", "1"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"SET", "b", "1"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"DEL", "a"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"KEYS", "*"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n:1\r\n*1\r\n$1\r\nb\r\n");
+}
+
+TEST(CommandAgreement, DISABLED_ScanInsideAWritingExecSeesItsOwnCreate) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "other", "1"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"SET", "new", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"SCAN", "0", "MATCH", "new*", "COUNT", "1000"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n+OK\r\n*2\r\n$1\r\n0\r\n*1\r\n$3\r\nnew\r\n");
+}
+
+// On a strict connection the overlay needs Dannan's strict slot listing
+// (M5 2.6, Dannan 0.16.0); until then the read stays refused there.
+TEST(CommandAgreement, AStrictWholeKeyspaceReadInsideAWritingExecIsNotYetSupported) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"SET", "new", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"DBSIZE"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "-ERR Mimir does not yet support reading the whole keyspace inside a transaction that writes\r\n");
+  EXPECT_EQ(bed.run({"EXISTS", "new"}), ":0\r\n");
+}
+
+// With the strict slot listing, a strict connection answers it too, the
+// listing confirmed at a majority under the queue's own effects.
+TEST(CommandAgreement, DISABLED_AStrictDbsizeInsideAWritingExecCountsItsOwnCreate) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "other", "1"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"SET", "new", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"DBSIZE"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n+OK\r\n:2\r\n");
+}
+
 TEST(CommandAgreement, AWatchedKeyWrittenElsewhereAbortsTheExec) {
   AgreementBed bed;
   EXPECT_EQ(bed.run({"WATCH", "k"}), "+OK\r\n");
