@@ -44,7 +44,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   refusal until it lands. Sections 2 and 3's tests landed DISABLED_
   (42cb9e2: AnExecOverKeysOfSeveralShardsCommitsWhole,
   AWrongTypeInsideAnExecOverSeveralShardsKeepsTheRest,
-  AScriptOverSeveralShardsCommitsWholeOrNothing); 2.10's tests are next.
+  AScriptOverSeveralShardsCommitsWholeOrNothing) and 2.10's (948afd0),
+  all accepted.
+- **Next: build M5 (build/designs/m5-keyspace-view.md, accepted), each
+  step test first, while the slot function is awaited.** In order:
+  (a) local: a strict connection's four refused (ruling 3 above),
+  `databases` 16 by default (2.9), per-slot counts and `Keyspace::scan`
+  with an end position (2.4, 2.5); (b) onto Dannan's notices and
+  anti-entropy (2.2), the section 6 intent handling moving with them;
+  (c) the `keyspace_page` route, remote shards and peers instead of
+  LOADING (2.3, 2.5, 2.7, 2.8), with its fuzz target and the KEYS over
+  more than 1024 keys test; (d) the overlay inside a writing EXEC (2.10),
+  which enables 948afd0's plain tests and removes 3171e5f's refusal for
+  plain connections. `docs/compatibility.md` is untracked in the main
+  tree and not this session's; the strict gap is recorded in
+  docs/overview.md and LLMS.yaml until it is tracked.
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline; the Registers slot function, early on Dannan's
   develop, for transactions); Dagda 0.9.0 (DurableStore; keep() fsynced on this
@@ -559,6 +573,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-14, the coordinating session: M5 accepted as written; build
+  it now.** Its open questions: (1) the overlay inside a writing EXEC;
+  (2) a catching-up or unsure node answers the four from peers, LOADING
+  only when no replica can, failing with the shard named; (3) a strict
+  connection's KEYS, SCAN, DBSIZE and RANDOMKEY are refused until
+  Dannan's `Registers::names` (0.16.0), not served plain: a strict
+  connection asked for a majority and plain would break that quietly,
+  and Valkey has no strict mode, so no Redis capability is refused;
+  recorded as waiting on Dannan; (4) `cluster.anti_entropy` 30 s by
+  default, a setting with a refused range; (5) onto Dannan's notices in
+  the 0.15.0 move step, before transact(), deleting Mimir's notice and
+  its 64 KiB rule (rule 3). Conditions: `keyspace_page`'s 1024 keys and
+  4 MiB are page sizes only, never a cap on KEYS, SCAN COUNT or DBSIZE
+  (a test: KEYS over more than 1024 keys of a remote shard); per-slot
+  counts (64 KiB per database in use) accepted; the Valkey 8
+  differential gate is part of 0.3.0's gate.
 - **2026-12-14, this session: tests that wait on transact() are committed
   DISABLED_.** A test of the addendum written and seen red before the code
   it needs can land would break every gate if committed live; it is
