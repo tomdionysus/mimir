@@ -8,8 +8,21 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-13 ~17:30Z. Version steps (tags, bumps, packages, staging,
+State at 2026-12-14. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
+
+- **Now (feature/durable-store, wt-durable, last commit e2bff4a):** the
+  store repair and its LOADING message are done and pushed (COMPLETED).
+  In hand: the kept-aside bytes of a damaged record (16 at most, 1 MiB
+  each, never served). Proposed to the coordinating session, waiting on
+  its answer: a `MIMIR DAMAGED` subcommand, ACL `@admin @dangerous`
+  (Mimir's DEBUG is refused as Valkey's default is). Then the
+  transaction tests red, then transact().
+- **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
+  size-scaled deadline); Dagda 0.9.0 (DurableStore; keep() fsynced on this
+  node); the damage-report ask to Dannan and Dagda, in the coordinating
+  session's batch with the four designs; the maintainer's re-sign
+  without 0.2.3.
 
 - **0.2.3 is dropped (the maintainer, 2026-12-13: "Drop is completely.
   This is exactly the sort of pointless release we don't need.").** Done:
