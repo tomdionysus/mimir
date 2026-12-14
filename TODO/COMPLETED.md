@@ -2,6 +2,24 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-14: git identity rewritten to mail@tomcully.com
+
+- The maintainer's order: every commit's author and committer, and every
+  annotated tag's tagger, moved from the gmail address to Tom Cully
+  <mail@tomcully.com> (there were no placeholder names). git filter-repo
+  --mailmap in a mirror clone: 409 commits rewritten, every branch and tag
+  checked for an identical tree and commit count before the push.
+- Pushed to origin and forge with --force-with-lease on each old SHA:
+  develop, main, feature/catch-up-reads, feature/checkpoints,
+  feature/durable-store, tags 0.1.0, 0.1.1, 0.2.0, 0.2.1, 0.2.2 (same
+  trees, so the released source is unchanged; the hashes changed). 0.2.3
+  is rewritten locally and stays unpushed (dropped).
+- Backup of the old history: ../backups/2026-12-14-mimir-before-email.bundle
+  (verified). Map: build/rewrite/mimir.git/filter-repo/commit-map. Left on
+  the old history, local only: the shared stash entry and the scratch
+  worktree build/wt-0.2.2 (detached at a commit on no branch).
+  GitHub's refs/pull refs keep the old commits.
+
 ## 2026-12-14: MIMIR DAMAGED, and PTTL inside a script
 
 - feature/durable-store bf41a3b, pushed to both remotes. A record refused

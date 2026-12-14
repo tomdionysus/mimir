@@ -11,12 +11,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-14. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
-- **Now (feature/durable-store, wt-durable, last commit bf41a3b):** the
+- **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
+  docs before that date name the old history; the map is
+  build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
+- **Now (feature/durable-store, wt-durable, last commit 6f0c0fc):** the
   store repair, its LOADING message and MIMIR DAMAGED are done and pushed
   (COMPLETED). Next: the transaction tests red, then transact() for EXEC
   and multi-key EVAL; tell tomcully.com when it lands (its MULTI/EXEC
   batches wait on it; its throttle and sign-in back-off use one-key
-  EVALs, GET and PTTL included, which work today).
+  EVALs, GET and PTTL included, which work today). Uncommitted in
+  wt-durable: CommandGeneric.PttlInsideAReadOnlyScript gains the plain
+  EVAL case tomcully.com uses; it runs with the next build, then commits.
 - **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
   size-scaled deadline); Dagda 0.9.0 (DurableStore; keep() fsynced on this
   node); the damage-report ask to Dannan and Dagda, in the coordinating
@@ -537,6 +542,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-14, the maintainer, on git identity.** Commits carry Tom
+  Cully <mail@tomcully.com>, author, committer and tagger ("Yes but the
+  addresses - do it"). All history and the released tags were rewritten
+  to it and force-pushed with leases; the repo's user.email is set to it.
 
 - **2026-12-14, the coordinating session, on the kept-aside bytes.** A
   damaged record's bytes are shown by `MIMIR DAMAGED`, ACL `@admin
