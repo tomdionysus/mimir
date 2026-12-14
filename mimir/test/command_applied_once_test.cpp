@@ -739,6 +739,27 @@ TEST(CommandAppliedOnce, ALateRemovalLeavesWhatWasWrittenSince) {
   EXPECT_EQ(two.store.value(0, "n"), test::bulk("v"));
 }
 
+// MIGRATE answers from its removal's outcome, never before it (M3 2.5): a
+// removal that leaves the key, here because a write came first, is an error
+// naming the key, not an OK with the key on both sides. Enabled with M3's
+// MIGRATE.
+TEST(ClusterMigrate, DISABLED_MigrateAnswersAnErrorWhenRemovingTheMovedKeyFails) {
+  Two two;
+  EXPECT_EQ(two.a.run({"SET", "n", "v"}), test::ok());
+  MigrateJob job;
+  job.items.push_back({"n", two.store.record(0, "n").payload.value_or(""), 0});
+  two.a.agreed->lost.push_back({true, [&] {
+                                  two.b.running(121s);
+                                  EXPECT_EQ(two.b.run({"SET", "n", "v"}), test::ok());
+                                }});
+  std::optional<std::string> answered;
+  two.a.database->finish_migrate(two.a.session, job, {{"+OK", "+OK"}, false, false}, [&](std::string reply) { answered = std::move(reply); });
+  two.a.settle();
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("v"));
+  EXPECT_EQ(answered,
+            std::optional<std::string>("-ERR MIGRATE: key 'n' changed while it was moving; the target has its earlier value and it is kept here\r\n"));
+}
+
 // The users, the settings and the function libraries are records as keys are:
 // a late change must not undo one made since.
 TEST(CommandAppliedOnce, TheClustersOwnRecordsFollowTheRule) {
