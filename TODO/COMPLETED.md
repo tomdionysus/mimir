@@ -2,6 +2,29 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-14: section 7 named a gap; the tests that wait on transact()
+
+- feature/durable-store 8368cef: docs/overview.md for sections 7 and 6.
+- 37dab2f: section 7's refusal names a gap, not behaviour ("ERR Mimir
+  does not yet support reading the whole keyspace inside a transaction
+  that writes"), in database.cpp and the command_agreement test; the
+  overview lists it under "Not yet", LLMS.yaml as a constraint.
+- 42cb9e2: cluster_space_test.cpp gains `apart_from(key)` (a key in
+  another shard) and the multi-shard tests, DISABLED_ until transact():
+  AnExecOverKeysOfSeveralShardsCommitsWhole,
+  AWrongTypeInsideAnExecOverSeveralShardsKeepsTheRest,
+  AScriptOverSeveralShardsCommitsWholeOrNothing; live:
+  AnExecAbortOverSeveralShardsWritesNothing. Red on node-b with disabled
+  tests run: 3 failed (ruling 35's "several" refusal), 60 passed.
+- 948afd0: M5 2.10's tests in command_agreement_test.cpp, DISABLED_ until
+  the overlay: DbsizeInsideAWritingExecCountsItsOwnCreate,
+  KeysInsideAWritingExecLeavesOutItsOwnDelete,
+  ScanInsideAWritingExecSeesItsOwnCreate,
+  AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; live:
+  AStrictWholeKeyspaceReadInsideAWritingExecIsNotYetSupported. Red with
+  disabled tests run: 7 failed, 61 passed.
+- All pushed to both remotes and accepted by the coordinating session.
+
 ## 2026-12-14: transactions addendum, sections 7 and 6
 
 - feature/durable-store 3171e5f, pushed to both remotes. Section 7: an

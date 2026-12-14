@@ -14,92 +14,66 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
   docs before that date name the old history; the map is
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
-- **Now (feature/durable-store, wt-durable, last commit 5ad9475 plus an
-  uncommitted docs/overview.md line for both):** sections 7 and 6 are done
-  and pushed (COMPLETED). Next, as ruled (Decisions, 2026-12-14): the
-  tests of sections 2, 3 and 5, each seen red, in the cluster fixture
-  (cluster_space_test.cpp: run(), eventually(), MULTI per node session).
-  Section 2: EXEC over keys of two shards commits whole on every node; a
-  WRONGTYPE inside keeps the rest; EXECABORT writes nothing. Section 3:
-  a multi-shard EVAL commits whole; one that declines writes nothing and
-  answers 0. The forced tests (3's owner race, 5's proposer stopped before
-  or after the decide, a replica lost in the lock) need fault hooks around
-  transact(), so they come with the Registers work. Tests that stay red
-  until transact() lands are committed DISABLED_, named in this file, and
-  enabled with it (my call, 2026-12-14: a committed red test breaks every
-  gate; GoogleTest still counts them as disabled). Then, on the Dannan
-  develop commit with the Registers slot function (the coordinating
-  session says when), Mimir onto Registers and transact() for EXEC and
-  multi-key EVAL; tell tomcully.com when it lands (its MULTI/EXEC batches
-  wait on it; its one-key EVALs, GET and PTTL included, work today).
-- **Section 7 is a known capability gap, not behaviour (the coordinating
-  session, 2026-12-14).** Its refusal stays only until M5's 2.10 overlay
-  (ruled by the maintainer 2026-12-13) replaces it; the error says "does
-  not yet support", and docs/overview.md and LLMS.yaml list it under
-  gaps. The overlay is wanted in 0.3.0; if it cannot make it, the descope
-  goes to the maintainer through the coordinating session with the reason
-  and the minor it lands in. The coordinating session accepted M5 2.10 for
-  0.3.0 on 2026-12-14, and Dannan takes the strict slot listing
-  (`Registers::names`, M5 2.6) in 0.16.0; strict connections keep the
-  refusal until it lands. Sections 2 and 3's tests landed DISABLED_
-  (42cb9e2: AnExecOverKeysOfSeveralShardsCommitsWhole,
-  AWrongTypeInsideAnExecOverSeveralShardsKeepsTheRest,
-  AScriptOverSeveralShardsCommitsWholeOrNothing) and 2.10's (948afd0),
-  all accepted.
-- **In progress, uncommitted in wt-durable (M5 step a):** tests
-  CommandAgreement.AStrictConnectionsWholeKeyspaceReadIsNotYetSupported
-  and CommandDatabases.SixteenByDefault (OneByDefault rewritten to the
-  ruling), and their code: `reads_whole_keyspace()` and the strict refusal
-  in `cluster_refusal_locked`, `databases` 16 in database.h,
-  mimir_node.cpp, the man page and LLMS.yaml. Not yet built: run red with
-  node-b holding only the tests, then green with the whole suite (the
-  default's change touches many tests). Then per-slot counts
-  (`Keyspace::slot_size`, kept in put/forget) and `scan(..., until)`,
-  tests in keyspace_keyspace_test.cpp. The README's YAML already says 16.
-- **Then, now unblocked:** pin Dannan develop f741e7bc, move Mimir's
-  change and read onto Registers with the slot function from the root (red
-  first), then transact() for EXEC and multi-key EVAL, enabling 42cb9e2's
-  tests. Order accepted by the coordinating session: M5 (a), then
-  Registers, then M5 (b) to (d). The combined Dannan asks went to it on
-  2026-12-14: for 0.16.0 the guarded change merged with M2's read
-  condition, and AppliedWindow 5(a); not blocking 0.3.0 are M4 5(c),
-  widen in place, the fn lifetime and 5(d) (reported). Ranked by the
-  coordinating session behind names(): Dannan 0.16.0 takes the guarded
-  change, AppliedWindow 5(a) with the 5(c) guarantee beside it, and the
-  fn lifetime rule; 0.17.0 widen in place and the grouped acceptor queue
-  (Dagda's group-commit the other half); the 4096-name gaps stay against
-  "transactions of any size". Mimir 0.3.0 waits on Dannan 0.16.0 for
-  these; until then their tests are DISABLED_, each seen red once.
-  Compatibility (Dannan, via the coordinating session): the guarded
-  change is refused at the proposer unless every acceptor advertises it,
-  so Mimir guards only on an all-0.16.0 cluster; AppliedWindow's new
-  encoding is opt-in at construction (0.15.0's the default), switched on
-  only once every node runs 0.16.0, and said so in the upgrade notes.
-  New tests named
-  there go into the refreshed designs: AWriteRacingAFlushIsAppliedOnce,
-  AScriptReadingManyKeysAndWritingOneCommits,
-  AWideningScriptIsNotStarvedByOlderTransactions,
-  AClosedConnectionsTransactionNeverTouchesItsState. Still owed: M2, M3,
-  M4 refreshed against wt-durable and Dannan develop, re-expressed on
-  Registers.
+- **In progress (feature/durable-store, wt-durable, last commit 948afd0;
+  M5 step a uncommitted):** the strict refusal of KEYS, SCAN, DBSIZE and
+  RANDOMKEY (`reads_whole_keyspace()`, `cluster_refusal_locked`),
+  `databases` 16 by default (database.h, mimir_node.cpp, man page,
+  LLMS.yaml, CHANGELOG), `Keyspace::slot_size` (per-slot counts kept in
+  put, forget and clear) and `scan(..., until)`. Red seen on node-b: 4
+  failed (AStrictConnectionsWholeKeyspaceReadIsNotYetSupported,
+  SixteenByDefault, CountEachSlotsKeysThroughPutEraseRenameAndExpiry,
+  ScanStopsAtTheGivenEndPositionAndResumesInTheNextShard), 49 passed.
+  The green whole-suite run hung twice (node-b, then node-a for three
+  hours, its claim reclaimed): Server.MigrateMovesKeysToAnotherServer
+  migrated to db 9, valid with 16 databases, and the test client's read
+  waited without a deadline, since SO_RCVTIMEO does not bound asio's
+  blocking read. Fixed, uncommitted: db 16 in the test; server_test's
+  and differential_test's clients now wait on asio's own five seconds.
+  Next: the whole suite green once; commit step (a) with the red and
+  green counts; then the client-deadline fix as its own commit (it is a
+  fix, not M5).
+- **Also uncommitted, its own commit after (a):**
+  ClusterMigrate.DISABLED_MigrateAnswersAnErrorWhenRemovingTheMovedKeyFails
+  in command_applied_once_test.cpp (the M3 MIGRATE bug, OK set at
+  database.cpp:2765 before the removals decide), to be seen red once
+  with disabled tests run.
+- **Then:** pin Dannan develop 55d5d18c or later (slot function f741e7bc
+  and Registers::names), move Mimir's change and read onto Registers
+  with the slot function from the composition root (red first), then
+  transact() for EXEC and multi-key EVAL, enabling 42cb9e2's tests; lift
+  the strict whole-keyspace refusal on names(), enabling
+  AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; tell tomcully.com
+  when transact() lands. Then M5 (b) to (d). Order accepted by the
+  coordinating session.
 - **M5 (build/designs/m5-keyspace-view.md, accepted), each step test
-  first.** In order:
-  (a) local: a strict connection's four refused (ruling 3 above),
-  `databases` 16 by default (2.9), per-slot counts and `Keyspace::scan`
-  with an end position (2.4, 2.5); (b) onto Dannan's notices and
-  anti-entropy (2.2), the section 6 intent handling moving with them;
-  (c) the `keyspace_page` route, remote shards and peers instead of
-  LOADING (2.3, 2.5, 2.7, 2.8), with its fuzz target and the KEYS over
-  more than 1024 keys test; (d) the overlay inside a writing EXEC (2.10),
-  which enables 948afd0's plain tests and removes 3171e5f's refusal for
-  plain connections. `docs/compatibility.md` is untracked in the main
-  tree and not this session's; the strict gap is recorded in
-  docs/overview.md and LLMS.yaml until it is tracked.
-- **Waiting on others:** Dannan 0.16.0 (the 64 MiB fix and Mimir's
-  size-scaled deadline; the Registers slot function, early on Dannan's
-  develop, for transactions); Dagda 0.9.0 (DurableStore; keep() fsynced on this
-  node); the damage-report ask to Dannan and Dagda, in the coordinating
-  session's batch with the four designs.
+  first:** (a) above; (b) onto Dannan's notices and anti-entropy (2.2),
+  the section 6 intent handling moving with them, `cluster.anti_entropy`
+  30 s; (c) the `keyspace_page` route, remote shards and peers instead of
+  LOADING (2.3, 2.5, 2.7, 2.8), its fuzz target, the KEYS over more than
+  1024 keys test; (d) the overlay inside a writing EXEC (2.10), enabling
+  948afd0's plain tests and removing 3171e5f's refusal for plain
+  connections. Section 7 is a known gap until (d) (overview, LLMS.yaml).
+- **Owed to the coordinating session:** M2, M3, M4 refreshed against
+  wt-durable and Dannan develop, re-expressed on Registers, carrying
+  every ruling and answer in Decisions (2026-12-14): the one-slot guard
+  split, M3's lazy-plus-periodic cleanup with bounded passes, the held
+  transaction parts with their txn_state() fallback, and the tests named
+  there (AWriteRacingAFlushIsAppliedOnce,
+  AWriteLandingAfterTheFlushAndItsFirstSweepIsReclaimed,
+  AKeyOfANewerGenerationSeenBeforeItsTableIsKept,
+  AScriptReadingManyKeysAndWritingOneCommits,
+  AScriptReadingManyKeysAcrossShardsAndWritingOneCommits,
+  AWritingExecOverSeveralShardsIsNeverSeenTornByAPlainRead plus one
+  dropping a part's notice, AWideningScriptIsNotStarvedByOlderTransactions,
+  AClosedConnectionsTransactionNeverTouchesItsState). Line references
+  refreshed after step (a) is committed.
+- **Waiting on others:** Dannan 0.16.0 (the guarded change with the
+  intent condition, AppliedWindow 5(a) with 5(c), the fn lifetime rule,
+  orphan-adoption notices, transaction id and count in part notices, the
+  64 MiB fix and the size-scaled deadline); Mimir 0.3.0 waits on it.
+  Dannan 0.17.0: widen in place, the grouped acceptor queue. Dagda 0.9.0
+  (DurableStore). Build servers: node-b went down mid-run 2026-12-14
+  (board note posted).
 
 - **0.2.3 is dropped and gone (the maintainer, 2026-12-13: "Drop is
   completely.").** Tag deleted on both remotes; the staged debs are in
@@ -609,6 +583,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-14, this session: a test client's every read has a deadline
+  on asio's own clock.** SO_RCVTIMEO does not bound asio's blocking read
+  (it polls again without limit), so a reply shorter than expected hung
+  the whole suite for hours on a shared build server instead of failing
+  one test. server_test's and differential_test's clients now read
+  asynchronously with io_context::run_for(5 s) and cancel; no client in
+  the tests may block on a socket without such a deadline.
 - **2026-12-14, Dannan's slot function landed: develop f741e7bc.**
   `agree::Registers(agreement, space, time, TxnClock clock = {},
   Registers::SlotFn slot = slot_of)`, SlotFn =
