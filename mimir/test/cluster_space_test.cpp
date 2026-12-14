@@ -963,6 +963,83 @@ TEST(ClusterDatabase, ANodeCatchingUpConfirmsTheKeysOfAScriptAndATransaction) {
   EXPECT_TRUE(exec == "*1\r\n$1\r\nw\r\n" || exec.starts_with("-LOADING ")) << exec;
 }
 
+// A key in a shard other than `key`'s.
+std::string apart_from(const std::string& key) {
+  for (int i = 0;; ++i)
+    if (auto other = key + ":" + std::to_string(i); shard_of(other, shards) != shard_of(key, shards)) return other;
+}
+
+// The tests below marked DISABLED_ wait on transact() (Dannan 0.16.0) and are
+// enabled in the commit that moves EXEC and EVAL onto it.
+
+// An EXEC that writes keys of several shards is one transaction (the
+// transactions addendum, section 2): every key or none, on every node.
+TEST(ClusterDatabase, DISABLED_AnExecOverKeysOfSeveralShardsCommitsWhole) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto other = apart_from("a");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", "a", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"SADD", other, "m"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*2\r\n+OK\r\n:1\r\n");
+  for (size_t node = 0; node < 3; ++node) {
+    EXPECT_TRUE(cluster.eventually(node, {"GET", "a"}, "$1\r\n1\r\n")) << node;
+    EXPECT_TRUE(cluster.eventually(node, {"SISMEMBER", other, "m"}, ":1\r\n")) << node;
+  }
+}
+
+// A command error inside the EXEC is Valkey's: its reply holds the error and
+// the other commands still apply (section 2).
+TEST(ClusterDatabase, DISABLED_AWrongTypeInsideAnExecOverSeveralShardsKeepsTheRest) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto other = apart_from("s");
+  ASSERT_EQ(cluster.run(0, {"SET", "s", "x"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"SADD", "s", "m"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(0, {"SET", other, "2"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(0, {"EXEC"}), "*2\r\n-WRONGTYPE Operation against a key holding the wrong kind of value\r\n+OK\r\n");
+  for (size_t node = 0; node < 3; ++node) {
+    EXPECT_TRUE(cluster.eventually(node, {"GET", other}, "$1\r\n2\r\n")) << node;
+    EXPECT_TRUE(cluster.eventually(node, {"GET", "s"}, "$1\r\nx\r\n")) << node;
+  }
+}
+
+// A queue that failed to queue is refused before anything is proposed, and
+// writes nothing (section 2).
+TEST(ClusterDatabase, AnExecAbortOverSeveralShardsWritesNothing) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto other = apart_from("a");
+  EXPECT_EQ(cluster.run(0, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"SET", "a", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(0, {"SET", other}), "-ERR wrong number of arguments for 'set' command\r\n");
+  EXPECT_EQ(cluster.run(0, {"EXEC"}), "-EXECABORT Transaction discarded because of previous errors.\r\n");
+  EXPECT_EQ(cluster.run(0, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"EXISTS", "a", other}), ":0\r\n");
+}
+
+// A script declaring keys of several shards is one transaction (section 3):
+// its writes commit whole, and one that answers without writing (an owner
+// that differs) commits nothing and answers its reply.
+TEST(ClusterDatabase, DISABLED_AScriptOverSeveralShardsCommitsWholeOrNothing) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto batch = apart_from("lock");
+  const std::string owned = "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[2], ARGV[2]) return 1 end return 0";
+  ASSERT_EQ(cluster.run(0, {"SET", "lock", "A", "NX", "PX", "60000"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"EVAL", owned, "2", "lock", batch, "B", "from-b"}), ":0\r\n");
+  EXPECT_EQ(cluster.run(1, {"EVAL", owned, "2", "lock", batch, "A", "from-a"}), ":1\r\n");
+  for (size_t node = 0; node < 3; ++node) EXPECT_TRUE(cluster.eventually(node, {"GET", batch}, "$6\r\nfrom-a\r\n")) << node;
+  EXPECT_EQ(cluster.run(2, {"EVAL", owned, "2", "lock", batch, "B", "from-b"}), ":0\r\n");
+  EXPECT_EQ(cluster.run(2, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"GET", batch}), "$6\r\nfrom-a\r\n");
+}
+
 // A read of the whole view cannot be confirmed key by key, so it is refused
 // until the view is whole; what reads no key is served throughout.
 TEST(ClusterDatabase, ANodeCatchingUpRefusesAReadOfItsWholeView) {
