@@ -622,9 +622,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   old grep counted 165 refusals where there were 151 (0.2.2, 0.2.3 and
   since). Five categories: refusals, refused commands' events, checks of a
   refused write, undeclared script keys, anything else.
-- **2026-12-15, a guard must be seen red against the break it names**: the
-  strict-read guard's first form was green against its break, so it was
-  reworked until Mimir's own unknown path is what it exercises.
+- **2026-12-15, every gate log is copied off the Pi it ran on** (the
+  coordinating session): 0.2.3's gate log lived only on node-a and went
+  down with it. When a run ends its logs go to build/gate-results/ on the
+  Mac (or a second Pi), and the report names the path. Until node-a is
+  back, 0.2.2's per-block count (238 = 151, 5, 82) is the provisional base,
+  compared category by category; 0.2.3's recount follows as a three-way
+  comparison, with the reason for any category that differs.
+- **2026-12-15, a guard must be seen red against the break it names**, and
+  the runner refuses to build when the break fails to apply: the
+  strict-read guard ran green twice against a break that had silently not
+  applied (its anchor line occurred twice).
 - **2026-12-15, a value-less change never settles an unknown write**
   (Dannan's B tests, the coordinating session). Only a strict read or a
   change a majority accepts settles one; Mimir's retry goes through
