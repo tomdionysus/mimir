@@ -22,15 +22,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   COMPLETED). Accepted by the coordinating session. Differential set on
   it against Valkey 8.1.1: no reply newly differs from 2b2cd42's (only
   the random SPOP s moved between one node and three).
-- **Now (running):** the repin to Dannan develop efd28c4f, on node-c
-  (claim "repin", 3 cores; tree /root/mimir-work/dev16e, logs suite.log
-  and diff.log there; the command releases the claim). The build, the
-  whole suite once, then the Differential set once. Uncommitted in
-  wt-durable and in that run: the SPOP case in the notification script
-  now pops its own one-member set s4 (its s depended on the refused
-  SMOVE). On green: commit it as the repin, push, ids and the stable
-  counts to the coordinating session.
-- **Next: the Differential knock-on isolation** (Decisions, 2026-12-15),
+- **Done:** the repin to Dannan develop efd28c4f, 377d706 (COMPLETED).
+- **Staged, uncommitted in wt-durable:** the red
+  `ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange`
+  (cluster_sim_test.cpp, SimNetwork holds). Whether a change whose function
+  returns its base unchanged still gets a majority accept is asked of
+  Dannan. If it does, the test is a guard; if not, Database::settled's
+  "applied already" answer is replaced by a strict read before the reply.
+  The code waits for that answer (the coordinating session, 2026-12-15).
+  It runs with the knock-on run.
+- **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
   its own commit after the repin, one run, counts split as ruling 35
   refusals (with their own events), checks of a refused write,
   undeclared script keys, anything else. Audit of 34374de's 237: 165

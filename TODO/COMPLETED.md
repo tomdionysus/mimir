@@ -4,6 +4,15 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-15: Mimir onto Dannan's Registers
 
+- **2026-12-15, 377d706 (feature/durable-store): repinned to Dannan
+  develop efd28c4f** (0.16.0 A: the AppliedWindow, one-slot guards). Suite
+  once on node-c: 546 ran, 512 passed, 34 skipped (the Differential set
+  runs apart), 12 disabled, as on 6f089d69. The notification script's SPOP
+  pops its own set (its s hung on a refused SMOVE, so the pick was random).
+  Differential set once against Valkey 8.1.1: 236 differing replies on one
+  node and on three (165 ruling 35, 4 undeclared script keys, 67 others),
+  down from 237 and 238 by that case's reply and events alone (the logs
+  diffed). Accepted by the coordinating session's plan.
 - **2026-12-15, 34374de (feature/durable-store): a read-only EXEC's
   watches checked against a majority.** Such an EXEC reads every watched
   key from a majority (any database) before its queue: nil unless each
