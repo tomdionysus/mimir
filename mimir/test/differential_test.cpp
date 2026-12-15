@@ -1465,7 +1465,10 @@ TEST_F(Differential, NotificationsCollections) {
                                   {"SREM", "s", "zz"},
                                   {"SMOVE", "s", "s2", "b"},
                                   {"SMOVE", "s", "s2", "zz"},
-                                  {"SPOP", "s"},
+                                  // Its own one-member set: s depends on the SMOVE above, which Mimir refuses
+                                  // under ruling 35, and a pop from what remains would be chosen at random.
+                                  {"SADD", "s4", "c"},
+                                  {"SPOP", "s4"},
                                   {"SADD", "s3", "a", "b"},
                                   {"SINTERSTORE", "sd", "s2", "s3"},
                                   {"SUNIONSTORE", "sd", "s2", "s3"},
