@@ -631,6 +631,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   plain read elsewhere, closed if transact's notices carry the id and
   part list (asked), test
   AWritingExecOverSeveralShardsIsNeverSeenTornByAPlainRead, DISABLED_.
+- **2026-12-15, the read-only EXEC defect (case e), fix approved by the
+  coordinating session, after the Registers commit, red first.** Found:
+  a read-only EXEC checks watches locally only (database.cpp:2579), so a
+  watched key changed on another node and not yet applied here goes
+  unseen. Condition: for every watched key, the local write count at the
+  read equals the WATCH-time count and equals a majority re-read made
+  after the reads; any difference answers nil; a local count behind
+  waits for apply within the call's deadline, never answers stale. Red
+  tests: AReadOnlyExecSeesAWatchedKeyChangedOnAnotherNode, and a lagging
+  replica where WATCH saw a newer count than the local apply. Multi-shard
+  e stays on 0.16.0's guards with transact().
 - **2026-12-15, Dannan: registers have no TTL; changed_at floors after a
   forget.** Key expiry stays Mimir's, in its record (a change stamps
   changed_at, so a guard sees it). An expiry passing with no write moves
