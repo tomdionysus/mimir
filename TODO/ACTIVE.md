@@ -18,8 +18,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   against Dannan develop 6f089d69: 544 ran, 510 passed, 34 skipped,
   12 disabled; Cluster* with disabled run 68/60, the 8 failures all
   DISABLED_). The branch builds only against Dannan develop until 0.16.0.
-- **Now:** the read-only EXEC fix (Decisions, 2026-12-15): code and two
-  red tests written in wt-durable, red run in flight on node-b.
+- **Now:** the read-only EXEC fix (Decisions, 2026-12-15), uncommitted in
+  wt-durable (database.cpp/.h, cluster_space_test.cpp). A read-only EXEC
+  with strict watches goes through read_strictly with its watched keys
+  (now Agreements::Name, any database): nil unless each majority serial
+  equals the WATCH's and no later local version; the majority's record is
+  installed, the session's watch_touched kept, existed taken from the
+  record's payload (so an expiry since WATCH still aborts). Red seen on
+  node-b: AReadOnlyExecSeesAWatchedKeyChangedOnAnotherNode and
+  AReadOnlyExecOnALaggingReplicaAnswersNoStaleValue both answered the
+  stale 1. First green: 390/391 on Cluster*:Command*:Transaction*, the
+  failure CommandTransactions.UnwatchAndFlushAndExpiry (existed came from
+  contains(), losing the expiry), fixed; rerun next, then the whole suite
+  once, commit, push, tell the coordinating session.
 - **Then, owed:** the M4 MemoryStore baseline once (rounds a second per
   node, many keys and one key, p50/p99, Valkey 8 reference), numbers,
   commit and Dannan hash to the coordinating session; a DISABLED_ test for
