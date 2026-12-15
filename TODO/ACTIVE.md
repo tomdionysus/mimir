@@ -44,7 +44,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   once about 3.5 rps each, then unknown outcome or a higher ballot promised
   (counter 356 on all three). Valkey 8.1.1 on node-c: 78431 and 76923 rps.
   Later comparisons run on this set or say why not.
-- **Finding, sent to the coordinating session (awaiting its answer):** one hot
+- **Now: per-register batching** (the coordinating session, 2026-12-15: accepted
+  as a liveness fault; conditions: each write keeps its operation id, reply
+  and exactly-once, and one joining a round told unknown is told unknown,
+  tested with 50 concurrent INCRs totalling 50; the queue per register
+  bounded in depth and bytes with a stated refusal, each queued write with
+  its own deadline; the many-keys rate profiled with perf on a Pi, once,
+  and where the time goes reported, not fixed; cross-node competition goes
+  to it after the batching numbers). Dannan develop has 8926159a, fc4f6da3
+  (registers.h ABI) and 6af45fb7; the pin stays efd28c4f until moved
+  deliberately, with the suite.
+- **The finding:** one hot
   key is a capability gap. Cause, proven in the code: Database::propose sends
   each write as its own Registers::change round, nothing queues or combines
   same-key writes on a node, so concurrent clients duel for one register.
