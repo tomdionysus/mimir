@@ -22,10 +22,33 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   COMPLETED). Accepted by the coordinating session. Differential set on
   it against Valkey 8.1.1: no reply newly differs from 2b2cd42's (only
   the random SPOP s moved between one node and three).
-- **Now:** repin feature/durable-store to Dannan develop efd28c4f (A, the
-  guarded change, one slot only): build, whole suite once, commit, ids
-  and counts to the coordinating session. Source staged on node-b in
-  /root/mimir-work/dev16/dannan-efd.
+- **Now (running):** the repin to Dannan develop efd28c4f, on node-c
+  (claim "repin", 3 cores; tree /root/mimir-work/dev16e, logs suite.log
+  and diff.log there; the command releases the claim). The build, the
+  whole suite once, then the Differential set once. Uncommitted in
+  wt-durable and in that run: the SPOP case in the notification script
+  now pops its own one-member set s4 (its s depended on the refused
+  SMOVE). On green: commit it as the repin, push, ids and the stable
+  counts to the coordinating session.
+- **Next: the Differential knock-on isolation** (Decisions, 2026-12-15),
+  its own commit after the repin, one run, counts split as ruling 35
+  refusals (with their own events), checks of a refused write,
+  undeclared script keys, anything else. Audit of 34374de's 237: 165
+  refusals (35 of them SetUp's FLUSHALL, one per case), 4 script keys,
+  68 others (about 28 a refused command's own events, about 15 refused
+  setups, about 30 reads checking a refused write's result). Work:
+  (2) refused setups get single-key setup: Lcs and Sort seeded by MSET,
+  EXPIRE/PEXPIRE/EXPIREAT on MSET's keys, TOUCH/TYPE r3 after RENAME,
+  LMPOP l3 after LMOVE; (3) SetUp resets both uncompared, then asserts
+  DBSIZE 0 in all 16 databases on both; (4) a read checking a refused
+  write is marked with the command it checks; the fixture records each
+  command name's last refusal and tags the failure "checks a refused
+  write" only if that command's last call in the case was refused,
+  else it counts as anything else; a refused command's missing events
+  tagged as the refusal's; tools/differential.sh counts the tags.
+  Found in the audit, to report: BLPOP, BLMPOP, BZPOPMAX, LMPOP and ZMPOP
+  over several keys are refused under ruling 35 though each writes one
+  key (they need guards on the other keys, so multi-slot guards).
 - **Then, in order (accepted by the coordinating session):** the M4
   MemoryStore baseline once (rounds a second per node, many keys and one
   key, p50/p99, Valkey 8 reference; numbers, commit and Dannan hash to
@@ -578,6 +601,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-15, the Differential knock-ons (the coordinating session,
+  accepting this session's audit).** No count that moves between runs is
+  a gate figure: the SPOP case gets its own set. A reply that differs
+  only because an earlier refused command changed nothing is isolated
+  with its own setup; SetUp resets uncompared and asserts every database
+  empty on both servers (the 165 then drop by 35, the same refusal no
+  longer counted per case); a read that checks a refused write's result
+  stays, marked, and counts apart only if that command really was
+  refused earlier in the same run; a refused command's missing events
+  count with the refusals.
+- **2026-12-15, Dannan's B design reviewed (section 6 of its 0.16.0
+  design; passed to Dannan with the coordinating session's endorsement).**
+  The per-node done guarantee suffices for M4's release (only the issuing
+  node releases, in its next write of the key) and for M3's flush race
+  (late landers from any node are swept; an unknown write is resolved by
+  the writer's own strict read), given: a strict read counts as the later
+  act; the guarantee holds across epochs, tested; the fast path covered
+  by a red or excluded in words; the watermark per window's name; old
+  epochs' issuers reaped. Answers: watermark yes, Noted::released yes,
+  release() refused under v2 yes (Mimir on v3 from 0.3.0), both reds.
+  Owed in M4's design, with a test: an operation is registered open
+  before it takes its id.
 - **2026-12-15, Dannan's A (develop efd28c4f) has one-slot guards only
   (the coordinating session, accepting this session's evidence).** Every
   guard must lie in the changed name's slot; multi-slot guards are
