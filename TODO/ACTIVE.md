@@ -49,11 +49,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   once; writes a second, p50 and p99, refusals, the one key's final value
   against the requests; Valkey 8 on node-c alone for reference. Results,
   commit and Dannan hash (efd28c4f) to the coordinating session; logs to
-  build/gate-results/.
+  build/gate-results/. Progress: mimir-dev:bench built on node-c (image
+  c0d72ced, mimir-node at cd5d06a, Valkey 8.1.1) and loaded on node-b and
+  node-d, the same ID on all three; the runner is build/m4/m4.sh; 3 cores
+  held on node-b, node-c and node-d queued one after another (a session has
+  one wait at a time).
 - **Then, in order (accepted by the coordinating session):** the same-shard guarded EXEC, red first
   (an EXEC whose watched keys share the one written key's shard becomes
   Registers::change with one guard per watched key, the changed_at read
-  at WATCH; say how many of the 165 ruling 35 differences it removes); a
+  at WATCH; say how many of the 113 ruling 35 refusals it removes); a
   DISABLED_ test for a watched name forgotten between WATCH and EXEC.
   Cases c, d and f stay DISABLED_ until Dannan's multi-slot guards (its
   item 6); the coordinating session says when they land.
