@@ -57,28 +57,27 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
-- **Open, large transactions and values (2026-12-15):** Dannan will not carry
-  them (Decisions), so the 2026-12-13 ruling that Mimir builds no reference
-  layer no longer stands on anything. 0.3.0's plan meets Dannan's bounds in
-  three places, none built: an EXEC, EVAL or MSET whose new values together
-  pass one message (120 MiB by default) or max_value (256 MiB); one that
-  touches over 256 shards, possible only with `shards` above the default
-  256; and M3's flush and swap, one transact over every shard's copy, which
-  cannot run at all on such a cluster. Single values are not affected: 0.3.0
-  refuses one over the measured inline limit, at most 64 MiB. To settle with
-  the coordinating session and the maintainer: whether 0.3.0 ships with the
-  byte bound as a stated gap or waits for references into Dagda (which need
-  Dagda's collector to keep what a committed record refers to, unanswered);
-  the approach itself is ruled (Decisions, large values live in Dagda);
-  and how M3 works past 256 shards. Asked 2026-12-15.
-  Dannan's answer, the same day: max_names stays too, 4096 names a part,
-  4095 in the first, so a transaction of more keys than that in one shard is
-  a fourth place (about a million keys spread evenly at 256 shards, but 4095
-  in all at `shards: 1`). The 256-part bound is not structural: raising it
-  needs an advert from every replica and proof at thousands of parts,
-  neither designed. The maintainer was offered raising only the counts and
-  chose to drop it all, but was not told that the flushes and swap need it;
-  Dannan waits for the coordinating session before asking again.
+- **Large values: design settled, not to be built yet (2026-12-15).** They
+  go in Dagda, committed by reference (Decisions);
+  build/designs/large-objects-proposal.md has the design, what it waits on
+  (Dagda 0.8.6, DurableStore, its 0.9.0 majority commit; Dannan's forwarded
+  transactions) and what is still undesigned. Waiting on the maintainer's
+  go-ahead, and on their confirming scope and timing with Dagda.
+- **Open, 0.3.0 against Dannan's bounds (asked 2026-12-15):** with the
+  coordinating session and the maintainer. None of these is built.
+  - Whether 0.3.0 ships with the limits as a stated gap (recommended), large
+    values following in a later release. The limits: an EXEC, EVAL or MSET
+    whose new values pass one message (120 MiB by default) or 256 MiB, or
+    with over 4,096 names in one shard (4,095 in the first; so 4,095 in all
+    at `shards: 1`). A single value over the measured inline limit, at most
+    64 MiB, is refused.
+  - How a transaction over more than 256 shards works, possible only with
+    `shards` above the default 256: M3's flush and swap, one transact over
+    every shard's copy, cannot run at all there. Raising Dannan's part count
+    needs an advert from every replica and proof at thousands of parts,
+    neither designed. The maintainer dropped raising the counts without being
+    told that the flushes and swap need it; Dannan waits for the coordinating
+    session before asking again.
 - **With M2, not before:** when scripts widen onto undeclared keys, the docs
   state in the same change, as a known gap against Redis, that such a script
   can starve under contention until Dannan 0.17.0 widens in place. Today's
