@@ -625,6 +625,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   plain read elsewhere, closed if transact's notices carry the id and
   part list (asked), test
   AWritingExecOverSeveralShardsIsNeverSeenTornByAPlainRead, DISABLED_.
+- **2026-12-15, Dannan 0.16.0 carries widen-in-place, acceptor-queue
+  grouping and guards across several slots; there is no 0.17.0 (the
+  maintainer's ruling, through the coordinating session).** Mimir's
+  answer: multi-slot guards are not needed for WATCH's correctness (the
+  first-slot rule holds) but are for capability: a locked read part
+  rewrites the watched value and holds back other writers, where Redis
+  lets them through and aborts the EXEC, and many watched keys meet the
+  record bound. Mimir will use them, asking for guards in any number of
+  slots checked at the commit point, guard-only transactions, the intent
+  condition, no rewrite of guarded names, and a guard bound far above
+  the record bound. M4's numbers are not measured: the per-key cap today
+  is Mimir's own window (8.5/s, read from the code); a MemoryStore
+  baseline of rounds a second per node runs after the Registers move,
+  and the durable figure waits on Dagda 0.9.0.
 - **2026-12-14, guards in one slot per transaction (Dannan 0.16.0's
   form).** Mimir's answer to the coordinating session: no case needs
   guards in several slots for correctness. The dbtable copies change only
