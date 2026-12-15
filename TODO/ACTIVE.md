@@ -34,15 +34,27 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   only change_deltas commits with no accept, and Mimir never calls it (one
   write call, agreements.cpp:501). So no code change. The test is committed
   with the knock-on work after it is seen green, and red once against a
-  named break. Running on node-c (dev16e/guard-run.sh, log guard.log):
-  green on the real code, then red with build/guard-break.py applied (a
-  write whose outcome is unknown answers "applied" from its own last
-  computed result with no further round; Registers::change cannot be made
-  to commit without an accept, so the break skips the majority round
-  rather than reproducing a no-accept commit), then the source restored.
+  named break (build/guard-break.py, applied only on node-c's copy: a write
+  whose outcome is unknown answers "applied" from its own last computed
+  result with no further round). First run: green on both, so it guarded
+  nothing: the held accepts were dropped inside Dannan's 5 s deadline, so
+  Dannan's own retry committed and Mimir never saw unknown. Reworked
+  (accepted by the coordinating session): node 0's accepts and its
+  prepares to node 2 held from the start, 6 s of stepped time past
+  Dannan's deadline, then no reply allowed while no majority can accept,
+  then the accept holds dropped so Mimir's own retry must carry the write.
+  Rerun running on node-c (dev16e/guard2.log), green then red.
 - **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
-  being written in wt-durable (fixture tagging and SetUp reset done,
-  single-key setups done but LMPOP l3), its own commit after the repin, one run, counts split as ruling 35
+  written in wt-durable, not yet built: SetUp reset uncompared with
+  DBSIZE 0 asserted in 16 databases, single-key setups, CHECKS-REFUSED
+  marks, refused commands' events tagged, tools/differential.sh counting
+  per failure block in five categories, CONTRIBUTING describing it. Report
+  with the counts: 0.2.2's gate log (build/gate-results/lane-a, the one
+  surviving copy; 0.2.3's is on node-a, down, and was recorded identical
+  but for SPOP) recounted per block is 238 = 151 refusals, 5 script keys,
+  82 others; the last three-node run 236 = 151, 5, 80. Watch: SetUp's
+  DBSIZE check on a cluster node may race the readiness key's DEL in
+  database 15. Its own commit after the repin, one run, counts split as ruling 35
   refusals (with their own events), checks of a refused write,
   undeclared script keys, anything else. Audit of 34374de's 237: 165
   refusals (35 of them SetUp's FLUSHALL, one per case), 4 script keys,
@@ -612,6 +624,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-15, the Differential set is counted per failure, not per line**
+  (found writing the categories; the coordinating session asked for the
+  recount): a refusal whose diff is printed carries its text twice, so the
+  old grep counted 165 refusals where there were 151 (0.2.2, 0.2.3 and
+  since). Five categories: refusals, refused commands' events, checks of a
+  refused write, undeclared script keys, anything else.
+- **2026-12-15, a guard must be seen red against the break it names**: the
+  strict-read guard's first form was green against its break, so it was
+  reworked until Mimir's own unknown path is what it exercises.
 - **2026-12-15, a value-less change never settles an unknown write**
   (Dannan's B tests, the coordinating session). Only a strict read or a
   change a majority accepts settles one; Mimir's retry goes through
