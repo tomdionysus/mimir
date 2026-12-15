@@ -4,6 +4,15 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-14: M5 step (a), test client deadlines, the MIGRATE bug test
 
+- **2026-12-15, 2b2cd42 (feature/durable-store): Mimir's writes and reads
+  onto Dannan's Registers.** slot_of_name from the composition root;
+  notices to serving sets; recovery on genesis until M5 (b); Dannan pin
+  0.16.0. Red: ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
+  answered -CLUSTERDOWN. Green on node-b, Dannan develop 6f089d69: whole
+  suite 544 ran, 510 passed, 34 skipped (Differential), 12 disabled; four
+  DISABLED_ WATCH cases c to f seen red (c, d, f refused as multi-key
+  writes; e exposed the read-only EXEC defect).
+
 - feature/durable-store 45ef919: every read of the server and
   differential test clients has a five-second deadline on asio's clock
   (SO_RCVTIMEO does not bound asio's blocking read; a short reply hung

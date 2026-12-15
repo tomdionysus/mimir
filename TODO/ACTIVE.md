@@ -17,24 +17,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Now (feature/durable-store, wt-durable, last commit 319675e):**
   M5 step (a) landed (3262099), the test clients' read deadline
   (45ef919) and M3's MIGRATE bug test, DISABLED_ (319675e); all pushed.
-- **In progress, uncommitted in wt-durable: Mimir onto Registers.** Red
-  seen on node-b (dev16, Dannan develop 6f089d69): the new
-  ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
-  answered -CLUSTERDOWN "served by another replica set"; the other 4
-  ClusterSpace passed. Green code written, formatted and synced to dev16
-  (15 files: slot_of_name; Agreements takes Registers& from the root and
-  the three fixtures; change/read through it; notify() to serving();
-  recovery on genesis until M5 (b); cluster_store_test adapted to 0.16.0's
-  Call (silence, Unanswered); the pin, debian/control, README badge,
-  CONTRIBUTING, LLMS.yaml and CHANGELOG to 0.16.0). Also in the change:
-  the four DISABLED_ WATCH tests, cases c to f (coordinating session,
-  2026-12-15: each seen red, ready for the 0.16.0 pin). Running on node-b
-  (claim reg-green): `Cluster*` with disabled tests run, into
-  dev16/reg-green.log. Expected: the Registers test green, the WATCH
-  cases and the other transact() DISABLED_ red. Then: the whole suite
-  once (enabled only), commit on feature/durable-store, push both remotes,
-  COMPLETED.md entry with counts. Known gap, recorded in CHANGELOG: a
-  node outside a shard's set cannot change its keys until transact().
+- **Landed: Mimir onto Registers, 2b2cd42** (whole suite on node-b
+  against Dannan develop 6f089d69: 544 ran, 510 passed, 34 skipped,
+  12 disabled; Cluster* with disabled run 68/60, the 8 failures all
+  DISABLED_). The branch builds only against Dannan develop until 0.16.0.
+- **Now:** the read-only EXEC fix (Decisions, 2026-12-15), red first.
 - **Then, owed:** the M4 MemoryStore baseline once (rounds a second per
   node, many keys and one key, p50/p99, Valkey 8 reference), numbers,
   commit and Dannan hash to the coordinating session; a DISABLED_ test for
