@@ -18,7 +18,8 @@
 # founders on loopback, and talks to one node of it, a different node from
 # one case to the next: every command must work whichever node a client
 # talks to. A cluster is ready when a write through each node commits (the
-# key written and deleted in database 15, so no case sees it).
+# key written and deleted in database 15) and every node's view has seen
+# the last delete, so no case sees it.
 #
 # Prints each case's result and, at the end, the count of differing
 # commands. The full output is in <build directory>/differential.log
@@ -96,6 +97,20 @@ start_cluster() {
     done
     [ "$ready" -eq 1 ] || return 1
   done
+  # A plain read answers from the node's own view, which learns another
+  # node's commit a notice later: ready only once every node has seen the
+  # last probe's delete, or a case's first read could find it.
+  for i in $(seq 0 $((nodes - 1))); do
+    ready=0
+    for _ in $(seq 300); do
+      if [ "$(valkey-cli -p $((mimir_port + i)) -n 15 DBSIZE 2>/dev/null)" = 0 ]; then
+        ready=1
+        break
+      fi
+      sleep 0.2
+    done
+    [ "$ready" -eq 1 ] || return 1
+  done
 }
 
 cases=$("$tests" --gtest_list_tests --gtest_filter='Differential.*' | while read -r line; do
@@ -142,10 +157,26 @@ for name in $cases; do
   index=$((index + 1))
 done
 
-# Each differing reply is one GoogleTest "Failure"; those refused by ruling 35
-# (several keys) or ruling 36 (a script's undeclared key) are counted apart.
-differing=$(grep -c ': Failure$' "$log" || true)
-ruling35=$(grep -c 'Mimir refuses until Dannan' "$log" || true)
-ruling36=$(grep -c 'must declare it' "$log" || true)
+# Each difference is one GoogleTest "Failure", sorted into one category by
+# what its block says: a ruling 35 refusal (several keys); the missing
+# events of a refused command; a read placed to check a write that was
+# refused (the test tags it only when that write's last call was refused);
+# a script's undeclared key (ruling 36); anything else.
+read -r differing ruling35 events checks ruling36 other < <(awk '
+  function close_block() {
+    if (!open) return
+    if (block ~ /Mimir refuses until Dannan/) r35++
+    else if (block ~ /\[events of a refused command\]/) ev++
+    else if (block ~ /\[checks a refused write: /) ck++
+    else if (block ~ /must declare it|this command names another/) r36++
+    else ot++
+    open = 0
+  }
+  / Failure$/ { close_block(); open = 1; block = ""; n++; next }
+  /^\[/ { close_block(); next }
+  open { block = block "\n" $0 }
+  END { close_block(); print n + 0, r35 + 0, ev + 0, ck + 0, r36 + 0, ot + 0 }
+' "$log")
 echo "cases: $passed passed, $failed failed"
-echo "differing replies: $differing ($ruling35 ruling 35 refusals, $ruling36 undeclared script keys; log: $log)"
+echo "differing: $differing: $ruling35 ruling 35 refusals, $events events of a refused command, $checks checks of a refused write," \
+  "$ruling36 undeclared script keys, $other anything else (log: $log)"

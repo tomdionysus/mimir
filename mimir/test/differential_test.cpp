@@ -25,10 +25,13 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/read.hpp>
 #include <boost/asio/write.hpp>
+#include <cctype>
 #include <cstdlib>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -135,6 +138,52 @@ class Client {
   std::string _buffer;
 };
 
+// Ruling 35's refusal, and a script's refusal to write a key it did not
+// declare (or that names another shard's key): the refusals
+// tools/differential.sh counts by name.
+constexpr std::string_view refused_marker = "Mimir refuses until Dannan";
+constexpr std::string_view undeclared_markers[] = {"must declare it", "this command names another"};
+
+bool refused(const std::string& reply) {
+  if (reply.find(refused_marker) != std::string::npos) return true;
+  for (const auto marker : undeclared_markers)
+    if (reply.find(marker) != std::string::npos) return true;
+  return false;
+}
+
+// Each command's last reply from Mimir, as refused or not, within one case.
+using Refusals = std::map<std::string, bool>;
+
+std::string upper(std::string text) {
+  for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  return text;
+}
+
+// A read placed only to check a write's result is written
+// {"CHECKS-REFUSED", "<WRITE>", ...the read}: compared as the read alone,
+// its failure tagged "checks a refused write: <WRITE>" only if that write's
+// last call in this case was refused. Otherwise it counts as any other
+// difference. `args` is rewritten to the read; the tag is returned.
+std::string checked_tag(std::vector<std::string>& args, const Refusals& refusals) {
+  if (args.size() < 3 || args[0] != "CHECKS-REFUSED") return {};
+  const std::string write = upper(args[1]);
+  args.erase(args.begin(), args.begin() + 2);
+  const auto found = refusals.find(write);
+  return found != refusals.end() && found->second ? " [checks a refused write: " + write + "]" : std::string();
+}
+
+// Sends `args` to both and expects the same reply, noting whether Mimir
+// refused it.
+void compare(Client& mimir, Client& valkey, std::vector<std::string> args, Refusals& refusals) {
+  const std::string tag = checked_tag(args, refusals);
+  const std::string expected = valkey.call(args);
+  const std::string got = mimir.call(args);
+  refusals[upper(args[0])] = refused(got);
+  std::string shown;
+  for (const auto& arg : args) shown += arg + " ";
+  EXPECT_EQ(got, expected) << shown << tag;
+}
+
 class Differential : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -145,34 +194,33 @@ class Differential : public ::testing::Test {
     _valkey_port = *valkey_port;
     _mimir.emplace(*mimir_port);
     _valkey.emplace(*valkey_port);
-    same({"FLUSHALL"});
+    // Reset, not compared: ruling 35 refuses Mimir's FLUSHALL, and counted
+    // once per case it would be one refusal counted 35 times. Each case
+    // starts on a fresh Mimir node (tools/differential.sh), so both must
+    // then be empty, every database of them.
+    both({"FLUSHALL"});
+    for (int db = 0; db < 16; ++db) {
+      both({"SELECT", std::to_string(db)});
+      ASSERT_EQ(_mimir->call({"DBSIZE"}), ":0\r\n") << "Mimir's database " << db << " is not empty";
+      ASSERT_EQ(_valkey->call({"DBSIZE"}), ":0\r\n") << "Valkey's database " << db << " is not empty";
+    }
+    both({"SELECT", "0"});
   }
 
   // A second pair of connections, one to each, compared the same way.
   struct Pair {
     Client mimir;
     Client valkey;
-    void same(const std::vector<std::string>& args) {
-      const std::string expected = valkey.call(args);
-      const std::string got = mimir.call(args);
-      std::string shown;
-      for (const auto& arg : args) shown += arg + " ";
-      EXPECT_EQ(got, expected) << shown;
-    }
+    Refusals* refusals;
+    void same(const std::vector<std::string>& args) { compare(mimir, valkey, args, *refusals); }
     void script(const std::vector<std::vector<std::string>>& commands) {
       for (const auto& args : commands) same(args);
     }
   };
-  Pair pair() { return Pair{Client(_mimir_port), Client(_valkey_port)}; }
+  Pair pair() { return Pair{Client(_mimir_port), Client(_valkey_port), &_refusals}; }
 
   // Sends `args` to both and expects the same reply.
-  void same(const std::vector<std::string>& args) {
-    const std::string valkey = _valkey->call(args);
-    const std::string mimir = _mimir->call(args);
-    std::string shown;
-    for (const auto& arg : args) shown += arg + " ";
-    EXPECT_EQ(mimir, valkey) << shown;
-  }
+  void same(const std::vector<std::string>& args) { compare(*_mimir, *_valkey, args, _refusals); }
   // Sends `args` to both and compares nothing.
   void both(const std::vector<std::string>& args) {
     _valkey->call(args);
@@ -184,6 +232,7 @@ class Differential : public ::testing::Test {
 
   std::optional<Client> _mimir;
   std::optional<Client> _valkey;
+  Refusals _refusals;
   uint16_t _mimir_port = 0;
   uint16_t _valkey_port = 0;
 };
@@ -213,7 +262,7 @@ TEST_F(Differential, Strings) {
       {"GETDEL", "a"},
       {"MSET", "a", "1", "b", "2"},
       {"MSET", "a", "1", "b"},
-      {"MGET", "a", "b", "c"},
+      {"CHECKS-REFUSED", "MSET", "MGET", "a", "b", "c"},
       {"MSETNX", "a", "1", "c", "2"},
       {"MSETNX", "c", "1", "d", "2"},
       {"INCR", "n"},
@@ -300,7 +349,7 @@ TEST_F(Differential, Keys) {
       {"MOVE", "d", "0"},
       {"MOVE", "x", "99"},
       {"SWAPDB", "0", "2"},
-      {"EXISTS", "d"},
+      {"CHECKS-REFUSED", "SWAPDB", "EXISTS", "d"},
       {"SWAPDB", "0", "2"},
       {"SWAPDB", "x", "1"},
       {"SWAPDB", "0", "99"},
@@ -312,7 +361,7 @@ TEST_F(Differential, Keys) {
       {"SELECT", "0"},
       {"CONFIG", "GET", "databases"},
       {"DEL", "c", "d", "e", "nosuch"},
-      {"DBSIZE"},
+      {"CHECKS-REFUSED", "DEL", "DBSIZE"},
       {"SCAN", "x"},
       {"SCAN", "0", "COUNT", "0"},
       {"SCAN", "0", "TYPE", "foo"},
@@ -320,7 +369,7 @@ TEST_F(Differential, Keys) {
       {"KEYS", "nomatch*"},
       {"FLUSHDB", "BOGUS"},
       {"FLUSHALL"},
-      {"RANDOMKEY"},
+      {"CHECKS-REFUSED", "FLUSHALL", "RANDOMKEY"},
   });
 }
 
@@ -369,11 +418,11 @@ TEST_F(Differential, Lists) {
       {"LMOVE", "m", "m", "LEFT", "RIGHT"},
       {"LMOVE", "m", "n", "UP", "LEFT"},
       {"RPOPLPUSH", "m", "n"},
-      {"LRANGE", "n", "0", "-1"},
+      {"CHECKS-REFUSED", "RPOPLPUSH", "LRANGE", "n", "0", "-1"},
       {"SET", "s", "v"},
       {"LMOVE", "m", "s", "LEFT", "LEFT"},
       {"LPUSH", "s", "x"},
-      {"GET", "n"},
+      {"CHECKS-REFUSED", "RPOPLPUSH", "GET", "n"},
       {"LMPOP", "2", "nosuch", "n", "LEFT", "COUNT", "10"},
       {"LMPOP", "2", "nosuch", "n", "LEFT"},
       {"LMPOP", "0", "n", "LEFT"},
@@ -468,11 +517,11 @@ TEST_F(Differential, Sets) {
       {"SINTER", "a", "b"},
       {"SINTER", "a", "nosuch"},
       {"SINTERSTORE", "d", "a", "b"},
-      {"SMEMBERS", "d"},
+      {"CHECKS-REFUSED", "SINTERSTORE", "SMEMBERS", "d"},
       {"SUNIONSTORE", "d", "a", "b"},
-      {"SMEMBERS", "d"},
+      {"CHECKS-REFUSED", "SUNIONSTORE", "SMEMBERS", "d"},
       {"SDIFFSTORE", "d", "a", "b"},
-      {"SMEMBERS", "d"},
+      {"CHECKS-REFUSED", "SDIFFSTORE", "SMEMBERS", "d"},
       {"SDIFFSTORE", "d", "b", "b"},
       {"EXISTS", "d"},
       {"SINTERCARD", "2", "a", "b"},
@@ -483,7 +532,7 @@ TEST_F(Differential, Sets) {
       {"SMOVE", "a", "c", "1"},
       {"SMOVE", "a", "c", "nope"},
       {"SMOVE", "a", "a", "2"},
-      {"SMEMBERS", "c"},
+      {"CHECKS-REFUSED", "SMOVE", "SMEMBERS", "c"},
       {"SSCAN", "words", "0"},
       {"SSCAN", "words", "0", "MATCH", "p*"},
       {"SSCAN", "words", "x"},
@@ -492,7 +541,7 @@ TEST_F(Differential, Sets) {
       {"SINTER", "a", "s"},
       {"SMOVE", "a", "s", "2"},
       {"SUNIONSTORE", "s", "b"},
-      {"TYPE", "s"},
+      {"CHECKS-REFUSED", "SUNIONSTORE", "TYPE", "s"},
       {"DBSIZE"},
   });
 }
@@ -565,7 +614,7 @@ TEST_F(Differential, SortedSets) {
       {"ZINTER", "2", "a", "b", "WEIGHTS", "2", "3", "WITHSCORES"},
       {"ZDIFF", "2", "b", "a", "WITHSCORES"},
       {"ZUNIONSTORE", "out", "2", "a", "b", "WEIGHTS", "2", "3"},
-      {"ZRANGE", "out", "0", "-1", "WITHSCORES"},
+      {"CHECKS-REFUSED", "ZUNIONSTORE", "ZRANGE", "out", "0", "-1", "WITHSCORES"},
       {"ZINTERSTORE", "out", "2", "a", "b", "AGGREGATE", "MIN"},
       {"ZDIFFSTORE", "out", "2", "a", "b"},
       {"EXISTS", "out"},
@@ -577,7 +626,7 @@ TEST_F(Differential, SortedSets) {
       {"ZMPOP", "2", "nosuch", "b", "MAX", "COUNT", "2"},
       {"ZMPOP", "1", "nosuch", "MIN"},
       {"ZRANGESTORE", "dst", "b", "0", "0"},
-      {"ZRANGE", "dst", "0", "-1", "WITHSCORES"},
+      {"CHECKS-REFUSED", "ZRANGESTORE", "ZRANGE", "dst", "0", "-1", "WITHSCORES"},
       {"ZRANDMEMBER", "nosuch"},
       {"ZRANDMEMBER", "nosuch", "2"},
       {"ZRANDMEMBER", "a", "10", "WITHSCORES"},
@@ -588,7 +637,11 @@ TEST_F(Differential, SortedSets) {
       {"ZUNION", "2", "a", "s"},
   });
   both({"HELLO", "3"});
-  script({{"ZRANGE", "a", "0", "-1", "WITHSCORES"}, {"ZSCORE", "a", "one"}, {"ZPOPMIN", "a"}, {"ZPOPMIN", "a", "1"}, {"ZRANK", "b", "two", "WITHSCORE"}});
+  script({{"ZRANGE", "a", "0", "-1", "WITHSCORES"},
+          {"ZSCORE", "a", "one"},
+          {"ZPOPMIN", "a"},
+          {"ZPOPMIN", "a", "1"},
+          {"CHECKS-REFUSED", "ZMPOP", "ZRANK", "b", "two", "WITHSCORE"}});
   both({"HELLO", "2"});
 }
 
@@ -646,11 +699,11 @@ TEST_F(Differential, Bitmaps) {
       {"BITPOS", "f", "2"},
       {"SET", "g", "abcdef"},
       {"BITOP", "AND", "d", "f", "g"},
-      {"GET", "d"},
+      {"CHECKS-REFUSED", "BITOP", "GET", "d"},
       {"BITOP", "XOR", "d", "f", "g", "nosuch"},
-      {"GET", "d"},
+      {"CHECKS-REFUSED", "BITOP", "GET", "d"},
       {"BITOP", "NOT", "d", "f"},
-      {"GET", "d"},
+      {"CHECKS-REFUSED", "BITOP", "GET", "d"},
       {"BITOP", "NOT", "d", "f", "g"},
       {"BITOP", "NAND", "d", "f"},
       {"BITOP", "OR", "d", "nosuch"},
@@ -692,7 +745,7 @@ TEST_F(Differential, HyperLogLog) {
       {"PFADD", "h2", "a", "b", "c", "foo"},
       {"PFCOUNT", "h1", "h2"},
       {"PFMERGE", "h3", "h1", "h2"},
-      {"PFCOUNT", "h3"},
+      {"CHECKS-REFUSED", "PFMERGE", "PFCOUNT", "h3"},
       {"PFMERGE", "made"},
       {"PFCOUNT", "made"},
       {"SET", "s", "plain"},
@@ -714,7 +767,7 @@ TEST_F(Differential, HyperLogLog) {
   same(other);
   same({"PFCOUNT", "big", "other"});
   same({"PFMERGE", "both", "big", "other"});
-  same({"PFCOUNT", "both"});
+  same({"CHECKS-REFUSED", "PFMERGE", "PFCOUNT", "both"});
   // A dense value's bytes are the format's alone, so they match too.
   same({"GET", "big"});
 }
@@ -1321,17 +1374,24 @@ void notifications_script(const std::string& flags, const std::vector<std::vecto
   // Markers go on their own connections, so a command in MULTI does not queue them.
   Client mimir_marker(*port_from("MIMIR_DIFF_MIMIR_PORT"));
   Client valkey_marker(*port_from("MIMIR_DIFF_VALKEY_PORT"));
-  for (const auto& args : commands) {
-    std::string shown;
-    for (const auto& arg : args) shown += arg + " ";
+  Refusals refusals;
+  for (auto args : commands) {
     if (args[0] == "SLEEP") {
       usleep(static_cast<useconds_t>(std::stoi(args[1]) * 1000));
       continue;
     }
-    EXPECT_EQ(mimir.call(args), valkey.call(args)) << shown;
+    const std::string tag = checked_tag(args, refusals);
+    std::string shown;
+    for (const auto& arg : args) shown += arg + " ";
+    const std::string expected = valkey.call(args);
+    const std::string got = mimir.call(args);
+    const bool was_refused = refused(got);
+    refusals[upper(args[0])] = was_refused;
+    EXPECT_EQ(got, expected) << shown << tag;
     mimir_marker.call({"PUBLISH", "marker", "x"});
     valkey_marker.call({"PUBLISH", "marker", "x"});
-    EXPECT_EQ(mimir_events.until_marker(), valkey_events.until_marker()) << shown;
+    // A refused command raises none of its events: counted with the refusal.
+    EXPECT_EQ(mimir_events.until_marker(), valkey_events.until_marker()) << shown << (was_refused ? " [events of a refused command]" : tag);
   }
   mimir.call({"CONFIG", "SET", "notify-keyspace-events", ""});
   valkey.call({"CONFIG", "SET", "notify-keyspace-events", ""});
@@ -1393,6 +1453,10 @@ TEST_F(Differential, NotificationsGenericAndStrings) {
                                   {"EXPIRE", "a", "100", "NX"},
                                   {"PERSIST", "a"},
                                   {"PERSIST", "a"},
+                                  // Set key by key, so the expiries do not hang on the refused MSET.
+                                  {"SET", "m1", "1"},
+                                  {"SET", "m2", "2"},
+                                  {"SET", "m4", "2"},
                                   {"EXPIRE", "m1", "0"},
                                   {"PEXPIRE", "m2", "-5"},
                                   {"EXPIREAT", "m4", "1"},
@@ -1418,6 +1482,8 @@ TEST_F(Differential, NotificationsGenericAndStrings) {
                                   {"SET", "t3", "v", "PX", "1"},
                                   {"SLEEP", "30"},
                                   {"SET", "t3", "w"},
+                                  // Set alone, so TOUCH and TYPE do not hang on the refused RENAME.
+                                  {"SET", "r3", "v"},
                                   {"TOUCH", "r3"},
                                   {"TYPE", "r3"},
                                   {"SWAPDB", "0", "1"},
@@ -1444,7 +1510,10 @@ TEST_F(Differential, NotificationsCollections) {
                                   {"RPUSH", "l2", "a", "b"},
                                   {"LMOVE", "l2", "l3", "LEFT", "RIGHT"},
                                   {"RPOPLPUSH", "l2", "l3"},
-                                  {"LMPOP", "1", "l3", "LEFT", "COUNT", "5"},
+                                  // l3 holds only what the refused moves put there.
+                                  {"RPUSH", "l6", "a", "b"},
+                                  {"LMPOP", "1", "l6", "LEFT", "COUNT", "5"},
+                                  {"CHECKS-REFUSED", "RPOPLPUSH", "LMPOP", "1", "l3", "LEFT", "COUNT", "5"},
                                   {"RPUSH", "l4", "a"},
                                   {"BLPOP", "l4", "1"},
                                   {"RPUSH", "l5", "a", "b"},
@@ -1559,7 +1628,9 @@ std::string bulk_of(const std::string& reply) {
 
 TEST_F(Differential, Lcs) {
   script({
-      {"MSET", "key1", "ohmytext", "key2", "mynewtext"},
+      // Seeded key by key: ruling 35 refuses a write of several keys.
+      {"SET", "key1", "ohmytext"},
+      {"SET", "key2", "mynewtext"},
       {"LCS", "key1", "key2"},
       {"LCS", "key1", "key2", "LEN"},
       {"LCS", "key1", "key2", "IDX"},
@@ -1572,11 +1643,13 @@ TEST_F(Differential, Lcs) {
       {"LCS", "key1", "key2", "MINMATCHLEN", "x"},
       {"LCS", "key1", "nosuch"},
       {"LCS", "nosuch", "nosuch", "IDX"},
-      {"MSET", "a", "ACCGGTCGAGTGCGCGGAAGCCGGCCGAA", "b", "GTCGTTCGGAATGCCGTTGCTCTGTAAA"},
+      {"SET", "a", "ACCGGTCGAGTGCGCGGAAGCCGGCCGAA"},
+      {"SET", "b", "GTCGTTCGGAATGCCGTTGCTCTGTAAA"},
       {"LCS", "a", "b"},
       {"LCS", "a", "b", "IDX", "WITHMATCHLEN"},
       {"LCS", "b", "a", "IDX", "MINMATCHLEN", "2"},
-      {"MSET", "same", "abcabc", "same2", "abcabc"},
+      {"SET", "same", "abcabc"},
+      {"SET", "same2", "abcabc"},
       {"LCS", "same", "same2", "IDX", "WITHMATCHLEN"},
       {"RPUSH", "list", "x"},
       {"LCS", "key1", "list"},
@@ -1653,9 +1726,9 @@ TEST_F(Differential, Geo) {
       {"GEORADIUS", "world", "15", "37", "1", "km", "ANY"},
       {"GEORADIUS", "world", "15", "37", "200", "km", "STORE", "out", "WITHDIST"},
       {"GEORADIUS", "world", "15", "37", "200", "km", "STORE", "out"},
-      {"ZRANGE", "out", "0", "-1", "WITHSCORES"},
+      {"CHECKS-REFUSED", "GEORADIUS", "ZRANGE", "out", "0", "-1", "WITHSCORES"},
       {"GEORADIUS", "world", "15", "37", "200", "km", "STOREDIST", "out"},
-      {"ZRANGE", "out", "0", "-1", "WITHSCORES"},
+      {"CHECKS-REFUSED", "GEORADIUS", "ZRANGE", "out", "0", "-1", "WITHSCORES"},
       {"GEORADIUS", "world", "15", "37", "0", "km", "STORE", "out"},
       {"EXISTS", "out"},
       {"GEORADIUS_RO", "world", "15", "37", "200", "km", "STORE", "out"},
@@ -1679,7 +1752,7 @@ TEST_F(Differential, Geo) {
       {"GEOSEARCH", "world", "FROMLONLAT", "15", "37", "BYRADIUS", "200", "km", "STORE", "x"},
       {"GEOSEARCH", "nokey", "FROMMEMBER", "x", "BYRADIUS", "200", "km"},
       {"GEOSEARCHSTORE", "out", "world", "FROMMEMBER", "Palermo", "BYRADIUS", "200", "km", "COUNT", "2", "ASC", "STOREDIST"},
-      {"ZRANGE", "out", "0", "-1", "WITHSCORES"},
+      {"CHECKS-REFUSED", "GEOSEARCHSTORE", "ZRANGE", "out", "0", "-1", "WITHSCORES"},
       {"GEOSEARCHSTORE", "out", "world", "FROMMEMBER", "Palermo", "BYRADIUS", "200", "km", "WITHDIST"},
       {"GEOSEARCHSTORE", "out", "nokey", "FROMLONLAT", "1", "1", "BYRADIUS", "200", "km"},
       {"EXISTS", "out"},
@@ -1709,7 +1782,13 @@ TEST_F(Differential, Sort) {
       {"SORT", "nosuch"},
       {"SORT", "nosuch", "STORE", "out"},
       {"RPUSH", "ids", "1", "2", "3", "4"},
-      {"MSET", "w_1", "30", "w_2", "10", "w_3", "20", "name_1", "one", "name_2", "two", "w_4", "x"},
+      // Seeded key by key: ruling 35 refuses a write of several keys.
+      {"SET", "w_1", "30"},
+      {"SET", "w_2", "10"},
+      {"SET", "w_3", "20"},
+      {"SET", "name_1", "one"},
+      {"SET", "name_2", "two"},
+      {"SET", "w_4", "x"},
       {"HSET", "h_1", "age", "5", "nick", "a"},
       {"HSET", "h_2", "age", "50"},
       {"HSET", "h_3", "age", "7", "nick", "c"},
@@ -1728,7 +1807,7 @@ TEST_F(Differential, Sort) {
       {"SORT", "ids", "BY", "w_*", "GET", "#", "STORE", "out"},
       {"LRANGE", "out", "0", "-1"},
       {"SORT", "ids", "BY", "nosort", "GET", "name_*", "STORE", "out2"},
-      {"LRANGE", "out2", "0", "-1"},
+      {"CHECKS-REFUSED", "SORT", "LRANGE", "out2", "0", "-1"},
       {"ZADD", "z", "1", "c", "2", "a", "3", "b"},
       {"SORT", "z", "ALPHA"},
       {"SORT", "z", "BY", "nosort"},
@@ -1738,7 +1817,7 @@ TEST_F(Differential, Sort) {
       {"SADD", "s", "c", "a", "b"},
       {"SORT", "s", "ALPHA"},
       {"SORT", "s", "BY", "nosort", "STORE", "out3"},
-      {"LRANGE", "out3", "0", "-1"},
+      {"CHECKS-REFUSED", "SORT", "LRANGE", "out3", "0", "-1"},
       {"EVAL", "return redis.call('SORT', KEYS[1], 'BY', 'nosort')", "1", "s"},
       {"SADD", "si", "5", "1", "3"},
       {"SORT", "si"},
@@ -2076,7 +2155,7 @@ TEST_F(Differential, AthenaSipScripts) {
       {"SMEMBERS", alice},
       {"EVAL", call_index, "2", alice, bob, "call-2@example.com", "1"},
       {"EVAL", call_index, "1", alice, "call-1@example.com", "0"},
-      {"SMEMBERS", alice},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", alice},
       // Presence: a delete of nothing touches only its record.
       {"EVAL", presence_delete, "1", record, "athena:index:presence:subscription:", "athena:index:presence-node:", "sub-1", "subscription:sub-1"},
       {"EVAL", presence_put, "1", record, record_json, "3600", "sub-1", "sip:alice@example.com", "node-a",

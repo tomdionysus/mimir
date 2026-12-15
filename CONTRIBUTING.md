@@ -90,7 +90,23 @@ The `Differential.*` cases send the same commands to Mimir and to a Valkey 8
 server on loopback and compare the replies byte for byte. `tools/differential.sh
 [build directory]` runs each case against a freshly started node (while
 multi-key writes are refused, a case cannot clear the node with `FLUSHALL`), and
-prints the count of differing replies. By hand:
+prints the count of differences, each GoogleTest failure once, in one of five
+categories:
+
+- a ruling 35 refusal (a write of several keys);
+- the events a refused command did not raise, refused under ruling 35 or for a
+  script's undeclared key (tagged by the notification cases);
+- a read placed to check a write that was refused (either way): written in a case as
+  `{"CHECKS-REFUSED", "<WRITE>", ...the read}`, and tagged only when that
+  write's last call in the case was refused, so a read that differs for any
+  other reason counts as anything else;
+- a script's undeclared key (ruling 36);
+- anything else.
+
+Counts are per failure, not per line: a refusal whose diff GoogleTest prints
+carries the refusal's text twice, so counting lines (as before 2026-12-15)
+over-counts refusals. By that old count 0.2.2 had 165 refusals; per failure it
+had 151. By hand:
 
 ```
 LC_ALL=C valkey-server --port 7379 --bind 127.0.0.1 --save "" --appendonly no --daemonize yes

@@ -26,6 +26,7 @@
 
 #include "dannan/agree/memory_store.h"
 #include "dannan/agree/registers.h"
+#include "dannan/net/routes.h"
 #include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/sim/history.h"
 #include "dannan/test/fixtures/sim/linearizable.h"
@@ -339,6 +340,112 @@ TEST(ClusterSim, CommandsFromEveryNodeStayLinearizableThroughASplit) {
     const auto failed = run(seed, 5, Faults::split, 40);
     ASSERT_FALSE(failed) << "seed " << seed << ": " << *failed;
   }
+}
+
+// M4's design, section 9: an unknown write is settled only by a strict read
+// or a change a majority accepts, never by a change that commits with no
+// accept. Node 0's INCRBY is accepted by node 0 alone (its accepts to the
+// others are held past Dannan's deadline, then lost), so Dannan answers
+// Mimir that its outcome is unknown. Mimir's next try's promises come from
+// nodes 0 and 1 only (node 2's are held), so it adopts the write and finds
+// its own id in the record. If Mimir answered the client from the try it
+// computed, or that next try committed the record unchanged without a
+// majority's accept, the client would be told ":1" while only node 0 holds
+// the write: a strict read by nodes 1 and 2 alone then finds nothing, or a
+// later proposer adopts the write again and applies it twice.
+TEST(ClusterAppliedOnce, AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange) {
+  constexpr size_t size = 3;
+  sim::World world(7);
+  sim::SimNodes nodes(world, size, sim::NetworkFaults{}, 50, 50, false);
+  std::vector<std::unique_ptr<Host>> hosts(size);
+  nodes.configure = [&](size_t, dannan::NodeConfig& config) {
+    config.agreement_genesis = nodes.ids();
+    config.agreement_slots = 8;
+  };
+  nodes.host = [&](size_t i, dannan::Node& node, bool) { hosts[i] = std::make_unique<Host>(world, node, true); };
+  struct Finally {
+    std::function<void()> then;
+    ~Finally() { then(); }
+  } finally{[&] {
+    for (size_t i = 0; i < size; ++i) {
+      if (!nodes.up(i)) continue;
+      nodes.node(i).stop();
+      world.io.restart();
+      while (world.io.poll_one() > 0) {
+      }
+      hosts[i].reset();
+    }
+  }};
+  nodes.start_all();
+  const auto ready = [&] {
+    for (size_t i = 0; i < size; ++i) {
+      size_t serving = 0;
+      for (const auto& record : nodes.node(i).context().nodes().active())
+        if (record.adverts.contains("mimir")) ++serving;
+      if (serving < size) return false;
+    }
+    return true;
+  };
+  ASSERT_TRUE(world.run_until(ready, 2'000'000)) << "the nodes never all advertised the space";
+  auto founded = std::make_shared<std::optional<bool>>();
+  hosts[0]->space.found(5000ms, [founded](dannan::agree::Outcome outcome) { *founded = outcome.committed; });
+  ASSERT_TRUE(world.run_until([&] { return founded->has_value(); }, 2'000'000) && **founded) << "the shards were not founded";
+
+  // A command on a node, strict reads on; its reply, once given.
+  std::vector<std::shared_ptr<Pending>> sessions;
+  const auto send = [&](size_t at, const std::vector<std::string>& args) {
+    auto op = std::make_shared<Pending>();
+    sessions.push_back(op);
+    auto& database = *hosts[at]->database;
+    op->session.id = database.next_client_id();
+    database.welcome(op->session);
+    std::string ignored;
+    database.execute(op->session, {"CLIENT", "STRICT", "ON"}, ignored);
+    auto got = std::make_shared<std::optional<std::string>>();
+    std::string out;
+    const auto executed = database.execute(op->session, args, out, [got](std::string bytes) { *got = std::move(bytes); });
+    if (!executed.wait) *got = out;
+    return got;
+  };
+  const auto ask = [&](size_t at, const std::vector<std::string>& args) -> std::string {
+    const auto got = send(at, args);
+    if (!world.run_until([&] { return got->has_value(); }, 4'000'000)) return "(no reply)";
+    return **got;
+  };
+
+  auto& network = nodes.network();
+  using Rule = sim::SimNetwork::HoldRule;
+  const auto request = sim::SimNetwork::Leg::request;
+  const size_t to_1 = network.hold(Rule{dannan::net::message::agree_accept, request, 0, 1});
+  const size_t to_2 = network.hold(Rule{dannan::net::message::agree_accept, request, 0, 2});
+  // Node 2's promises go unheard until the write has its answer.
+  const size_t promise_2 = network.hold(Rule{dannan::net::message::agree_prepare, request, 0, 2});
+  const uint64_t sent_ms = world.now_ms();
+  const auto told = send(0, {"INCRBY", "k", "1"});
+  ASSERT_TRUE(world.run_until([&] { return network.held(to_1) > 0 && network.held(to_2) > 0; }, 2'000'000)) << "the write's accepts were never sent";
+  // Past Dannan's deadline for one change (5 s): its outcome is unknown, and
+  // with no majority able to accept, nothing can be told yet.
+  world.run_until([&] { return world.now_ms() >= sent_ms + 6'000; }, 10'000'000);
+  ASSERT_GE(world.now_ms(), sent_ms + 6'000) << "the world stopped before Dannan's deadline";
+  EXPECT_FALSE(told->has_value()) << "told before a majority accepted the write: " << told->value_or("");
+  // Node 0 alone accepted it; what it sent the others is lost.
+  network.end(to_1);
+  network.end(to_2);
+  network.drop(to_1);
+  network.drop(to_2);
+  ASSERT_TRUE(world.run_until([&] { return told->has_value(); }, 8'000'000)) << "the write was never answered";
+  network.end(promise_2);
+  network.drop(promise_2);
+  ASSERT_EQ(**told, ":1\r\n") << "a healthy cluster settles the write within its window";
+
+  // Told applied: nodes 1 and 2 alone hold it.
+  network.partition({{0}, {1, 2}});
+  EXPECT_EQ(ask(1, {"GET", "k"}), "$1\r\n1\r\n");
+  // And it is applied once, however many proposers later see node 0's accept.
+  EXPECT_EQ(ask(1, {"INCRBY", "k", "1"}), ":2\r\n");
+  network.heal();
+  EXPECT_EQ(ask(0, {"GET", "k"}), "$1\r\n2\r\n");
+  EXPECT_EQ(ask(2, {"GET", "k"}), "$1\r\n2\r\n");
 }
 
 }  // namespace
