@@ -18,22 +18,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   M5 step (a) landed (3262099), the test clients' read deadline
   (45ef919) and M3's MIGRATE bug test, DISABLED_ (319675e); all pushed.
 - **In progress, uncommitted in wt-durable: Mimir onto Registers.** Red
-  test: ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
-  (found_on moves every shard onto nodes 0 and 1; SET on node 0 must
-  commit). Red run in flight on node-b (dev16: src 319675e plus the test
-  only, Dannan develop 6f089d69 installed by dev16-run.sh, copy in
-  mimir/build/; claim reg-red). The green code is written locally, not
-  yet synced: `slot_of_name` (register.h/.cpp); Agreements takes
-  `dannan::agree::Registers&` (mimir_node.cpp and the cluster_space,
-  cluster_recovery and cluster_sim fixtures make it with slot_of_name and
-  outlive Agreements with it); change() and read() go through it;
-  notify() sends to `_registers.serving(shard)`; recovery stays on the
-  genesis set until M5 (b). Still to do: the CMake pin to 0.16.0 (the
-  branch then builds only against Dannan develop until 0.16.0 ships),
-  CHANGELOG, then sync, format, green run of the cluster tests and the
-  whole suite, commit, push. Known gap, to record: a node outside a
-  shard's set cannot change its keys (a closure cannot be forwarded;
-  apply() can); the design follows with transact().
+  seen on node-b (dev16, Dannan develop 6f089d69): the new
+  ClusterSpace.AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet
+  answered -CLUSTERDOWN "served by another replica set"; the other 4
+  ClusterSpace passed. Green code written, formatted and synced to dev16
+  (15 files: slot_of_name; Agreements takes Registers& from the root and
+  the three fixtures; change/read through it; notify() to serving();
+  recovery on genesis until M5 (b); cluster_store_test adapted to 0.16.0's
+  Call (silence, Unanswered); the pin, debian/control, README badge,
+  CONTRIBUTING, LLMS.yaml and CHANGELOG to 0.16.0). Also in the change:
+  the four DISABLED_ WATCH tests, cases c to f (coordinating session,
+  2026-12-15: each seen red, ready for the 0.16.0 pin). Running on node-b
+  (claim reg-green): `Cluster*` with disabled tests run, into
+  dev16/reg-green.log. Expected: the Registers test green, the WATCH
+  cases and the other transact() DISABLED_ red. Then: the whole suite
+  once (enabled only), commit on feature/durable-store, push both remotes,
+  COMPLETED.md entry with counts. Known gap, recorded in CHANGELOG: a
+  node outside a shard's set cannot change its keys until transact().
+- **Then, owed:** the M4 MemoryStore baseline once (rounds a second per
+  node, many keys and one key, p50/p99, Valkey 8 reference), numbers,
+  commit and Dannan hash to the coordinating session; a DISABLED_ test for
+  a watched name forgotten between WATCH and EXEC (find how Mimir
+  triggers a forget first).
 - **Then:** transact() for EXEC and multi-key EVAL, enabling 42cb9e2's tests; lift
   the strict whole-keyspace refusal on names(), enabling
   AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; tell tomcully.com
