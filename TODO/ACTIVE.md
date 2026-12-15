@@ -26,7 +26,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Done:** a2d24e1, the Dannan commit pinned in a tracked file
   (MIMIR_DANNAN_COMMIT in CMakeLists.txt; tools/ci.sh refuses a source
   tree at another commit).
-- **Now: the guard, uncommitted in wt-durable**
+- **Proven: the guard, uncommitted in wt-durable**
   `ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange`
   (cluster_sim_test.cpp, SimNetwork holds). Dannan answered that a change
   returning its base still sends a whole-value accept to a majority (its
@@ -42,10 +42,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   edit asserted a line found exactly once, and that line is in both
   decided and decided_keys, so apply stopped after the header and
   speculate edits and the runs used real code (the runner did not check
-  apply's exit). guard-break.py is now anchored on decided's own
-  signature; next, one run of the guard with the break (dev16e/guard-red.sh,
-  which refuses to run if the break did  not apply), expected red.
-- **Then: the Differential knock-on isolation** (Decisions, 2026-12-15),
+  apply's exit). With the break anchored on decided's own signature,
+  one run (dev16e/guardred.log): red, told ":1" before a majority
+  accepted, the write lost (node 1 reads nil), every later check failing;
+  green on real code (guard2.log, 126 ms). The guard is proven; it goes
+  in with the knock-ons below.
+- **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
   written in wt-durable, not yet built: SetUp resets both uncompared and
   asserts DBSIZE 0 in all 16 databases; single-key setups replace refused
   multi-key seeds; reads checking a refused write carry CHECKS-REFUSED and
