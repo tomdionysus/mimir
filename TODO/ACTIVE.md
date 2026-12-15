@@ -625,6 +625,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   plain read elsewhere, closed if transact's notices carry the id and
   part list (asked), test
   AWritingExecOverSeveralShardsIsNeverSeenTornByAPlainRead, DISABLED_.
+- **2026-12-15, Dannan: registers have no TTL; changed_at floors after a
+  forget.** Key expiry stays Mimir's, in its record (a change stamps
+  changed_at, so a guard sees it). An expiry passing with no write moves
+  no changed_at: at EXEC, a watched key whose record shows an expiry
+  passed since WATCH counts as changed (Valkey aborts). WATCH guards with
+  the changed_at it read, absent names reading the slot's floor, never a
+  constant 0. Tests: cases c to f DISABLED_ in cluster_space_test.cpp,
+  plus one for a watched name forgotten between WATCH and EXEC (to write).
 - **2026-12-15, Dannan 0.16.0 carries widen-in-place, acceptor-queue
   grouping and guards across several slots; there is no 0.17.0 (the
   maintainer's ruling, through the coordinating session).** Mimir's
