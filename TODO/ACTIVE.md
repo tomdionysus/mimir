@@ -14,67 +14,53 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
   docs before that date name the old history; the map is
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
-- **Landed: Mimir onto Registers, 2b2cd42** (whole suite on node-b
-  against Dannan develop 6f089d69: 544 ran, 510 passed, 34 skipped,
-  12 disabled; Cluster* with disabled run 68/60, the 8 failures all
-  DISABLED_). The branch builds only against Dannan develop until 0.16.0.
-- **Landed: the read-only EXEC fix, 34374de** (Decisions, 2026-12-15;
-  COMPLETED). Accepted by the coordinating session. Differential set on
-  it against Valkey 8.1.1: no reply newly differs from 2b2cd42's (only
-  the random SPOP s moved between one node and three).
-- **Done:** the repin to Dannan develop efd28c4f, 377d706 (COMPLETED).
-- **Done:** a2d24e1, the Dannan commit pinned in a tracked file
-  (MIMIR_DANNAN_COMMIT in CMakeLists.txt; tools/ci.sh refuses a source
-  tree at another commit).
-- **Landed: the guard and the Differential knock-on isolation, cd5d06a**
-  (COMPLETED): 174 = 113, 29, 25, 5, 2 on one node and three, against
-  0.2.2's 238 = 151, 5, 82; nothing newly differs. Owed: 0.2.3's gate log
-  recounted per block when node-a is back, as a three-way comparison, with
-  the reason for any category that differs. To report: BLPOP, BLMPOP,
-  BZPOPMAX, LMPOP and ZMPOP over several keys, and multi-key DEL/UNLINK,
-  are refused under ruling 35 though each writes keys one at a time
-  (multi-slot guards).
-- **Done: the M4 MemoryStore baseline, once, 2026-12-15 05:26Z** (logs and
-  RESULT.md in build/gate-results/2026-12-15-m4/). cd5d06a, Dannan efd28c4f,
-  image c0d72ced; node set node-b, node-c, node-d (node-a down); eth0 1000,
-  1000 and 100 Mbit; node on cores 0-1, valkey-benchmark on core 2, loopback.
-  INCR -c 50 -P 1. Many keys: one node 1047.7 rps (p50 48.8, p99 62.9 ms);
-  three at once 786.6, 559.8 and 794.9 rps (2141 in all). One key: about 10
-  rps on one node, then CLUSTERDOWN past the deadline (counter 41); three at
-  once about 3.5 rps each, then unknown outcome or a higher ballot promised
-  (counter 356 on all three). Valkey 8.1.1 on node-c: 78431 and 76923 rps.
-  Later comparisons run on this set or say why not.
-- **Now: per-register batching** (the coordinating session, 2026-12-15: accepted
-  as a liveness fault; conditions: each write keeps its operation id, reply
-  and exactly-once, and one joining a round told unknown is told unknown,
-  tested with 50 concurrent INCRs totalling 50; the queue per register
-  bounded in depth and bytes with a stated refusal, each queued write with
-  its own deadline; the many-keys rate profiled with perf on a Pi, once,
-  and where the time goes reported, not fixed; cross-node competition goes
-  to it after the batching numbers). Dannan develop has 8926159a, fc4f6da3
-  (registers.h ABI) and 6af45fb7; the pin stays efd28c4f until moved
-  deliberately, with the suite.
-  Design so far (nothing written yet; next session starts here): a queue per
-  register on the node, one round in flight; the round's Change runs each
-  batched proposal's speculate() in turn on the running record (settled()
-  first, so a retried member finds its own operation), and returns every
-  member's reply encoded together as the round's one result, so replies come
-  from the committing invocation; decided() splits it and runs each member's
-  usual path; unknown marks every member unsure and requeues them in time.
-  Only plain speculate() proposals batch (no expiry, remove_if, acl,
-  functions, config, script, blocking or multi-key); the rest go alone but
-  still wait their turn in the queue. To check first: note_applied's
-  max_applied (mimir/cluster/register.h:69 and 117) against a batch's size,
-  since every member notes itself in the one record; the batch is capped
-  below it.
-- **The finding:** one hot
-  key is a capability gap. Cause, proven in the code: Database::propose sends
-  each write as its own Registers::change round, nothing queues or combines
-  same-key writes on a node, so concurrent clients duel for one register.
-  Recommended: one round in flight per register per node, later same-key
-  writes applied in order inside that round's Change, each with its own
-  operation id and reply; test first (50 concurrent INCRs on one key in the
-  simulator all commit, total 50); then the one-key M4 rerun on the same set.
+- **Stopped on the maintainer's word, 2026-12-15 ("Settle up and come to a
+  stop").** Nothing runs, nothing is held on the board. The batching below
+  starts when the maintainer says to go on.
+- **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
+  local tag 0.2.3 remains in this clone, and main and the CMake version still
+  read 0.2.3). Current work is feature/durable-store at cd5d06a, toward
+  0.3.0; it builds only against Dannan develop, pinned at efd28c4f
+  (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
+- **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
+  34374de, the repin 377d706, the pin file a2d24e1, the guard and the
+  Differential isolation cd5d06a, the M4 MemoryStore baseline.
+- **Next: per-register batching**, accepted by the coordinating session as a
+  liveness fault (Decisions, with its conditions). The cause, read in the
+  code: Database::propose sends each write as its own Registers::change, so
+  a node's clients duel for one register. The design is written and
+  accepted: build/designs/m4-write-rate.md, 3.1 to 3.4 and 9. Follow it; no
+  code or test is written. In order:
+  1. The red test: 50 concurrent INCRs on one key in the simulator all
+     commit and total 50; then a batch told unknown, the queue's bounds and
+     each queued write's deadline.
+  2. The batch (3.2), queue bounded in depth and bytes. One point to settle:
+     a batch is fixed when first proposed and retried whole, so settled()'s
+     answer must give every member its own reply.
+  3. Batching does not lift note_applied's 1,024 operations in 120 s a key
+     (about 8.5 a second), so the 3,000-INCR rerun would be refused there.
+     It needs 3.1 too: Dannan's AppliedWindow release and note_all (develop
+     8926159a, a deliberate pin move with the suite), or Mimir's own
+     forget_finished as a recorded interim. Put it to the coordinating
+     session before the rerun.
+  4. The one-key M4 rerun on the baseline's set (node-b, node-c, node-d,
+     the same cores and links, build/m4/m4.sh), or say why not.
+  5. The many-keys rate profiled with perf on a Pi, once; where the time
+     goes is reported, not fixed.
+- **Owed:** 0.2.3's gate log recounted per block when node-a is back, a
+  three-way comparison with 0.2.2 and cd5d06a, with the reason for any
+  category that differs.
+- **Open, scope of Dannan 0.16.0 (2026-12-15):** Dannan says the maintainer
+  asked it to move what nobody waits on to 0.17.0; the Decisions entry of the
+  same day says there is no 0.17.0. Dannan was asked to settle it with the
+  coordinating session. Told Dannan: guards across several slots BLOCKED;
+  the slot function needed (in the pin); the remaining-deadline message not
+  needed; wanted, not holding 0.3.0: widen in place, queue grouping,
+  forwarding, bringing a ready store current, placement; wanted, to check
+  against item 3 above: AppliedWindow's count of drops; transactions of any
+  size and long names wanted, no ruling on whether 0.3.0 waits. Whether
+  0.3.0 ships without those and the guards is the coordinating session's
+  and the maintainer's.
 - **Then, in order (accepted by the coordinating session):** the same-shard guarded EXEC, red first
   (an EXEC whose watched keys share the one written key's shard becomes
   Registers::change with one guard per watched key, the changed_at read
@@ -111,10 +97,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   refreshed after step (a) is committed.
 - **Waiting on others:** Dannan 0.16.0 (multi-slot guards, AppliedWindow 5(a) with 5(c), the fn lifetime rule,
   orphan-adoption notices, transaction id and count in part notices, the
-  64 MiB fix and the size-scaled deadline); Mimir 0.3.0 waits on it.
-  Dannan 0.17.0: widen in place, the grouped acceptor queue. Dagda 0.9.0
-  (DurableStore). Build servers: node-b went down mid-run 2026-12-14
-  (board note posted).
+  64 MiB fix and the size-scaled deadline); Mimir 0.3.0 waits on it. On its
+  develop: 8926159a (AppliedWindow release, note_all, format 3,
+  retire_departed, the done guarantee), fc4f6da3 (fn lifetime; registers.h
+  ABI), 6af45fb7 (resolved_txn, resolved_count, orphan notices). Dagda 0.9.0
+  (DurableStore). Build servers: node-a is down.
 
 - **0.2.3 is dropped and gone (the maintainer, 2026-12-13: "Drop is
   completely.").** Tag deleted on both remotes; the staged debs are in
@@ -623,6 +610,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-15, per-register batching before the guarded EXEC (the
+  coordinating session).** Why: one key with 50 clients runs about 10 writes
+  a second and then fails CLUSTERDOWN, a liveness fault. Conditions: each
+  write keeps its operation id, reply and exactly-once; one that joins a
+  round told unknown is told unknown, never done, tested; the queue per
+  register is bounded in depth and bytes with a stated refusal, each queued
+  write with its own deadline; cross-node competition on a key goes to the
+  coordinating session after the numbers; the many-keys rate is profiled and
+  reported, not fixed.
 
 - **2026-12-15, the Differential set is counted per failure, not per line**
   (found writing the categories; the coordinating session asked for the

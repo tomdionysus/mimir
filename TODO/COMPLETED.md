@@ -23,6 +23,10 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-15: Mimir onto Dannan's Registers
 
+- **a2d24e1 (feature/durable-store): the Dannan commit pinned in a tracked
+  file**, MIMIR_DANNAN_COMMIT in CMakeLists.txt; tools/ci.sh refuses a
+  source tree at another commit.
+
 - **2026-12-15, cd5d06a (feature/durable-store): the strict-read guard
   and the Differential's knock-on isolation.** Guard
   ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange
