@@ -70,6 +70,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   byte bound as a stated gap or waits for references into Dagda (which need
   Dagda's collector to keep what a committed record refers to, unanswered);
   and how M3 works past 256 shards. Asked 2026-12-15.
+  Dannan's answer, the same day: max_names stays too, 4096 names a part,
+  4095 in the first, so a transaction of more keys than that in one shard is
+  a fourth place (about a million keys spread evenly at 256 shards, but 4095
+  in all at `shards: 1`). The 256-part bound is not structural: raising it
+  needs an advert from every replica and proof at thousands of parts,
+  neither designed. The maintainer was offered raising only the counts and
+  chose to drop it all, but was not told that the flushes and swap need it;
+  Dannan waits for the coordinating session before asking again.
 - **With M2, not before:** when scripts widen onto undeclared keys, the docs
   state in the same change, as a known gap against Redis, that such a script
   can starve under contention until Dannan 0.17.0 widens in place. Today's
