@@ -50,17 +50,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Owed:** 0.2.3's gate log recounted per block when node-a is back, a
   three-way comparison with 0.2.2 and cd5d06a, with the reason for any
   category that differs.
-- **Open, scope of Dannan 0.16.0 (2026-12-15):** Dannan says the maintainer
-  asked it to move what nobody waits on to 0.17.0; the Decisions entry of the
-  same day says there is no 0.17.0. Dannan was asked to settle it with the
-  coordinating session. Told Dannan: guards across several slots BLOCKED;
-  the slot function needed (in the pin); the remaining-deadline message not
-  needed; wanted, not holding 0.3.0: widen in place, queue grouping,
-  forwarding, bringing a ready store current, placement; wanted, to check
-  against item 3 above: AppliedWindow's count of drops; transactions of any
-  size and long names wanted, no ruling on whether 0.3.0 waits. Whether
-  0.3.0 ships without those and the guards is the coordinating session's
-  and the maintainer's.
+- **To do when work resumes, from Dannan's split (Decisions):** the refusals
+  for long keys and channels stop naming Dannan 0.16.0 as the fix and name
+  0.17.0 (code, tests and docs that quote them); the transaction-size one
+  keeps 0.16.0. Check whether batching on AppliedWindow can go without its
+  count of drops, now 0.17.0, before item 3's choice; if not, tell Dannan,
+  which takes it back to the maintainer.
 - **Then, in order (accepted by the coordinating session):** the same-shard guarded EXEC, red first
   (an EXEC whose watched keys share the one written key's shard becomes
   Registers::change with one guard per watched key, the changed_at read
@@ -610,6 +605,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-15, Dannan's 0.16.0 and 0.17.0 split (the maintainer, as relayed
+  by Dannan).** 0.16.0: guards across several slots, transactions of any
+  size, forwarded data transact and names(), and all on its develop, the
+  slot function included. 0.17.0: widen in place, acceptor-queue grouping,
+  512 MiB values and the bounds as settings, digest names (long keys and
+  channels), bringing a ready store current, AppliedWindow's count of drops,
+  placement with transfer. Why: what nobody is blocked on moves out.
+  Supersedes the entries below that put any of these elsewhere or say there
+  is no 0.17.0.
 
 - **2026-12-15, per-register batching before the guarded EXEC (the
   coordinating session).** Why: one key with 50 clients runs about 10 writes
