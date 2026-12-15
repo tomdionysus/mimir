@@ -38,13 +38,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      a batch is fixed when first proposed and retried whole, so settled()'s
      answer must give every member its own reply.
   3. Batching does not lift note_applied's 1,024 operations in 120 s a key
-     (about 8.5 a second), so the 3,000-INCR rerun would be refused there.
-     It needs 3.1 too: Dannan's AppliedWindow release and note_all (develop
-     8926159a, a deliberate pin move with the suite), or Mimir's own
-     forget_finished as a recorded interim. Put it to the coordinating
-     session before the rerun.
+     (about 8.5 a second), which the 3,000-INCR rerun would meet. Ruled
+     (Decisions): first check whether Dannan's AppliedWindow release and
+     note_all (develop 8926159a or later) work here without the count of
+     drops. If so, move the pin there, run the full suite, adopt it. If
+     not, forget_finished in register.cpp as the recorded interim, with a
+     test red without it, removed when the pin moves. Tell Dannan the
+     result either way.
   4. The one-key M4 rerun on the baseline's set (node-b, node-c, node-d,
-     the same cores and links, build/m4/m4.sh), or say why not.
+     the same cores and links, build/m4/m4.sh), or say why not. The run
+     must show that the 3,000 INCRs never meet the 1,024 refusal.
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
 - **Owed:** 0.2.3's gate log recounted per block when node-a is back, a
@@ -53,9 +56,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **To do when work resumes, from Dannan's split (Decisions):** the refusals
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
-  keeps 0.16.0. Check whether batching on AppliedWindow can go without its
-  count of drops, now 0.17.0, before item 3's choice; if not, tell Dannan,
-  which takes it back to the maintainer.
+  keeps 0.16.0.
+- **With M2, not before:** when scripts widen onto undeclared keys, the docs
+  state in the same change, as a known gap against Redis, that such a script
+  can starve under contention until Dannan 0.17.0 widens in place. Today's
+  code does not widen, so the docs say nothing of it yet.
+  AWideningScriptIsNotStarvedByOlderTransactions is DISABLED_ until then.
 - **Then, in order (accepted by the coordinating session):** the same-shard guarded EXEC, red first
   (an EXEC whose watched keys share the one written key's shard becomes
   Registers::change with one guard per watched key, the changed_at read
@@ -605,6 +611,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-15, finished operations on a hot key (the coordinating session).**
+  Dannan's AppliedWindow if it works without the count of drops, else
+  Mimir's own forget_finished as an interim (Resume here, item 3). Why: it
+  avoids writing code that would then be removed. The starvation of a
+  widening script until Dannan 0.17.0 is recorded in the docs as a gap
+  against Redis parity, not only in the plan.
 
 - **2026-12-15, Dannan's 0.16.0 and 0.17.0 split (the maintainer, as relayed
   by Dannan).** 0.16.0: guards across several slots, transactions of any
