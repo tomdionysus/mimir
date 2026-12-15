@@ -4,6 +4,22 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-15: Mimir onto Dannan's Registers
 
+- **2026-12-15, 34374de (feature/durable-store): a read-only EXEC's
+  watches checked against a majority.** Such an EXEC reads every watched
+  key from a majority (any database) before its queue: nil unless each
+  serial equals the WATCH's and no later local version; the majority's
+  record installed under the same lock as the reads; an expiry since
+  WATCH still aborts. Red on node-b: ClusterDatabase.
+  AReadOnlyExecSeesAWatchedKeyChangedOnAnotherNode and
+  AReadOnlyExecOnALaggingReplicaAnswersNoStaleValue each answered the
+  stale 1. A first green run caught CommandTransactions.
+  UnwatchAndFlushAndExpiry (existed taken from contains(), which hides an
+  expired key), fixed before the commit. Green, whole suite once on node-b
+  against Dannan develop 6f089d69: 546 ran, 512 passed, 34 skipped
+  (Differential), 12 disabled. Differential set against Valkey 8.1.1: one
+  node 237, three nodes 238 (165 ruling 35, 4 undeclared script keys);
+  against 2b2cd42's logs only the random SPOP s moved. Accepted by the
+  coordinating session.
 - **2026-12-15, the Differential set on 2b2cd42** (node-b, Valkey 8.1.1
   from Debian in the container, Dannan develop 6f089d69): one node 238
   differing replies (165 ruling 35, 4 undeclared script keys), three

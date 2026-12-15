@@ -18,24 +18,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   against Dannan develop 6f089d69: 544 ran, 510 passed, 34 skipped,
   12 disabled; Cluster* with disabled run 68/60, the 8 failures all
   DISABLED_). The branch builds only against Dannan develop until 0.16.0.
-- **Now:** the read-only EXEC fix (Decisions, 2026-12-15), uncommitted in
-  wt-durable (database.cpp/.h, cluster_space_test.cpp). A read-only EXEC
-  with strict watches goes through read_strictly with its watched keys
-  (now Agreements::Name, any database): nil unless each majority serial
-  equals the WATCH's and no later local version; the majority's record is
-  installed, the session's watch_touched kept, existed taken from the
-  record's payload (so an expiry since WATCH still aborts). Red seen on
-  node-b: AReadOnlyExecSeesAWatchedKeyChangedOnAnotherNode and
-  AReadOnlyExecOnALaggingReplicaAnswersNoStaleValue both answered the
-  stale 1. First green: 390/391 on Cluster*:Command*:Transaction*, the
-  failure CommandTransactions.UnwatchAndFlushAndExpiry (existed came from
-  contains(), losing the expiry), fixed; rerun next, then the whole suite
-  once, commit, push, tell the coordinating session.
-- **Then, owed:** the M4 MemoryStore baseline once (rounds a second per
-  node, many keys and one key, p50/p99, Valkey 8 reference), numbers,
-  commit and Dannan hash to the coordinating session; a DISABLED_ test for
-  a watched name forgotten between WATCH and EXEC (find how Mimir
-  triggers a forget first).
+- **Landed: the read-only EXEC fix, 34374de** (Decisions, 2026-12-15;
+  COMPLETED). Accepted by the coordinating session. Differential set on
+  it against Valkey 8.1.1: no reply newly differs from 2b2cd42's (only
+  the random SPOP s moved between one node and three).
+- **Now:** repin feature/durable-store to Dannan develop efd28c4f (A, the
+  guarded change, one slot only): build, whole suite once, commit, ids
+  and counts to the coordinating session. Source staged on node-b in
+  /root/mimir-work/dev16/dannan-efd.
+- **Then, in order (accepted by the coordinating session):** the M4
+  MemoryStore baseline once (rounds a second per node, many keys and one
+  key, p50/p99, Valkey 8 reference; numbers, commit and Dannan hash to
+  the coordinating session); the same-shard guarded EXEC, red first
+  (an EXEC whose watched keys share the one written key's shard becomes
+  Registers::change with one guard per watched key, the changed_at read
+  at WATCH; say how many of the 165 ruling 35 differences it removes); a
+  DISABLED_ test for a watched name forgotten between WATCH and EXEC.
+  Cases c, d and f stay DISABLED_ until Dannan's multi-slot guards (its
+  item 6); the coordinating session says when they land.
 - **Then:** transact() for EXEC and multi-key EVAL, enabling 42cb9e2's tests; lift
   the strict whole-keyspace refusal on names(), enabling
   AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; tell tomcully.com
@@ -63,8 +63,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   dropping a part's notice, AWideningScriptIsNotStarvedByOlderTransactions,
   AClosedConnectionsTransactionNeverTouchesItsState). Line references
   refreshed after step (a) is committed.
-- **Waiting on others:** Dannan 0.16.0 (the guarded change with the
-  intent condition, AppliedWindow 5(a) with 5(c), the fn lifetime rule,
+- **Waiting on others:** Dannan 0.16.0 (multi-slot guards, AppliedWindow 5(a) with 5(c), the fn lifetime rule,
   orphan-adoption notices, transaction id and count in part notices, the
   64 MiB fix and the size-scaled deadline); Mimir 0.3.0 waits on it.
   Dannan 0.17.0: widen in place, the grouped acceptor queue. Dagda 0.9.0
@@ -579,6 +578,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-15, Dannan's A (develop efd28c4f) has one-slot guards only
+  (the coordinating session, accepting this session's evidence).** Every
+  guard must lie in the changed name's slot; multi-slot guards are
+  Dannan's item 6, still to come. So WATCH cases c, d and f stay DISABLED_
+  until they land. Order accepted: repin to efd28c4f, the M4 baseline,
+  then the same-shard guarded EXEC (red first), reporting how many of the
+  165 ruling 35 differences it removes.
 - **2026-12-14, this session: a test client's every read has a deadline
   on asio's own clock.** SO_RCVTIMEO does not bound asio's blocking read
   (it polls again without limit), so a reply shorter than expected hung
