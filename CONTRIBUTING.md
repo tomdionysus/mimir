@@ -69,7 +69,10 @@ checks and purges the package, so run it in a throwaway container. Until
 Dannan's sanitized packages ship, the sanitizer and fuzz steps build Dannan
 instrumented from a local source tree at the pinned release,
 `MIMIR_DANNAN_SOURCE`, install it under the build directory, and fail unless
-it carries the sanitizer's symbols. The differential gate against a Valkey 8 server runs
+it carries the sanitizer's symbols. While Mimir builds against an unreleased
+Dannan, `MIMIR_DANNAN_COMMIT` in `CMakeLists.txt` names the Dannan develop
+commit it was tested against, and those steps refuse a source tree at any
+other; build and install Dannan from that commit for any other build. The differential gate against a Valkey 8 server runs
 by hand on the build servers.
 
 The tests need GoogleTest (`libgtest-dev`). Build options: `MIMIR_BUILD_TESTING`,

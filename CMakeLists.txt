@@ -30,6 +30,10 @@ option(MIMIR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # Never fetched or copied in. The version is a cache variable so a build may
 # try another release of the same minor without editing this file.
 set(MIMIR_DANNAN_VERSION "0.16.0" CACHE STRING "The Dannan release Mimir is built against")
+# While that release is unreleased, the Dannan develop commit this tree was
+# built and tested against; tools/ci.sh refuses a Dannan source tree at any
+# other. Empty once Mimir builds against a released Dannan.
+set(MIMIR_DANNAN_COMMIT "efd28c4f4f295a4c103c04b775402a45914468a6" CACHE STRING "The unreleased Dannan commit Mimir is built against, if any")
 find_package(dannan ${MIMIR_DANNAN_VERSION} CONFIG REQUIRED)
 # Boost is the one Dannan was built with, exactly (1.92.0, from
 # dannan-boost1.92-dev): its types cross Dannan's interface. Dannan's config

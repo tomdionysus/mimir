@@ -66,6 +66,14 @@ dannan_from_source() {
     echo "MIMIR_DANNAN_SOURCE holds Dannan $have, not $want" >&2
     exit 1
   fi
+  pin=$(sed -n 's/^set(MIMIR_DANNAN_COMMIT "\(.*\)" CACHE.*/\1/p' "$top/CMakeLists.txt")
+  if [ -n "$pin" ]; then
+    at=$(git -C "$src" rev-parse HEAD 2>/dev/null || true)
+    if [ "$at" != "$pin" ]; then
+      echo "MIMIR_DANNAN_SOURCE is at ${at:-no git commit}, not the pinned Dannan commit $pin" >&2
+      exit 1
+    fi
+  fi
   rm -rf "$out/$1-dannan" "$out/$1-dannan-build"
   cmake -S "$src" -B "$out/$1-dannan-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDANNAN_BUILD_TESTING=OFF -DDANNAN_SANITIZE="$2" \
     -DCMAKE_CXX_FLAGS="$3" -DCMAKE_EXE_LINKER_FLAGS="$3" -DCMAKE_SHARED_LINKER_FLAGS="$3" -DCMAKE_INSTALL_PREFIX="$out/$1-dannan"
