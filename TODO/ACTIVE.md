@@ -56,7 +56,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **To do when work resumes, from Dannan's split (Decisions):** the refusals
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
-  keeps 0.16.0.
+  names neither release, since Dannan dropped that work (below).
+- **Open, large transactions and values (2026-12-15):** Dannan will not carry
+  them (Decisions), so the 2026-12-13 ruling that Mimir builds no reference
+  layer no longer stands on anything. 0.3.0's plan meets Dannan's bounds in
+  three places, none built: an EXEC, EVAL or MSET whose new values together
+  pass one message (120 MiB by default) or max_value (256 MiB); one that
+  touches over 256 shards, possible only with `shards` above the default
+  256; and M3's flush and swap, one transact over every shard's copy, which
+  cannot run at all on such a cluster. Single values are not affected: 0.3.0
+  refuses one over the measured inline limit, at most 64 MiB. To settle with
+  the coordinating session and the maintainer: whether 0.3.0 ships with the
+  byte bound as a stated gap or waits for references into Dagda (which need
+  Dagda's collector to keep what a committed record refers to, unanswered);
+  and how M3 works past 256 shards. Asked 2026-12-15.
 - **With M2, not before:** when scripts widen onto undeclared keys, the docs
   state in the same change, as a known gap against Redis, that such a script
   can starve under contention until Dannan 0.17.0 widens in place. Today's
@@ -611,6 +624,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-15, Dannan carries no large data (the maintainer, as relayed by
+  Dannan).** "Dannan is primarily a clustering orchestration technology, with
+  a useful library for systems built on it. It shouldn't be transferring
+  large data, and it certainly shouldn't be storing it." Piece registers are
+  dropped; large values in a transaction live in Dagda and Dannan commits
+  references. Bounds that stay: new values of one transaction within 256 MiB
+  together, 256 parts, one message within 120 MiB by default (in 0.16.0 one
+  over it fails at once, naming the bound). Supersedes "transactions of any
+  size" in the split below, and in the 2026-12-13 audit entry "values in
+  pieces inside Dannan" and "Mimir builds no blob or reference layer".
 
 - **2026-12-15, finished operations on a hot key (the coordinating session).**
   Dannan's AppliedWindow if it works without the count of drops, else
