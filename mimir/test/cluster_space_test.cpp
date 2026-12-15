@@ -1152,6 +1152,57 @@ TEST(ClusterDatabase, DISABLED_AReadOnlyExecWatchingTwoShardsAborts) {
   EXPECT_EQ(cluster.run(1, {"EXEC"}), "*1\r\n$1\r\nz\r\n");
 }
 
+// `key`'s register on a majority given `value` and one more write than it
+// had, as another node's commit whose notice never came: no node's view is
+// told. `scratch` is a key used to make the value's DUMP payload.
+void commit_unannounced(Cluster& cluster, const std::string& key, const std::string& value, const std::string& scratch) {
+  ASSERT_EQ(cluster.run(0, {"SET", scratch, value}), "+OK\r\n");
+  const std::string dumped = cluster.run(0, {"DUMP", scratch});
+  const size_t header = dumped.find("\r\n");
+  ASSERT_NE(header, std::string::npos);
+  const size_t length = std::stoul(dumped.substr(1, header - 1));
+  const auto held = cluster.read(0, key);
+  ASSERT_TRUE(held.committed) << held.why;
+  auto record = decode_value(held.values.at(0));
+  ASSERT_TRUE(record);
+  record->payload = dumped.substr(header + 2, length);
+  record->serial += 1;
+  const auto bytes = encode(*record);
+  ASSERT_TRUE(bytes);
+  ASSERT_TRUE(cluster.put_raw(2, key, *bytes).committed);
+}
+
+// An EXEC that only reads aborts when a watched key was changed elsewhere
+// after the WATCH, though this node's view has not heard of the change.
+TEST(ClusterDatabase, AReadOnlyExecSeesAWatchedKeyChangedOnAnotherNode) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "w", "1"}), "+OK\r\n");
+  ASSERT_TRUE(cluster.eventually(1, {"GET", "w"}, "$1\r\n1\r\n"));
+  EXPECT_EQ(cluster.run(1, {"WATCH", "w"}), "+OK\r\n");
+  commit_unannounced(cluster, "w", "2", "scratch");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"GET", "w"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*-1\r\n");
+}
+
+// A replica behind the WATCH: the WATCH found a newer write than this node
+// has applied, and nothing wrote the key since, so the EXEC answers the
+// value the WATCH saw, never the stale one this node still holds.
+TEST(ClusterDatabase, AReadOnlyExecOnALaggingReplicaAnswersNoStaleValue) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "w", "1"}), "+OK\r\n");
+  ASSERT_TRUE(cluster.eventually(1, {"GET", "w"}, "$1\r\n1\r\n"));
+  commit_unannounced(cluster, "w", "2", "scratch");
+  EXPECT_EQ(cluster.run(1, {"WATCH", "w"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"GET", "w"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*1\r\n$1\r\n2\r\n");
+}
+
 // Case f: a watched key that did not exist is created on another node, and a
 // watched key that existed is deleted there: each aborts an EXEC writing
 // another shard.

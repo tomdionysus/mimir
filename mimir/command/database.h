@@ -500,8 +500,10 @@ class Database {
   // A read on a CLIENT STRICT connection (ruling 37), or on a node catching
   // up: each key read from a majority and made this node's view, then the
   // command run here and answered, or parked on its keys if it blocks; refused
-  // when a majority cannot be reached.
-  void read_strictly(uint64_t wait, size_t db, std::vector<std::string> keys, std::vector<std::string> args) DANNAN_EXCLUDES(_mutex);
+  // when a majority cannot be reached. An EXEC that only reads comes here with
+  // its watched keys: it answers only if each holds the write the WATCH saw,
+  // a majority and this node's view alike.
+  void read_strictly(uint64_t wait, size_t db, std::vector<Agreements::Name> keys, std::vector<std::string> args) DANNAN_EXCLUDES(_mutex);
   // Another node's commit, from its notice: installed, and its watchers,
   // trackers and waiters told as a local write's are.
   void install_committed(size_t db, const std::string& key, const std::string& version, const cluster::Record& record) DANNAN_EXCLUDES(_mutex);

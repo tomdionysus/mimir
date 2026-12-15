@@ -1122,8 +1122,26 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         executed.wait = wait;
         // A blocking read's timeout counts from now, not from its confirming.
         if (has_flag(spec->flags, "blocking")) executed.wait_seconds = blocking_locked(*spec, args, session, db).seconds;
-        std::vector<std::string> named;
-        for (const auto key : keys) named.emplace_back(key);
+        std::vector<Agreements::Name> named;
+        for (const auto key : keys) named.push_back({db, std::string(key)});
+        after.fn = [this, wait, db, named = std::move(named), args]() mutable { read_strictly(wait, db, std::move(named), args); };
+        return executed;
+      }
+      // An EXEC that only reads, its watches read from a majority: no
+      // agreement compares them, so each watched key is read from a majority
+      // again, and the EXEC answers only if every one holds the write the
+      // WATCH saw, here as on the majority (read_strictly).
+      if (spec->name == "exec" && wake && session.in_multi && !session.multi_failed && !session.watched_serials.empty() && !exec_key_locked(session).writes) {
+        const uint64_t wait = _next_wait++;
+        Waiter waiter{&session, args, {}, false, std::move(wake), false, true};
+        waiter.in_flight = true;
+        _waiters.emplace(wait, std::move(waiter));
+        executed.wait = wait;
+        std::vector<Agreements::Name> named;
+        for (const auto& [watched, serial] : session.watched_serials) {
+          const auto [in, key] = unscoped(watched);
+          named.push_back({in, std::string(key)});
+        }
         after.fn = [this, wait, db, named = std::move(named), args]() mutable { read_strictly(wait, db, std::move(named), args); };
         return executed;
       }
@@ -2280,19 +2298,19 @@ bool Database::exec_only_reads_locked(const Session& session) {
   return false;
 }
 
-void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> keys, std::vector<std::string> args) {
+void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::Name> keys, std::vector<std::string> args) {
   // Each answer counts down `left` under the lock; the last one in owns the
   // rest of what was gathered.
   struct Gathered {
     dannan::contract::Mutex mutex;
     size_t left DANNAN_GUARDED_BY(mutex) = 0;
-    std::vector<std::pair<std::string, Agreements::Outcome>> read;
+    std::vector<std::pair<Agreements::Name, Agreements::Outcome>> read;
     std::string failure;
   };
   auto gathered = std::make_shared<Gathered>();
   gathered->left = keys.size();
   for (const auto& key : keys) {
-    _settings.agreements->read(db, key, [this, wait, db, key, args, gathered](Agreements::Outcome outcome) {
+    _settings.agreements->read(key.db, key.key, [this, wait, db, key, args, gathered](Agreements::Outcome outcome) {
       {
         dannan::contract::Lock guard(gathered->mutex);
         if (outcome.committed)
@@ -2309,16 +2327,52 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
         dannan::contract::Lock lock(_mutex);
         const auto found = _waiters.find(wait);
         if (found == _waiters.end()) return;
+        Session& session = *found->second.session;
+        const Spec* spec = find_spec(args[0]);
+        const bool exec = spec->name == "exec";
         if (!gathered->failure.empty()) {
           bytes = "-CLUSTERDOWN " + one_line(gathered->failure) + "\r\n";
+          if (exec) {
+            // The transaction ends unanswered, as one refused while catching up.
+            session.in_multi = false;
+            session.queued.clear();
+            unwatch_locked(session);
+          }
         } else {
+          // An EXEC's watched keys: each must hold, on the majority, the write
+          // the WATCH read, and this node's view must not have applied a later
+          // one. Otherwise something wrote it since, and the EXEC answers nil.
+          bool broken = false;
+          if (exec)
+            for (const auto& [named, read] : gathered->read) {
+              const std::string scoped_name = scoped(named.db, named.key);
+              const auto watched = session.watched_serials.find(scoped_name);
+              const auto known = _versions.find(scoped_name);
+              if (watched != session.watched_serials.end() && read.record.serial != watched->second) broken = true;
+              if (known != _versions.end() && known->second > read.version) broken = true;
+            }
           // What a majority holds is this node's view now, then the read runs
-          // on it.
+          // on it: for an EXEC, the very writes the WATCH saw, which change
+          // nothing it watched.
+          const bool touched = session.watch_touched;
           _touched.clear();
+          std::set<std::string> installed;
           for (const auto& [named, read] : gathered->read)
-            if (install_locked(db, named, read.version, read.record)) touch_key_locked(db, named, nullptr);
-          Session& session = *found->second.session;
-          const Spec* spec = find_spec(args[0]);
+            if (install_locked(named.db, named.key, read.version, read.record)) {
+              touch_key_locked(named.db, named.key, nullptr);
+              installed.insert(scoped(named.db, named.key));
+            }
+          if (exec) {
+            session.watch_touched = touched || broken;
+            // Whether each held a value as the WATCH saw it, expired or not: one
+            // that has expired since still breaks the watch.
+            for (const auto& [named, read] : gathered->read) {
+              const std::string scoped_name = scoped(named.db, named.key);
+              if (!installed.contains(scoped_name)) continue;
+              for (auto& [watched, existed] : session.watched)
+                if (watched == scoped_name) existed = read.record.payload.has_value();
+            }
+          }
           resp::Reply reply(session.protocol);
           Call call{session, *this, *_dbs[db], reply, args};
           call.db = db;
@@ -2326,7 +2380,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<std::string> 
           feed_monitors(session, *spec, args, db);
           // What a read-only script may read here while this node catches up,
           // its reads tracked as its caller's.
-          for (const auto& [named, read] : gathered->read) _confirmed.insert(scoped(db, named));
+          for (const auto& [named, read] : gathered->read) _confirmed.insert(scoped(named.db, named.key));
           Session* const previous = _current;
           _current = &session;
           try {
