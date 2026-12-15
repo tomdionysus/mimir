@@ -23,14 +23,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   it against Valkey 8.1.1: no reply newly differs from 2b2cd42's (only
   the random SPOP s moved between one node and three).
 - **Done:** the repin to Dannan develop efd28c4f, 377d706 (COMPLETED).
-- **Staged, uncommitted in wt-durable:** the red
+- **Done:** a2d24e1, the Dannan commit pinned in a tracked file
+  (MIMIR_DANNAN_COMMIT in CMakeLists.txt; tools/ci.sh refuses a source
+  tree at another commit).
+- **Staged, uncommitted in wt-durable: the guard**
   `ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange`
-  (cluster_sim_test.cpp, SimNetwork holds). Whether a change whose function
-  returns its base unchanged still gets a majority accept is asked of
-  Dannan. If it does, the test is a guard; if not, Database::settled's
-  "applied already" answer is replaced by a strict read before the reply.
-  The code waits for that answer (the coordinating session, 2026-12-15).
-  It runs with the knock-on run.
+  (cluster_sim_test.cpp, SimNetwork holds). Dannan answered: a change whose
+  function returns its base always sends a whole-value accept to a majority
+  (pinned by its DoneGuarantee.ARetryReturningItsBaseCarriesItToAMajority);
+  only change_deltas commits with no accept, and Mimir never calls it (one
+  write call, agreements.cpp:501). So no code change. The test is committed
+  with the knock-on work after it is seen green, and red once against a
+  named break: a local uncommitted edit making the retry's
+  function-returns-base path reply "applied" with no majority step (for
+  instance Agreements::change answering from the function's result without
+  committing when the record is unchanged). Report that red.
 - **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
   its own commit after the repin, one run, counts split as ruling 35
   refusals (with their own events), checks of a refused write,
@@ -602,6 +609,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-15, a value-less change never settles an unknown write**
+  (Dannan's B tests, the coordinating session). Only a strict read or a
+  change a majority accepts settles one; Mimir's retry goes through
+  Registers::change, which Dannan confirms always accepts at a majority.
+  M4's design, section 9, states it with its guard.
+- **2026-12-15, an unreleased Dannan is pinned by commit in a tracked file**
+  (the coordinating session): MIMIR_DANNAN_COMMIT, so a checkout rebuilds
+  what was tested.
+- **2026-12-15, ids are retried only by their issuing process** (checked
+  for Dannan's reaping): no horizon wait is needed.
 - **2026-12-15, the Differential knock-ons (the coordinating session,
   accepting this session's audit).** No count that moves between runs is
   a gate figure: the SPOP case gets its own set. A reply that differs
