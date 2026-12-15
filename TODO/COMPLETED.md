@@ -4,6 +4,11 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-15: Mimir onto Dannan's Registers
 
+- **2026-12-15, the Differential set on 2b2cd42** (node-b, Valkey 8.1.1
+  from Debian in the container, Dannan develop 6f089d69): one node 238
+  differing replies (165 ruling 35, 4 undeclared script keys), three
+  nodes 237; reply logs diffed against 0.2.3's gate: identical on one
+  node, on three only the random SPOP s differs. Parity unchanged.
 - **2026-12-15, 2b2cd42 (feature/durable-store): Mimir's writes and reads
   onto Dannan's Registers.** slot_of_name from the composition root;
   notices to serving sets; recovery on genesis until M5 (b); Dannan pin

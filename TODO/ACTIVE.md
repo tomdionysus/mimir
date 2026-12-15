@@ -18,11 +18,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   against Dannan develop 6f089d69: 544 ran, 510 passed, 34 skipped,
   12 disabled; Cluster* with disabled run 68/60, the 8 failures all
   DISABLED_). The branch builds only against Dannan develop until 0.16.0.
-- **Now:** the Differential set once against 2b2cd42 with Valkey 8 in
-  the container (the coordinating session: 34 skipped is parity
-  unchecked, so the gate is not full until it runs); any failure reported
-  before fixing. Then the read-only EXEC fix (Decisions, 2026-12-15),
-  red first.
+- **Now:** the read-only EXEC fix (Decisions, 2026-12-15): code and two
+  red tests written in wt-durable, red run in flight on node-b.
 - **Then, owed:** the M4 MemoryStore baseline once (rounds a second per
   node, many keys and one key, p50/p99, Valkey 8 reference), numbers,
   commit and Dannan hash to the coordinating session; a DISABLED_ test for
