@@ -69,6 +69,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the coordinating session and the maintainer: whether 0.3.0 ships with the
   byte bound as a stated gap or waits for references into Dagda (which need
   Dagda's collector to keep what a committed record refers to, unanswered);
+  the approach itself is ruled (Decisions, large values live in Dagda);
   and how M3 works past 256 shards. Asked 2026-12-15.
   Dannan's answer, the same day: max_names stays too, 4096 names a part,
   4095 in the first, so a transaction of more keys than that in one shard is
@@ -632,6 +633,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-15, large values live in Dagda (the maintainer, directly).**
+  "Your dagda solution is the correct one": immutable pieces in Dagda first,
+  then Dannan votes on a small record that refers to them. The maintainer's
+  shape: the pieces are owned by a lease, or a record that can be checked for
+  expiry; a vote within that time keeps them for good; if the vote fails or
+  the originator dies, the lease ends and the pieces are collected. How to
+  build it, on what Dagda, Dannan and Mimir already have, is under
+  discussion only: no code, and nothing is asked of Dagda yet. Why: Dannan
+  carries no large data (next entry).
 
 - **2026-12-15, Dannan carries no large data (the maintainer, as relayed by
   Dannan).** "Dannan is primarily a clustering orchestration technology, with
