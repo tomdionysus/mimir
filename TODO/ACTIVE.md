@@ -637,11 +637,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **2026-12-15, large values live in Dagda (the maintainer, directly).**
   "Your dagda solution is the correct one": immutable pieces in Dagda first,
   then Dannan votes on a small record that refers to them. The maintainer's
-  shape: the pieces are owned by a lease, or a record that can be checked for
-  expiry; a vote within that time keeps them for good; if the vote fails or
-  the originator dies, the lease ends and the pieces are collected. How to
-  build it, on what Dagda, Dannan and Mimir already have, is under
-  discussion only: no code, and nothing is asked of Dagda yet. Why: Dannan
+  shape: a distributed "/tmp", the pieces owned by a lease of a couple of
+  hours, renewed on progress, kept for good by the vote and otherwise
+  collected. Discussed with Dannan and Dagda; the result is
+  build/designs/large-objects-proposal.md (untracked): a voted lease in
+  Dannan decides, a Dagda register entry keeps the pieces. Ruled on it:
+  one chosen node deletes, with failover; the lifecycle lives in Dagda, so
+  any hosted system can use it; after a whole-cluster stop longer than the
+  lease, unfinished uploads get a fresh period; APPEND and SETRANGE write
+  only the changed bytes, in the first version. No go-ahead to build, and no
+  release is set for it. Why: Dannan
   carries no large data (next entry).
 
 - **2026-12-15, Dannan carries no large data (the maintainer, as relayed by
