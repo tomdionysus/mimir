@@ -2,7 +2,7 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
-## 2026-12-14: M5 step (a), test client deadlines, the MIGRATE bug test
+## 2026-12-15: Mimir onto Dannan's Registers
 
 - **2026-12-15, 2b2cd42 (feature/durable-store): Mimir's writes and reads
   onto Dannan's Registers.** slot_of_name from the composition root;
@@ -12,6 +12,9 @@ The record, newest first. Each entry says what landed, with its gate counts.
   suite 544 ran, 510 passed, 34 skipped (Differential), 12 disabled; four
   DISABLED_ WATCH cases c to f seen red (c, d, f refused as multi-key
   writes; e exposed the read-only EXEC defect).
+
+
+## 2026-12-14: M5 step (a), test client deadlines, the MIGRATE bug test
 
 - feature/durable-store 45ef919: every read of the server and
   differential test clients has a five-second deadline on asio's clock
