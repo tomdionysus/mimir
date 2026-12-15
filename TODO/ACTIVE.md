@@ -34,10 +34,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   BZPOPMAX, LMPOP and ZMPOP over several keys, and multi-key DEL/UNLINK,
   are refused under ruling 35 though each writes keys one at a time
   (multi-slot guards).
-- **Then, in order (accepted by the coordinating session):** the M4
-  MemoryStore baseline once (rounds a second per node, many keys and one
-  key, p50/p99, Valkey 8 reference; numbers, commit and Dannan hash to
-  the coordinating session); the same-shard guarded EXEC, red first
+- **Now: the M4 MemoryStore baseline, once** (the coordinating session,
+  2026-12-15: run now on node-b, node-c and node-d, never wait for node-a;
+  record the exact node set, the cores and node-d's 100 Mbit link; any later
+  comparison runs on the same set or says why not). Found preparing it: the
+  Pis' 10.44.1.x addresses are wlan0 (WiFi); the wired links are eth0 on the
+  private switch, 1 Gbit on node-b and node-c, 100 Mbit on node-d, which now
+  receives (ping 0.29 ms from node-b). node-d has no mimir-dev image; node-b's
+  and node-c's differ by ID (node-c's, 1.19 GB, is the one Mimir was built
+  in). Plan: cd5d06a's mimir-node built in node-c's image, that image copied
+  to node-b and node-d as mimir-dev:bench; three founders over eth0; each
+  node's client on its own Pi over loopback; valkey-benchmark INCR -c 50 -P 1,
+  many keys (-r 100000) and one key, against one node and then all three at
+  once; writes a second, p50 and p99, refusals, the one key's final value
+  against the requests; Valkey 8 on node-c alone for reference. Results,
+  commit and Dannan hash (efd28c4f) to the coordinating session; logs to
+  build/gate-results/.
+- **Then, in order (accepted by the coordinating session):** the same-shard guarded EXEC, red first
   (an EXEC whose watched keys share the one written key's shard becomes
   Registers::change with one guard per watched key, the changed_at read
   at WATCH; say how many of the 165 ruling 35 differences it removes); a
