@@ -34,26 +34,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   BZPOPMAX, LMPOP and ZMPOP over several keys, and multi-key DEL/UNLINK,
   are refused under ruling 35 though each writes keys one at a time
   (multi-slot guards).
-- **Now: the M4 MemoryStore baseline, once** (the coordinating session,
-  2026-12-15: run now on node-b, node-c and node-d, never wait for node-a;
-  record the exact node set, the cores and node-d's 100 Mbit link; any later
-  comparison runs on the same set or says why not). Found preparing it: the
-  Pis' 10.44.1.x addresses are wlan0 (WiFi); the wired links are eth0 on the
-  private switch, 1 Gbit on node-b and node-c, 100 Mbit on node-d, which now
-  receives (ping 0.29 ms from node-b). node-d has no mimir-dev image; node-b's
-  and node-c's differ by ID (node-c's, 1.19 GB, is the one Mimir was built
-  in). Plan: cd5d06a's mimir-node built in node-c's image, that image copied
-  to node-b and node-d as mimir-dev:bench; three founders over eth0; each
-  node's client on its own Pi over loopback; valkey-benchmark INCR -c 50 -P 1,
-  many keys (-r 100000) and one key, against one node and then all three at
-  once; writes a second, p50 and p99, refusals, the one key's final value
-  against the requests; Valkey 8 on node-c alone for reference. Results,
-  commit and Dannan hash (efd28c4f) to the coordinating session; logs to
-  build/gate-results/. Progress: mimir-dev:bench built on node-c (image
-  c0d72ced, mimir-node at cd5d06a, Valkey 8.1.1) and loaded on node-b and
-  node-d, the same ID on all three; the runner is build/m4/m4.sh; 3 cores
-  held on node-b, node-c and node-d queued one after another (a session has
-  one wait at a time).
+- **Done: the M4 MemoryStore baseline, once, 2026-12-15 05:26Z** (logs and
+  RESULT.md in build/gate-results/2026-12-15-m4/). cd5d06a, Dannan efd28c4f,
+  image c0d72ced; node set node-b, node-c, node-d (node-a down); eth0 1000,
+  1000 and 100 Mbit; node on cores 0-1, valkey-benchmark on core 2, loopback.
+  INCR -c 50 -P 1. Many keys: one node 1047.7 rps (p50 48.8, p99 62.9 ms);
+  three at once 786.6, 559.8 and 794.9 rps (2141 in all). One key: about 10
+  rps on one node, then CLUSTERDOWN past the deadline (counter 41); three at
+  once about 3.5 rps each, then unknown outcome or a higher ballot promised
+  (counter 356 on all three). Valkey 8.1.1 on node-c: 78431 and 76923 rps.
+  Later comparisons run on this set or say why not.
+- **Finding, sent to the coordinating session (awaiting its answer):** one hot
+  key is a capability gap. Cause, proven in the code: Database::propose sends
+  each write as its own Registers::change round, nothing queues or combines
+  same-key writes on a node, so concurrent clients duel for one register.
+  Recommended: one round in flight per register per node, later same-key
+  writes applied in order inside that round's Change, each with its own
+  operation id and reply; test first (50 concurrent INCRs on one key in the
+  simulator all commit, total 50); then the one-key M4 rerun on the same set.
 - **Then, in order (accepted by the coordinating session):** the same-shard guarded EXEC, red first
   (an EXEC whose watched keys share the one written key's shard becomes
   Registers::change with one guard per watched key, the changed_at read
