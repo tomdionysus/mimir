@@ -26,44 +26,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Done:** a2d24e1, the Dannan commit pinned in a tracked file
   (MIMIR_DANNAN_COMMIT in CMakeLists.txt; tools/ci.sh refuses a source
   tree at another commit).
-- **Proven: the guard, uncommitted in wt-durable**
-  `ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange`
-  (cluster_sim_test.cpp, SimNetwork holds). Dannan answered that a change
-  returning its base still sends a whole-value accept to a majority (its
-  DoneGuarantee.ARetryReturningItsBaseCarriesItToAMajority), so no code
-  change; the test is committed once seen red against a named break
-  (build/guard-break.py, applied only on node-c's copy: a write whose
-  outcome is unknown answers "applied" from its own last computed result).
-  Reworked form (accepted; the window is on stepped time): node 0's
-  accepts and its prepares to node 2 held from the start, 6 s of stepped
-  time past Dannan's 5 s deadline with no reply allowed, then the holds
-  dropped so Mimir's own retry carries the write. Both forms ran green
-  with the break. Found 2026-12-15: the break never applied. Its last
-  edit asserted a line found exactly once, and that line is in both
-  decided and decided_keys, so apply stopped after the header and
-  speculate edits and the runs used real code (the runner did not check
-  apply's exit). With the break anchored on decided's own signature,
-  one run (dev16e/guardred.log): red, told ":1" before a majority
-  accepted, the write lost (node 1 reads nil), every later check failing;
-  green on real code (guard2.log, 126 ms). The guard is proven; it goes
-  in with the knock-ons below.
-- **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
-  written in wt-durable, not yet built: SetUp resets both uncompared and
-  asserts DBSIZE 0 in all 16 databases; single-key setups replace refused
-  multi-key seeds; reads checking a refused write carry CHECKS-REFUSED and
-  are tagged only if that write's last call in the case was refused; a
-  refused command's events are tagged; tools/differential.sh counts per
-  failure block in five categories; CONTRIBUTING describes it. One commit
-  with the guard after format, build, suite once and the Differential set
-  once on 1 and 3 nodes. Report with the counts: 0.2.2's gate log
-  (build/gate-results/lane-a; 0.2.3's is only on node-a, down, and was
-  recorded identical but for SPOP) recounted per block is 238 = 151
-  refusals, 5 script keys, 82 others (the old line count said 165); the
-  last three-node run 236 = 151, 5, 80. Watch: SetUp's DBSIZE check on a
-  cluster node may race the readiness key's DEL in database 15. To report:
-  BLPOP, BLMPOP, BZPOPMAX, LMPOP and ZMPOP over several keys, and
-  multi-key DEL/UNLINK, are refused under ruling 35 though each writes
-  keys one at a time (they need multi-slot guards).
+- **Landed: the guard and the Differential knock-on isolation, cd5d06a**
+  (COMPLETED): 174 = 113, 29, 25, 5, 2 on one node and three, against
+  0.2.2's 238 = 151, 5, 82; nothing newly differs. Owed: 0.2.3's gate log
+  recounted per block when node-a is back, as a three-way comparison, with
+  the reason for any category that differs. To report: BLPOP, BLMPOP,
+  BZPOPMAX, LMPOP and ZMPOP over several keys, and multi-key DEL/UNLINK,
+  are refused under ruling 35 though each writes keys one at a time
+  (multi-slot guards).
 - **Then, in order (accepted by the coordinating session):** the M4
   MemoryStore baseline once (rounds a second per node, many keys and one
   key, p50/p99, Valkey 8 reference; numbers, commit and Dannan hash to

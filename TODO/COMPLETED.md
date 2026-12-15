@@ -4,6 +4,27 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-15: Mimir onto Dannan's Registers
 
+- **2026-12-15, cd5d06a (feature/durable-store): the strict-read guard
+  and the Differential's knock-on isolation.** Guard
+  ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange
+  red once against its named break (build/guard-break.py; the earlier
+  greens were a break that never applied, its anchor line occurring
+  twice), green on real code. Suite once on node-c: 547 ran, 513 passed,
+  34 skipped, 12 disabled (546/512 plus the guard). Differential set
+  against Valkey 8.1.1, counted per failure: 174 = 113 ruling 35
+  refusals, 29 events of a refused command, 25 checks of a refused write,
+  5 undeclared script keys, 2 anything else (ZRANK after ZMPOP, AthenaSip's
+  SMEMBERS after EVAL; neither write's last call was refused), the same on
+  one node and three. Base, 0.2.2 recounted per block: 238 = 151, 5, 82.
+  No command differs that did not in 0.2.2, nor more often; the 64 gone are
+  34 SetUp FLUSHALLs, 29 refused multi-key setups now seeded per key, 2
+  random SPOPs. Runs: one node once; three nodes three times, each for a
+  stated reason (two unmarked SORT STORE checks and an undeclared-key
+  EVAL's events found, then SetUp's empty-database check caught the
+  readiness probe's last DEL not yet seen by node 0, fixed in
+  tools/differential.sh by waiting for every node's view). Logs and the
+  per-failure lists: build/gate-results/2026-12-15-knockons/ and
+  build/gate-results/2026-12-15-guard/.
 - **2026-12-15, 377d706 (feature/durable-store): repinned to Dannan
   develop efd28c4f** (0.16.0 A: the AppliedWindow, one-slot guards). Suite
   once on node-c: 546 ran, 512 passed, 34 skipped (the Differential set
