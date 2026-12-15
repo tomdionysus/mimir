@@ -54,6 +54,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   to it after the batching numbers). Dannan develop has 8926159a, fc4f6da3
   (registers.h ABI) and 6af45fb7; the pin stays efd28c4f until moved
   deliberately, with the suite.
+  Design so far (nothing written yet; next session starts here): a queue per
+  register on the node, one round in flight; the round's Change runs each
+  batched proposal's speculate() in turn on the running record (settled()
+  first, so a retried member finds its own operation), and returns every
+  member's reply encoded together as the round's one result, so replies come
+  from the committing invocation; decided() splits it and runs each member's
+  usual path; unknown marks every member unsure and requeues them in time.
+  Only plain speculate() proposals batch (no expiry, remove_if, acl,
+  functions, config, script, blocking or multi-key); the rest go alone but
+  still wait their turn in the queue. To check first: note_applied's
+  max_applied (mimir/cluster/register.h:69 and 117) against a batch's size,
+  since every member notes itself in the one record; the batch is capped
+  below it.
 - **The finding:** one hot
   key is a capability gap. Cause, proven in the code: Database::propose sends
   each write as its own Registers::change round, nothing queues or combines

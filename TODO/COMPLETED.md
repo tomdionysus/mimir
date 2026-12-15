@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-15: the M4 MemoryStore baseline (handoff)
+
+- Ran once at 05:26Z on node-b, node-c and node-d (node-a down), cd5d06a,
+  Dannan efd28c4f, image mimir-dev:bench c0d72ced on all three; eth0 1000,
+  1000 and 100 Mbit; node on cores 0-1, valkey-benchmark 8.1.1 on core 2.
+  INCR -c 50 -P 1. Many keys: 1047.7 rps on one node (p50 48.8, p99 62.9 ms),
+  2141 rps over three at once. One key: about 10 rps, then CLUSTERDOWN
+  (counter 41); three at once about 3.5 rps each (counter 356 on all three).
+  Valkey 8.1.1: 78431 and 76923 rps. Logs and RESULT.md in
+  build/gate-results/2026-12-15-m4/. A first attempt stopped before any node
+  started (node-b and node-c remap user namespaces; --userns host added).
+- Accepted by the coordinating session; the hot key is a liveness fault.
+  Next: per-register batching under its conditions (ACTIVE.md), then the
+  one-key rerun on the same set, then the guarded EXEC; and a perf profile of
+  the many-keys rate, reported, not fixed.
+- Suite and Differential counts unchanged since cd5d06a (547 ran, 513
+  passed, 34 skipped, 12 disabled; Differential 174 on one node and three).
+  Nothing held on the board; no containers left on the Pis.
+
 ## 2026-12-15: Mimir onto Dannan's Registers
 
 - **2026-12-15, cd5d06a (feature/durable-store): the strict-read guard
