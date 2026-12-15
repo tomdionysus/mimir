@@ -26,52 +26,42 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Done:** a2d24e1, the Dannan commit pinned in a tracked file
   (MIMIR_DANNAN_COMMIT in CMakeLists.txt; tools/ci.sh refuses a source
   tree at another commit).
-- **Staged, uncommitted in wt-durable: the guard**
+- **Now: the guard, uncommitted in wt-durable**
   `ClusterAppliedOnce.AnUnknownWriteIsSettledByAStrictReadNotAnEmptyChange`
-  (cluster_sim_test.cpp, SimNetwork holds). Dannan answered: a change whose
-  function returns its base always sends a whole-value accept to a majority
-  (pinned by its DoneGuarantee.ARetryReturningItsBaseCarriesItToAMajority);
-  only change_deltas commits with no accept, and Mimir never calls it (one
-  write call, agreements.cpp:501). So no code change. The test is committed
-  with the knock-on work after it is seen green, and red once against a
-  named break (build/guard-break.py, applied only on node-c's copy: a write
-  whose outcome is unknown answers "applied" from its own last computed
-  result with no further round). First run: green on both, so it guarded
-  nothing: the held accepts were dropped inside Dannan's 5 s deadline, so
-  Dannan's own retry committed and Mimir never saw unknown. Reworked
-  (accepted by the coordinating session): node 0's accepts and its
-  prepares to node 2 held from the start, 6 s of stepped time past
-  Dannan's deadline, then no reply allowed while no majority can accept,
-  then the accept holds dropped so Mimir's own retry must carry the write.
-  Rerun running on node-c (dev16e/guard2.log), green then red.
-- **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
-  written in wt-durable, not yet built: SetUp reset uncompared with
-  DBSIZE 0 asserted in 16 databases, single-key setups, CHECKS-REFUSED
-  marks, refused commands' events tagged, tools/differential.sh counting
-  per failure block in five categories, CONTRIBUTING describing it. Report
-  with the counts: 0.2.2's gate log (build/gate-results/lane-a, the one
-  surviving copy; 0.2.3's is on node-a, down, and was recorded identical
-  but for SPOP) recounted per block is 238 = 151 refusals, 5 script keys,
-  82 others; the last three-node run 236 = 151, 5, 80. Watch: SetUp's
-  DBSIZE check on a cluster node may race the readiness key's DEL in
-  database 15. Its own commit after the repin, one run, counts split as ruling 35
-  refusals (with their own events), checks of a refused write,
-  undeclared script keys, anything else. Audit of 34374de's 237: 165
-  refusals (35 of them SetUp's FLUSHALL, one per case), 4 script keys,
-  68 others (about 28 a refused command's own events, about 15 refused
-  setups, about 30 reads checking a refused write's result). Work:
-  (2) refused setups get single-key setup: Lcs and Sort seeded by MSET,
-  EXPIRE/PEXPIRE/EXPIREAT on MSET's keys, TOUCH/TYPE r3 after RENAME,
-  LMPOP l3 after LMOVE; (3) SetUp resets both uncompared, then asserts
-  DBSIZE 0 in all 16 databases on both; (4) a read checking a refused
-  write is marked with the command it checks; the fixture records each
-  command name's last refusal and tags the failure "checks a refused
-  write" only if that command's last call in the case was refused,
-  else it counts as anything else; a refused command's missing events
-  tagged as the refusal's; tools/differential.sh counts the tags.
-  Found in the audit, to report: BLPOP, BLMPOP, BZPOPMAX, LMPOP and ZMPOP
-  over several keys are refused under ruling 35 though each writes one
-  key (they need guards on the other keys, so multi-slot guards).
+  (cluster_sim_test.cpp, SimNetwork holds). Dannan answered that a change
+  returning its base still sends a whole-value accept to a majority (its
+  DoneGuarantee.ARetryReturningItsBaseCarriesItToAMajority), so no code
+  change; the test is committed once seen red against a named break
+  (build/guard-break.py, applied only on node-c's copy: a write whose
+  outcome is unknown answers "applied" from its own last computed result).
+  Reworked form (accepted; the window is on stepped time): node 0's
+  accepts and its prepares to node 2 held from the start, 6 s of stepped
+  time past Dannan's 5 s deadline with no reply allowed, then the holds
+  dropped so Mimir's own retry carries the write. Both forms ran green
+  with the break. Found 2026-12-15: the break was inserted at the first
+  `if (!outcome.committed && outcome.unknown) proposal->unsure = true;`,
+  which is in decided_keys, not decided, and the write path never
+  reached it (a diagnostic print there never fired). guard-break.py is
+  now anchored on decided's own signature; next, one run of the guard
+  with the break (dev16e/guard-red.sh, refuses to run if the break did
+  not apply), expected red.
+- **Then: the Differential knock-on isolation** (Decisions, 2026-12-15),
+  written in wt-durable, not yet built: SetUp resets both uncompared and
+  asserts DBSIZE 0 in all 16 databases; single-key setups replace refused
+  multi-key seeds; reads checking a refused write carry CHECKS-REFUSED and
+  are tagged only if that write's last call in the case was refused; a
+  refused command's events are tagged; tools/differential.sh counts per
+  failure block in five categories; CONTRIBUTING describes it. One commit
+  with the guard after format, build, suite once and the Differential set
+  once on 1 and 3 nodes. Report with the counts: 0.2.2's gate log
+  (build/gate-results/lane-a; 0.2.3's is only on node-a, down, and was
+  recorded identical but for SPOP) recounted per block is 238 = 151
+  refusals, 5 script keys, 82 others (the old line count said 165); the
+  last three-node run 236 = 151, 5, 80. Watch: SetUp's DBSIZE check on a
+  cluster node may race the readiness key's DEL in database 15. To report:
+  BLPOP, BLMPOP, BZPOPMAX, LMPOP and ZMPOP over several keys, and
+  multi-key DEL/UNLINK, are refused under ruling 35 though each writes
+  keys one at a time (they need multi-slot guards).
 - **Then, in order (accepted by the coordinating session):** the M4
   MemoryStore baseline once (rounds a second per node, many keys and one
   key, p50/p99, Valkey 8 reference; numbers, commit and Dannan hash to
