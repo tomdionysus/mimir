@@ -676,6 +676,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   placement with transfer. Why: what nobody is blocked on moves out.
   Supersedes the entries below that put any of these elsewhere or say there
   is no 0.17.0.
+  Dannan, the same day: forwarded transactions are in 0.16.0's scope but not
+  written; its develop has only names(), answered inside the slot's set, and
+  single-name forwarding. Until then a transaction must begin on a node in
+  the set of every slot it names, or it is refused, so EXEC, MSET and RENAME
+  across slots need it wherever replica sets differ.
 
 - **2026-12-15, per-register batching before the guarded EXEC (the
   coordinating session).** Why: one key with 50 clients runs about 10 writes
