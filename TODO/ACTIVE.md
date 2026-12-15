@@ -38,13 +38,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   accepts and its prepares to node 2 held from the start, 6 s of stepped
   time past Dannan's 5 s deadline with no reply allowed, then the holds
   dropped so Mimir's own retry carries the write. Both forms ran green
-  with the break. Found 2026-12-15: the break was inserted at the first
-  `if (!outcome.committed && outcome.unknown) proposal->unsure = true;`,
-  which is in decided_keys, not decided, and the write path never
-  reached it (a diagnostic print there never fired). guard-break.py is
-  now anchored on decided's own signature; next, one run of the guard
-  with the break (dev16e/guard-red.sh, refuses to run if the break did
-  not apply), expected red.
+  with the break. Found 2026-12-15: the break never applied. Its last
+  edit asserted a line found exactly once, and that line is in both
+  decided and decided_keys, so apply stopped after the header and
+  speculate edits and the runs used real code (the runner did not check
+  apply's exit). guard-break.py is now anchored on decided's own
+  signature; next, one run of the guard with the break (dev16e/guard-red.sh,
+  which refuses to run if the break did  not apply), expected red.
 - **Then: the Differential knock-on isolation** (Decisions, 2026-12-15),
   written in wt-durable, not yet built: SetUp resets both uncompared and
   asserts DBSIZE 0 in all 16 databases; single-key setups replace refused
