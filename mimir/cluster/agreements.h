@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "dannan/agree/caspaxos.h"
+#include "dannan/agree/registers.h"
 #include "dannan/contract/thread_safety.h"
 #include "dannan/status/log.h"
 #include "mimir/cluster/space.h"
@@ -25,8 +26,9 @@
 
 // The database's agreements over Dannan's (stage 3, steps 3 and 4): a key's
 // record is the register named by its database and key, in its shard, changed
-// on a majority of the shard's replica set. Until membership moves shards
-// (step 6) every shard is served by the genesis set, version 0.
+// on a majority of the shard's replica set. The set is found, not assumed:
+// Dannan's Registers, given from the composition root with slot_of_name,
+// starts from the genesis set and follows a refusal that names a newer one.
 //
 // After a commit the committing node sends a notice to the set's other nodes
 // (ruling 32): the key, the commit's version and, when it is small, the record,
@@ -60,12 +62,13 @@ class Agreements final : public command::Agreements {
   // The notice's type, on a node not yet started (routes are frozen at start).
   static void register_types(dannan::Context& context);
 
-  // Takes the notice's handler. `page`: how many names this node gives a
-  // catching-up peer at a time, at most shard_names_page (smaller in tests).
-  // `wait`: recovery_wait, and `repair_wait`: store_repair_wait, shorter only
-  // in a test on a real clock.
-  explicit Agreements(Space& served, std::chrono::milliseconds deadline = std::chrono::seconds(5), size_t page = shard_names_page,
-                      std::chrono::milliseconds wait = recovery_wait, std::chrono::milliseconds repair_wait = store_repair_wait);
+  // Takes the notice's handler. `registers`: Mimir's space over the node's
+  // agreement, placing names by slot_of_name; it outlives this. `page`: how
+  // many names this node gives a catching-up peer at a time, at most
+  // shard_names_page (smaller in tests). `wait`: recovery_wait, and
+  // `repair_wait`: store_repair_wait, shorter only in a test on a real clock.
+  Agreements(Space& served, dannan::agree::Registers& registers, std::chrono::milliseconds deadline = std::chrono::seconds(5), size_t page = shard_names_page,
+             std::chrono::milliseconds wait = recovery_wait, std::chrono::milliseconds repair_wait = store_repair_wait);
   ~Agreements() override;
 
   std::string operation_id() override;
@@ -118,6 +121,7 @@ class Agreements final : public command::Agreements {
                                   const Committed& committed);
 
   Space& _space;
+  dannan::agree::Registers& _registers;
   const dannan::status::ScopedLogger _log;
   const std::chrono::milliseconds _deadline;
   const size_t _page;

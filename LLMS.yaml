@@ -207,7 +207,7 @@ integration:
         title: Build options and tests
     requirements:
       - A C++20 compiler (GCC 14 or Clang 19) and CMake 3.24 or later.
-      - Dannan's development package, 0.15.0 or later and before 0.16.0, which brings the Boost it is built with.
+      - Dannan's development package, 0.16.0 or later and before 0.17.0, which brings the Boost it is built with.
 
 interfaces:
   - name: Client protocol

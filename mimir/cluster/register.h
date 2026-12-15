@@ -44,6 +44,10 @@ std::optional<std::pair<uint16_t, std::string>> parse_name(std::span<const uint8
 dannan::agree::Slot shard_of(std::string_view key, uint32_t shards);
 // The shard a Valkey slot falls in.
 dannan::agree::Slot shard_of_slot(uint16_t slot, uint32_t shards);
+// Mimir's slot function for Dannan's Registers: a key's register in its key's
+// shard, any other name where Dannan's slot_of places it. Every node gives it
+// to its facade, so all place names alike.
+dannan::agree::Slot slot_of_name(std::span<const uint8_t> name, uint32_t shards);
 
 // One operation applied to a register: its id (node, epoch, sequence, as the
 // caller makes it), when it was issued on its node's wall clock, and its reply

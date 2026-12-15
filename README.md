@@ -6,7 +6,7 @@
 [![Platform: Linux arm64 and amd64](https://img.shields.io/badge/platform-Linux%20arm64%20%7C%20amd64-lightgrey.svg)](docs/packaging.md)
 [![Protocol: RESP2 and RESP3](https://img.shields.io/badge/protocol-RESP2%20%7C%20RESP3-informational.svg)](#use-it-from-a-client)
 [![Compatibility: Valkey 8](https://img.shields.io/badge/compatible-Valkey%208-informational.svg)](docs/overview.md)
-[![Built on Dannan](https://img.shields.io/badge/built%20on-Dannan%200.15.0-informational.svg)](https://github.com/tomdionysus/dannan)
+[![Built on Dannan](https://img.shields.io/badge/built%20on-Dannan%200.16.0-informational.svg)](https://github.com/tomdionysus/dannan)
 
 Mimir is a distributed database for a cluster of trusted machines that speaks the Redis
 protocol. A client connects to any node, over RESP2 or RESP3, and every command works,
@@ -49,7 +49,7 @@ redis-cli -p 6379 GET greeting
 ### From source
 
 Debian 13 on arm64 or amd64, with GCC 14 or Clang 19, CMake 3.24, OpenSSL 3, Lua 5.1 with
-lua-cjson, lua-bitop and lua-cmsgpack, yaml-cpp, and Dannan 0.15.0's `libdannan-dev`
+lua-cjson, lua-bitop and lua-cmsgpack, yaml-cpp, and Dannan 0.16.0's `libdannan-dev`
 from the stack's apt repository, which brings the Boost it is built with (1.92.0,
 `dannan-boost1.92-dev`):
 

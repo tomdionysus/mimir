@@ -85,17 +85,17 @@ class Bed {
     _nodes[i] = std::make_unique<agree::Agreement>(
         _io.get_executor(), _ids[i], epoch, agree::Agreement::Table{shards, _genesis},
         [this, i](const dannan::identity::NodeId& to, dannan::net::MessageType type, dannan::net::Bytes payload, std::chrono::milliseconds,
-                  std::function<void(std::optional<dannan::net::Bytes>, std::string)> done) {
+                  std::chrono::milliseconds, std::function<void(std::optional<dannan::net::Bytes>, agree::Unanswered)> done) {
           boost::asio::post(_io, [this, i, to, type, payload = std::move(payload), done = std::move(done)]() mutable {
             size_t target = 0;
             while (target < _ids.size() && _ids[target] != to) ++target;
             auto answer = [this, done](dannan::net::Message reply) {
               boost::asio::post(_io, [done, reply = std::move(reply)] {
-                if (const auto refusal = dannan::net::refusal_of(reply)) return done(std::nullopt, refusal->message);
-                done(reply.payload, {});
+                if (const auto refusal = dannan::net::refusal_of(reply)) return done(std::nullopt, agree::Unanswered(refusal->message, false, true));
+                done(reply.payload, agree::Unanswered{});
               });
             };
-            if (target == _ids.size()) return done(std::nullopt, "no such node");
+            if (target == _ids.size()) return done(std::nullopt, agree::Unanswered("no such node"));
             if (auto now = _nodes[target]->serve_request(_ids[i], dannan::net::Message{type, std::move(payload), {}}, answer)) answer(std::move(*now));
           });
         },

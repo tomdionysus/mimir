@@ -25,11 +25,13 @@
 #include <vector>
 
 #include "dannan/agree/memory_store.h"
+#include "dannan/agree/registers.h"
 #include "dannan/test/fixtures/crypto_fakes.h"
 #include "dannan/test/fixtures/sim/history.h"
 #include "dannan/test/fixtures/sim/linearizable.h"
 #include "dannan/test/fixtures/sim/nodes.h"
 #include "mimir/cluster/agreements.h"
+#include "mimir/cluster/register.h"
 #include "mimir/cluster/space.h"
 #include "mimir/command/database.h"
 
@@ -100,8 +102,11 @@ constexpr const char* release_script = "if redis.call('GET', KEYS[1]) == ARGV[1]
 // agreements, its database on the world's clock.
 struct Host {
   Host(sim::World& world, dannan::Node& node, bool fresh)
-      : clock(world, 0, 0), store(std::make_shared<agree::MemoryStore>(node.context().time().executor(), fresh)), space(node.context(), store) {
-    agreements = std::make_shared<cluster::Agreements>(space);
+      : clock(world, 0, 0),
+        store(std::make_shared<agree::MemoryStore>(node.context().time().executor(), fresh)),
+        space(node.context(), store),
+        registers(node.context().agreement(), std::string(cluster::space), &clock, agree::TxnClock{}, cluster::slot_of_name) {
+    agreements = std::make_shared<cluster::Agreements>(space, registers);
     command::DatabaseSettings settings;
     settings.agreements = agreements;
     settings.time = &clock;
@@ -115,6 +120,7 @@ struct Host {
   dannan::test::SeededEntropy entropy{1};
   std::shared_ptr<agree::MemoryStore> store;
   cluster::Space space;
+  agree::Registers registers;
   std::shared_ptr<cluster::Agreements> agreements;
   std::unique_ptr<command::Database> database;
 };

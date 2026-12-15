@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "dannan/agree/memory_store.h"
+#include "dannan/agree/registers.h"
 #include "dannan/agree/transaction.h"
 #include "dannan/crypto/openssl/standard.h"
 #include "dannan/identity/cluster_key.h"
@@ -178,6 +179,7 @@ class Cluster {
     nodes.resize(size);
     stores.resize(size);
     spaces.resize(size);
+    registers.resize(size);
     agreements.resize(size);
     databases.resize(size);
     fanouts.resize(size);
@@ -213,7 +215,8 @@ class Cluster {
     nodes[i]->start();
     stores[i] = std::make_shared<RecordingStore>(std::make_shared<agree::MemoryStore>(nodes[i]->context().time().executor(), ready));
     spaces[i] = std::make_unique<Space>(nodes[i]->context(), stores[i]);
-    agreements[i] = std::make_shared<Agreements>(*spaces[i], std::chrono::seconds(5), _page, 1s, repair_wait);
+    registers[i] = std::make_unique<agree::Registers>(nodes[i]->context().agreement(), std::string(space), &steady, agree::TxnClock{}, slot_of_name);
+    agreements[i] = std::make_shared<Agreements>(*spaces[i], *registers[i], std::chrono::seconds(5), _page, 1s, repair_wait);
     command::DatabaseSettings settings;
     settings.agreements = agreements[i];
     settings.notify_keyspace_events = "KA";
@@ -234,6 +237,7 @@ class Cluster {
     drained.get_future().wait();
     databases[i].reset();
     agreements[i].reset();
+    registers[i].reset();
     spaces[i].reset();
     nodes[i].reset();
     start(i, false);
@@ -248,6 +252,7 @@ class Cluster {
     drained.get_future().wait();
     databases.clear();
     agreements.clear();
+    registers.clear();
     spaces.clear();
     nodes.clear();
     _work.reset();
@@ -378,6 +383,7 @@ class Cluster {
   std::vector<std::unique_ptr<dannan::Node>> nodes;
   std::vector<std::shared_ptr<RecordingStore>> stores;
   std::vector<std::unique_ptr<Space>> spaces;
+  std::vector<std::unique_ptr<agree::Registers>> registers;
   std::vector<std::shared_ptr<Agreements>> agreements;
   std::vector<std::unique_ptr<command::Database>> databases;
   std::vector<std::unique_ptr<Fanout>> fanouts;
@@ -436,6 +442,25 @@ TEST(ClusterSpace, ServesTheAcceptorStoreItIsGiven) {
   }
   // At least a majority kept the change.
   EXPECT_GE(keeps_after - keeps_before, 2);
+}
+
+// A shard's replica set is found, not assumed: once the shards move off the
+// genesis set (an operator's move onto some nodes), a client's write on a
+// node of the new set commits there (Dannan's Registers, 0.16.0).
+TEST(ClusterSpace, AWriteToAShardMovedOffTheGenesisSetCommitsOnItsNewSet) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  agree::Registers mover(cluster.nodes[0]->context().agreement(), std::string(space), &cluster.steady);
+  auto done = std::make_shared<std::promise<agree::Outcome>>();
+  auto moved = done->get_future();
+  mover.found_on({cluster.ids[0], cluster.ids[1]}, 5s, cluster.nodes[0]->context().time().executor(),
+                 [done](agree::Outcome outcome) { done->set_value(std::move(outcome)); });
+  ASSERT_EQ(moved.wait_for(10s), std::future_status::ready);
+  const auto outcome = moved.get();
+  ASSERT_TRUE(outcome.committed) << outcome.why;
+  EXPECT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"GET", "k"}), "$1\r\nv\r\n");
 }
 
 TEST(ClusterSpace, ThreeNodesFoundTheirShardsAndAgreeFromAnyNode) {
@@ -1038,6 +1063,117 @@ TEST(ClusterDatabase, DISABLED_AScriptOverSeveralShardsCommitsWholeOrNothing) {
   EXPECT_EQ(cluster.run(2, {"EVAL", owned, "2", "lock", batch, "B", "from-b"}), ":0\r\n");
   EXPECT_EQ(cluster.run(2, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
   EXPECT_EQ(cluster.run(2, {"GET", batch}), "$6\r\nfrom-a\r\n");
+}
+
+// `count` keys, each in a shard of its own, `count` at most `shards`.
+std::vector<std::string> in_shards(size_t count, const std::string& prefix) {
+  std::vector<std::string> keys;
+  std::set<uint32_t> taken;
+  for (int i = 0; keys.size() < count; ++i)
+    if (auto key = prefix + ":" + std::to_string(i); taken.insert(shard_of(key, shards)).second) keys.push_back(std::move(key));
+  return keys;
+}
+
+// WATCH over keys of several shards: Valkey 8 has no CROSSSLOT outside
+// cluster mode, so any keys mix. These wait on Dannan 0.16.0's guards across
+// several slots (Decisions, 2026-12-15): a watched key is compared, never
+// locked or rewritten into the transaction.
+
+// Case c: keys watched in two shards, the write in a third. A change to the
+// second watched key, made on another node, aborts the EXEC; untouched, it
+// commits.
+TEST(ClusterDatabase, DISABLED_AWatchOverTwoShardsAbortsAnExecWritingAThird) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto keys = in_shards(3, "w");
+  const auto &a = keys[0], &c = keys[1], &b = keys[2];
+  ASSERT_EQ(cluster.run(0, {"SET", a, "1"}), "+OK\r\n");
+  ASSERT_EQ(cluster.run(0, {"SET", c, "1"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"WATCH", a, c}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"SET", c, "2"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", b, "x"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*-1\r\n");
+  EXPECT_EQ(cluster.run(1, {"WATCH", a, c}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", b, "y"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*1\r\n+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"GET", b}), "$1\r\ny\r\n");
+  EXPECT_EQ(cluster.run(0, {"GET", c}), "$1\r\n2\r\n");
+}
+
+// Case d: optimistic locking over a set of many keys across every shard, each
+// holding a value of some size. Valkey has no bound on what WATCH names; the
+// EXEC commits, and a change to any one of them aborts it.
+TEST(ClusterDatabase, DISABLED_AWatchOverManyKeysInEveryShardCommits) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const std::string value(4096, 'v');
+  std::vector<std::string> watch = {"WATCH"};
+  for (int i = 0; i < 512; ++i) {
+    watch.push_back("many:" + std::to_string(i));
+    ASSERT_EQ(cluster.run(0, {"SET", watch.back(), value}), "+OK\r\n") << i;
+  }
+  const auto target = apart_from(watch[1]);
+  EXPECT_EQ(cluster.run(1, watch), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", target, "done"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*1\r\n+OK\r\n");
+  EXPECT_EQ(cluster.run(1, watch), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"APPEND", watch[300], "!"}), ":4097\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", target, "again"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*-1\r\n");
+  EXPECT_EQ(cluster.run(0, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"GET", target}), "$4\r\ndone\r\n");
+}
+
+// Case e: an EXEC that only reads still aborts when a key watched in another
+// shard changed; decided at one point over both watched shards.
+TEST(ClusterDatabase, DISABLED_AReadOnlyExecWatchingTwoShardsAborts) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto keys = in_shards(3, "r");
+  ASSERT_EQ(cluster.run(0, {"SET", keys[0], "1"}), "+OK\r\n");
+  ASSERT_EQ(cluster.run(0, {"SET", keys[1], "1"}), "+OK\r\n");
+  ASSERT_EQ(cluster.run(0, {"SET", keys[2], "z"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"WATCH", keys[0], keys[1]}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"INCR", keys[1]}), ":2\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"GET", keys[2]}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*-1\r\n");
+  EXPECT_EQ(cluster.run(1, {"WATCH", keys[0], keys[1]}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"GET", keys[2]}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*1\r\n$1\r\nz\r\n");
+}
+
+// Case f: a watched key that did not exist is created on another node, and a
+// watched key that existed is deleted there: each aborts an EXEC writing
+// another shard.
+TEST(ClusterDatabase, DISABLED_AWatchedKeyCreatedOrDeletedElsewhereAbortsTheExec) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  const auto keys = in_shards(3, "f");
+  const auto &absent = keys[0], &present = keys[1], &target = keys[2];
+  ASSERT_EQ(cluster.run(0, {"SET", present, "p"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"WATCH", absent}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"SET", absent, "now"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", target, "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*-1\r\n");
+  EXPECT_EQ(cluster.run(1, {"WATCH", present}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(2, {"DEL", present}), ":1\r\n");
+  EXPECT_EQ(cluster.run(1, {"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(1, {"SET", target, "2"}), "+QUEUED\r\n");
+  EXPECT_EQ(cluster.run(1, {"EXEC"}), "*-1\r\n");
+  EXPECT_EQ(cluster.run(0, {"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_EQ(cluster.run(0, {"EXISTS", target}), ":0\r\n");
 }
 
 // A read of the whole view cannot be confirmed key by key, so it is refused

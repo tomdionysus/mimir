@@ -57,6 +57,12 @@ dannan::agree::Slot shard_of_slot(uint16_t slot, uint32_t shards) { return stati
 
 dannan::agree::Slot shard_of(std::string_view key, uint32_t shards) { return shard_of_slot(keyspace::key_slot(key), shards); }
 
+dannan::agree::Slot slot_of_name(std::span<const uint8_t> name, uint32_t shards) {
+  if (name.size() < 2) return dannan::agree::slot_of(name, shards);
+  const auto key = name.subspan(2);
+  return shard_of(std::string_view(reinterpret_cast<const char*>(key.data()), key.size()), shards);
+}
+
 const Applied* Record::find(std::string_view id) const noexcept {
   const auto found = std::find_if(applied.begin(), applied.end(), [id](const Applied& op) { return op.id == id; });
   return found == applied.end() ? nullptr : &*found;

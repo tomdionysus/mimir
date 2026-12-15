@@ -68,6 +68,7 @@
 #include <vector>
 
 #include "dannan/agree/memory_store.h"
+#include "dannan/agree/registers.h"
 #include "dannan/config/config.h"
 #include "dannan/config/environment.h"
 #include "dannan/contract/time_source.h"
@@ -85,6 +86,7 @@
 #include "dannan/storage/file_system.h"
 #include "mimir/cluster/agreements.h"
 #include "mimir/cluster/fanout.h"
+#include "mimir/cluster/register.h"
 #include "mimir/cluster/space.h"
 #include "mimir/command/database.h"
 #include "mimir/server/server.h"
@@ -329,8 +331,11 @@ int main(int argc, char** argv) {
     // thread under the database's lock.
     std::function<void()> stop_node;
     database_settings.shutdown = [&io, &stop_node] { asio::post(io, [&stop_node] { stop_node(); }); };
-    // Every write commits by agreement (ruling 34), a lone node's included.
-    auto agreements = std::make_shared<mimir::cluster::Agreements>(*space);
+    // Every write commits by agreement (ruling 34), a lone node's included,
+    // through Mimir's registers, which place names by Mimir's shards and
+    // find each shard's set; made before, and so destroyed after, what uses them.
+    dannan::agree::Registers registers(node->context().agreement(), std::string(mimir::cluster::space), &steady, {}, mimir::cluster::slot_of_name);
+    auto agreements = std::make_shared<mimir::cluster::Agreements>(*space, registers);
     database_settings.agreements = agreements;
     // MIMIR NODES (ruling 40): every node's client address, read from the roster.
     database_settings.nodes = [&space] { return space->client_addresses(); };

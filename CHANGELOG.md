@@ -53,7 +53,10 @@ Changed:
 Notes:
 
 - Mimir sends whole values only and its changes are repeatable, so Dannan's need_whole
-  fault (0.10.0 to 0.14.2) cannot reach it. 0.3.0 runs on Dannan 0.15.0, which mends it.
+  fault (0.10.0 to 0.14.2) cannot reach it. 0.3.0 runs on Dannan 0.16.0, which mends it.
+- Every write and confirmed read now goes through Dannan's registers, which find the set of
+  nodes serving each key's shard instead of assuming the founding set. A node outside a
+  shard's set cannot yet change that shard's keys; transactions over registers close this.
 
 Upgrading:
 

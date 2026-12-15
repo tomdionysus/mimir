@@ -51,8 +51,10 @@ void Agreements::register_types(dannan::Context& context) {
   context.routes().add(shard_names, names);
 }
 
-Agreements::Agreements(Space& served, std::chrono::milliseconds deadline, size_t page, std::chrono::milliseconds wait, std::chrono::milliseconds repair_wait)
+Agreements::Agreements(Space& served, agree::Registers& registers, std::chrono::milliseconds deadline, size_t page, std::chrono::milliseconds wait,
+                       std::chrono::milliseconds repair_wait)
     : _space(served),
+      _registers(registers),
       _log(served.context().logger("mimir.agree")),
       _deadline(deadline),
       _page(std::clamp<size_t>(page, 1, shard_names_page)),
@@ -496,19 +498,17 @@ std::string Agreements::operation_id() {
 }
 
 void Agreements::change(size_t db, const std::string& key, Change change, std::function<void(Outcome)> done) {
-  auto& agreement = _space.context().agreement();
-  const auto& genesis = agreement.table().genesis;
-  agreement.change(
-      std::string(space), shard_of(key, _space.shards()), {name_of(static_cast<uint16_t>(db), key)}, genesis.nodes, genesis.version,
-      [open = _open, change = std::move(change)](std::span<const std::optional<agree::Bytes>> current) {
+  _registers.change(
+      name_of(static_cast<uint16_t>(db), key),
+      [open = _open, change = std::move(change)](std::optional<agree::Bytes> current) {
         agree::Changed out;
         // Every one of Mimir's changes finds its own operation in the record.
         out.repeatable = true;
-        const auto record = decode_value(current.empty() ? std::nullopt : current[0]);
+        const auto record = decode_value(current);
         if (!record || !*open) {
           // Not a record, or no one left to change it: left as it is; the
           // outcome says why.
-          out.values.push_back(current.empty() ? std::nullopt : current[0]);
+          out.values.push_back(std::move(current));
           return out;
         }
         auto changed = change(*record);
@@ -516,7 +516,7 @@ void Agreements::change(size_t db, const std::string& key, Change change, std::f
         out.result.assign(changed.result.begin(), changed.result.end());
         return out;
       },
-      {}, _deadline, _space.context().time().executor(),
+      _deadline, _space.context().time().executor(),
       [this, open = _open, db, key, done = std::move(done)](agree::Outcome outcome) {
         if (!*open) return;
         Outcome out;
@@ -540,27 +540,25 @@ void Agreements::change(size_t db, const std::string& key, Change change, std::f
 }
 
 void Agreements::read(size_t db, const std::string& key, std::function<void(Outcome)> done) {
-  auto& agreement = _space.context().agreement();
-  const auto& genesis = agreement.table().genesis;
-  agreement.read(std::string(space), shard_of(key, _space.shards()), {name_of(static_cast<uint16_t>(db), key)}, genesis.nodes, genesis.version, {}, _deadline,
-                 _space.context().time().executor(), [open = _open, hook = _hook, db, key, done = std::move(done)](agree::Outcome outcome) {
-                   if (!*open) return;
-                   Outcome out;
-                   out.committed = outcome.committed;
-                   out.why = outcome.why;
-                   if (outcome.committed) {
-                     const auto record = decode_value(outcome.values.empty() ? std::nullopt : outcome.values[0]);
-                     out.version = version_text(outcome.ballot);
-                     if (record) {
-                       out.record = *record;
-                       hook->settle(db, key, out.version);
-                     } else {
-                       out.committed = false;
-                       out.why = "the key's stored record cannot be read";
-                     }
-                   }
-                   done(std::move(out));
-                 });
+  _registers.read(name_of(static_cast<uint16_t>(db), key), _deadline, _space.context().time().executor(),
+                  [open = _open, hook = _hook, db, key, done = std::move(done)](agree::Outcome outcome) {
+                    if (!*open) return;
+                    Outcome out;
+                    out.committed = outcome.committed;
+                    out.why = outcome.why;
+                    if (outcome.committed) {
+                      const auto record = decode_value(outcome.values.empty() ? std::nullopt : outcome.values[0]);
+                      out.version = version_text(outcome.ballot);
+                      if (record) {
+                        out.record = *record;
+                        hook->settle(db, key, out.version);
+                      } else {
+                        out.committed = false;
+                        out.why = "the key's stored record cannot be read";
+                      }
+                    }
+                    done(std::move(out));
+                  });
 }
 
 void Agreements::change_keys(std::vector<Name>, ChangeKeys, std::function<void(KeysOutcome)> done) {
@@ -573,7 +571,8 @@ void Agreements::change_keys(std::vector<Name>, ChangeKeys, std::function<void(K
 
 void Agreements::notify(size_t db, const std::string& key, const std::string& version, const Record& record) {
   auto& context = _space.context();
-  const auto& replicas = context.agreement().table().genesis.nodes;
+  // The set the change was made on, as this node last learned it.
+  const auto replicas = _registers.serving(shard_of(key, _space.shards())).nodes;
   const auto self = context.identity().id();
   const auto bytes = encode(record);
   const bool carried = !bytes || bytes->size() <= notice_record_limit;
