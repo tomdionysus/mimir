@@ -34,12 +34,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   only change_deltas commits with no accept, and Mimir never calls it (one
   write call, agreements.cpp:501). So no code change. The test is committed
   with the knock-on work after it is seen green, and red once against a
-  named break: a local uncommitted edit making the retry's
-  function-returns-base path reply "applied" with no majority step (for
-  instance Agreements::change answering from the function's result without
-  committing when the record is unchanged). Report that red.
+  named break. Running on node-c (dev16e/guard-run.sh, log guard.log):
+  green on the real code, then red with build/guard-break.py applied (a
+  write whose outcome is unknown answers "applied" from its own last
+  computed result with no further round; Registers::change cannot be made
+  to commit without an accept, so the break skips the majority round
+  rather than reproducing a no-accept commit), then the source restored.
 - **Now: the Differential knock-on isolation** (Decisions, 2026-12-15),
-  its own commit after the repin, one run, counts split as ruling 35
+  being written in wt-durable (fixture tagging and SetUp reset done,
+  single-key setups done but LMPOP l3), its own commit after the repin, one run, counts split as ruling 35
   refusals (with their own events), checks of a refused write,
   undeclared script keys, anything else. Audit of 34374de's 237: 165
   refusals (35 of them SetUp's FLUSHALL, one per case), 4 script keys,
