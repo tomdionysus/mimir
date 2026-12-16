@@ -57,27 +57,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
-- **Large values: design settled, not to be built yet (2026-12-15).** They
-  go in Dagda, committed by reference (Decisions);
-  build/designs/large-objects-proposal.md has the design, what it waits on
-  (Dagda 0.8.6, DurableStore, its 0.9.0 majority commit; Dannan's forwarded
-  transactions) and what is still undesigned. Waiting on the maintainer's
-  go-ahead, and on their confirming scope and timing with Dagda.
-- **Open, 0.3.0 against Dannan's bounds (asked 2026-12-15):** with the
-  coordinating session and the maintainer. None of these is built.
-  - Whether 0.3.0 ships with the limits as a stated gap (recommended), large
-    values following in a later release. The limits: an EXEC, EVAL or MSET
-    whose new values pass one message (120 MiB by default) or 256 MiB, or
-    with over 4,096 names in one shard (4,095 in the first; so 4,095 in all
-    at `shards: 1`). A single value over the measured inline limit, at most
-    64 MiB, is refused.
-  - How a transaction over more than 256 shards works, possible only with
-    `shards` above the default 256: M3's flush and swap, one transact over
-    every shard's copy, cannot run at all there. Raising Dannan's part count
-    needs an advert from every replica and proof at thousands of parts,
-    neither designed. The maintainer dropped raising the counts without being
-    told that the flushes and swap need it; Dannan waits for the coordinating
-    session before asking again.
+- **Large values: design settled, in 0.3.0, not to be built yet.** 0.3.0
+  waits for them (Decisions, 2026-12-16). They go in Dagda, committed by
+  reference; build/designs/large-objects-proposal.md has the design, what it
+  waits on (Dagda 0.8.6, DurableStore, its 0.9.0 majority commit, the lifecycle
+  itself; Dannan's forwarded transactions) and what is still undesigned.
+  Waiting on the maintainer's go-ahead, and on their confirming scope and
+  timing with Dagda.
+  - Still to design here: a transaction of many values each small enough to
+    stay inline but together over one message (120 MiB by default) or 256
+    MiB. Likely the largest go to Dagda until the rest fit.
+  - Not cured by it: over 4,096 names in one shard in a transaction (4,095 in
+    the first; so 4,095 in all at `shards: 1`). A stated gap unless ruled
+    otherwise.
+- **M3 above 256 shards (Decisions, 2026-12-16):** FLUSHALL, FLUSHDB and
+  SWAPDB are refused there in 0.3.0 with a clear error, and the docs say so.
+  Dannan is asked to raise its part count in a later release.
 - **With M2, not before:** when scripts widen onto undeclared keys, the docs
   state in the same change, as a known gap against Redis, that such a script
   can starve under contention until Dannan 0.17.0 widens in place. Today's
@@ -462,7 +457,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      then values stay inline, and the record's format leaves room for a list
      of references. To do: a safe inline size, measured between 8 and 64
      MiB, and why 64 fails. No document promises 512 MiB until it works.
-     **0.3.0 does not wait for it** (Decisions). For 0.3.0: a value over the
+     **0.3.0 now waits for it** (Decisions, 2026-12-16); what follows was the
+     interim and is superseded where they differ. For 0.3.0: a value over the
      safe limit is refused at once, before anything is proposed, with an
      error naming the limit; so is whatever grows one past it (APPEND,
      SETRANGE, and the rest); say what a large set or sorted set does. The
@@ -632,6 +628,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-16, 0.3.0 waits for large objects (the maintainer, directly).**
+  Asked whether to ship 0.3.0 with its limits documented or wait, with the
+  unbuilt Dagda and Dannan work named, they chose to wait. Why: no gap
+  against Redis's 512 MiB values. Supersedes "0.3.0 ships with the largest
+  value measured as safe" (2026-12-10), and "0.3.0 does not wait for it" and
+  the inline-limit refusals in the stage text below. The coordinating session
+  says these questions are the maintainer's, and withdraws its 2026-12-13
+  ruling on the reference layer. Not a go-ahead to build.
+
+- **2026-12-16, FLUSHALL, FLUSHDB and SWAPDB above 256 shards are refused in
+  0.3.0 (the maintainer, directly).** A clear error, documented as a gap;
+  Dannan is asked to raise its part count in a later release. Why: the
+  default is 256, where it does not arise, and neither a redesign nor a cap
+  on `shards` is worth it.
 
 - **2026-12-15, large values live in Dagda (the maintainer, directly).**
   "Your dagda solution is the correct one": immutable pieces in Dagda first,
@@ -1223,12 +1234,6 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   bounds: `-CLUSTERDOWN this node's clock does not agree with the cluster's;
   nothing was written`, with nothing proposed. Both keep `CLUSTERDOWN`, which
   a write that was not agreed already answers.
-- **0.3.0 ships with the largest value measured as safe; Redis's 512 MiB
-  follows in the next release (the coordinating session, 2026-12-10).** Why:
-  Dagda's collector cannot yet see that a committed record refers to separate
-  objects, so it could delete them. The maintainer's ruling on the limit
-  stands; only its release is later. The coordinating session is telling the
-  maintainer, who may change the order.
 - **0.2.2 does not take Dannan's spans of dropped issue times (2026-12-10).**
   Why: they can refuse a write's first try; the count never does.
 - **0.2.2 counts drops as well as keeping the bar (2026-12-10).** Why: a node
