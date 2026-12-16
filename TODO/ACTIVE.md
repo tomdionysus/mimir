@@ -690,7 +690,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   written; its develop has only names(), answered inside the slot's set, and
   single-name forwarding. Until then a transaction must begin on a node in
   the set of every slot it names, or it is refused, so EXEC, MSET and RENAME
-  across slots need it wherever replica sets differ.
+  across slots need it wherever replica sets differ. 2026-12-16: both are now
+  on Dannan's develop at 474b4fde, unreleased (the coordinating session).
 
 - **2026-12-15, per-register batching before the guarded EXEC (the
   coordinating session).** Why: one key with 50 clients runs about 10 writes
