@@ -63,8 +63,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   waits on and what is still undesigned. Dagda, 2026-12-16: the maintainer
   confirmed to it that the upload lifecycle is in the release after 0.9.0,
   not yet designed there, with no number or date. 0.8.6 is tagged, its
-  packages building; the majority register commit is written for 0.9.0, not
-  on its develop; DurableStore v2 is planned for 0.9.0, after Dannan 0.16.0,
+  packages building; the majority register commit is on its develop for
+  0.9.0, unreleased (RegisterOptions::majority); DurableStore v2 is planned for 0.9.0, after Dannan 0.16.0,
   not built. Dannan's forwarded transactions are on its develop. So 0.3.0
   waits for a Dagda release after 0.9.0. Dagda reviews the proposal when its
   work starts.
