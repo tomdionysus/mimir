@@ -60,10 +60,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Large values: design settled, in 0.3.0, not to be built yet.** 0.3.0
   waits for them (Decisions, 2026-12-16). They go in Dagda, committed by
   reference; build/designs/large-objects-proposal.md has the design, what it
-  waits on (Dagda 0.8.6, DurableStore, its 0.9.0 majority commit, the lifecycle
-  itself; Dannan's forwarded transactions) and what is still undesigned.
-  Waiting on the maintainer's go-ahead, and on their confirming scope and
-  timing with Dagda.
+  waits on and what is still undesigned. Dagda, 2026-12-16: the maintainer
+  confirmed to it that the upload lifecycle is in the release after 0.9.0,
+  not yet designed there, with no number or date. 0.8.6 is tagged, its
+  packages building; the majority register commit is written for 0.9.0, not
+  on its develop; DurableStore v2 is planned for 0.9.0, after Dannan 0.16.0,
+  not built. Dannan's forwarded transactions are on its develop. So 0.3.0
+  waits for a Dagda release after 0.9.0. Dagda reviews the proposal when its
+  work starts.
   - Still to design here: a transaction of many values each small enough to
     stay inline but together over one message (120 MiB by default) or 256
     MiB. Likely the largest go to Dagda until the rest fit.
