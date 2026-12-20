@@ -70,7 +70,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   packages building; the majority register commit is on its develop for
   0.9.0, unreleased (RegisterOptions::majority); DurableStore v2 is planned for 0.9.0, after Dannan 0.16.0,
   not built. Dannan's forwarded transactions are on its develop. So 0.4.0
-  waits for a Dagda release after 0.9.0. Dagda reviews the proposal when its
+  waits for a Dagda release after 0.9.0. Dagda, 2026-12-20: work on 0.9.0
+  itself is stopped by the maintainer's order of 2026-12-16 (only work other
+  projects wait on goes ahead); Dagda is asking the maintainer whether Mimir
+  0.3.0's need lifts it. Dagda reviews the proposal when its
   work starts.
   - Still to design here: a transaction of many values each small enough to
     stay inline but together over one message (120 MiB by default) or 256
