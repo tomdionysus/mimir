@@ -45,9 +45,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      not, forget_finished in register.cpp as the recorded interim, with a
      test red without it, removed when the pin moves. Tell Dannan the
      result either way.
-  4. The one-key M4 rerun on the baseline's set (node-b, node-c, node-d,
-     the same cores and links, build/m4/m4.sh), or say why not. The run
-     must show that the 3,000 INCRs never meet the 1,024 refusal.
+  4. The one-key M4 rerun, which must show that the 3,000 INCRs never
+     meet the 1,024 refusal. The baseline's set no longer exists: its third
+     founder left the build cluster for good on 2026-12-20, and node-b is
+     down since 2026-12-18. When work resumes, choose a new set from the
+     servers there are, run the MemoryStore baseline again on it, then the
+     rerun (build/m4/m4.sh stops until its hosts are chosen).
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
 - **Owed:** 0.2.3's gate log recounted per block when node-a is back, a
@@ -1538,8 +1541,10 @@ commit notices; replicas are the genesis set until placement moves slots.
 - No builds or test runs on the Mac. Builds run on the build servers under
   a claim: `claims_list`, `claim_take` with the cores the `-j` needs, `nice
   19`, `claim_release` the moment it ends; when none are free, `claim-board
-  wait --any` in the background, never polling. No preferred server. node-d
-  has 3 GB: `-j1`, no sanitizer builds there.
+  wait --any` in the background, never polling. No preferred server. The
+  build servers are node-a, node-b (down since 2026-12-18) and node-c; the
+  server that was the M4 baseline's third founder left on 2026-12-20, for
+  good, and is never used.
 - Each run is a throwaway `debian:trixie` container on a build server,
   pinned to the claimed cores (`--cpuset-cpus`), with the stack's debs from
   its apt repository; a mode 777 mount; `--cap-add SYS_PTRACE --security-opt
