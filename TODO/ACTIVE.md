@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-15. Version steps (tags, bumps, packages, staging,
+State at 2026-12-20. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
@@ -60,15 +60,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
-- **Large values: design settled, in 0.3.0, not to be built yet.** 0.3.0
-  waits for them (Decisions, 2026-12-16). They go in Dagda, committed by
+- **Large values: design settled, in 0.4.0, not to be built yet.** 0.3.0
+  ships on Dagda 0.9.0 with the inline limit documented; large values follow
+  in 0.4.0 (Decisions, 2026-12-20). They go in Dagda, committed by
   reference; build/designs/large-objects-proposal.md has the design, what it
   waits on and what is still undesigned. Dagda, 2026-12-16: the maintainer
   confirmed to it that the upload lifecycle is in the release after 0.9.0,
   not yet designed there, with no number or date. 0.8.6 is tagged, its
   packages building; the majority register commit is on its develop for
   0.9.0, unreleased (RegisterOptions::majority); DurableStore v2 is planned for 0.9.0, after Dannan 0.16.0,
-  not built. Dannan's forwarded transactions are on its develop. So 0.3.0
+  not built. Dannan's forwarded transactions are on its develop. So 0.4.0
   waits for a Dagda release after 0.9.0. Dagda reviews the proposal when its
   work starts.
   - Still to design here: a transaction of many values each small enough to
@@ -464,8 +465,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      then values stay inline, and the record's format leaves room for a list
      of references. To do: a safe inline size, measured between 8 and 64
      MiB, and why 64 fails. No document promises 512 MiB until it works.
-     **0.3.0 now waits for it** (Decisions, 2026-12-16); what follows was the
-     interim and is superseded where they differ. For 0.3.0: a value over the
+     Large values are 0.4.0's (Decisions, 2026-12-20), so this stands for
+     0.3.0: a value over the
      safe limit is refused at once, before anything is proposed, with an
      error naming the limit; so is whatever grows one past it (APPEND,
      SETRANGE, and the rest); say what a large set or sorted set does. The
@@ -636,7 +637,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
-- **2026-12-16, 0.3.0 waits for large objects (the maintainer, directly).**
+- **2026-12-20, 0.3.0 ships on Dagda 0.9.0; large values are 0.4.0's (the
+  maintainer, directly).** 0.3.0 runs on DurableStore with values over the
+  measured safe inline size refused, documented as a temporary difference
+  from Redis; large values in Dagda follow in 0.4.0. Why: Dagda placed the
+  upload lifecycle in the release after 0.9.0, with no number or date, and
+  DurableStore and batching need not wait for it. Supersedes the 2026-12-16
+  entry below that 0.3.0 waits for large objects; the refusal above 256
+  shards stands.
+
+- **2026-12-16, 0.3.0 waits for large objects (the maintainer, directly; superseded 2026-12-20).**
   Asked whether to ship 0.3.0 with its limits documented or wait, with the
   unbuilt Dagda and Dannan work named, they chose to wait. Why: no gap
   against Redis's 512 MiB values. Supersedes "0.3.0 ships with the largest
