@@ -60,6 +60,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
+- **For 0.3.0, when work resumes: Mimir's message types move into its block
+  800-831** (Decisions, 2026-12-20): commit_notice 600 to 800, shard_names
+  601 to 801, in mimir/cluster/agreements.h:43-46, with a test that the
+  node registers only numbers in its block. No mixed 0.2.x and 0.3.0
+  cluster is planned for. If the catch-up moves onto Dannan's names(), 801
+  is retired and stays reserved.
 - **Large values: design settled, in 0.4.0, not to be built yet.** 0.3.0
   ships on Dagda 0.9.0 with the inline limit documented; large values follow
   in 0.4.0 (Decisions, 2026-12-20). They go in Dagda, committed by
@@ -639,6 +645,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-20, Mimir's Dannan message types are 800-831 (the coordinating
+  session, D11 of Dannan 0.16.0's registry).** 600 and 601 lie in Dagda's
+  reserved 512-767, so 0.3.0 moves them to 800 and 801; Dannan records 600
+  and 601 as Mimir's until then. A mixed 0.2.x and 0.3.0 cluster is not
+  planned for, since 0.3.0 changes the stack beneath it. A retired number
+  stays reserved. Mimir uses no MemoryOwner number.
 
 - **2026-12-20, 0.3.0 ships on Dagda 0.9.0; large values are 0.4.0's (the
   maintainer, directly).** 0.3.0 runs on DurableStore with values over the
