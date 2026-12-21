@@ -65,6 +65,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   mimir/cluster/agreements.h:43-46, are registered by name only; Dannan
   derives each 64-bit number from the name. The API comes from Dannan once
   built. No mixed 0.2.x and 0.3.0 cluster is planned for.
+- **At the move to Dagda 0.9.0 (layout v20): every claim names its space**
+  (the maintainer's choice for Dagda's collection fault, 2026-12-21, relayed
+  by the coordinating session). Holders keep the references and spaces say
+  when they end. Mimir has one claim site, the RegisterOp::put with refs in
+  DagdaCheckpointStore::commit (dagda_checkpoint_store.cpp:124). Told to
+  Dagda, from the code: a node can hold DATA with checkpoint_space unopened
+  (opened on its first checkpoint write or a restore), and Mimir never ends
+  a space. Nothing is designed round it; Dagda sends the contract change
+  before it lands.
 - **Large values: design settled, in 0.4.0, not to be built yet.** 0.3.0
   ships on Dagda 0.9.0 with the inline limit documented; large values follow
   in 0.4.0 (Decisions, 2026-12-20). They go in Dagda, committed by
