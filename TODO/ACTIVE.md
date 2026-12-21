@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-20. Version steps (tags, bumps, packages, staging,
+State at 2026-12-21. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
@@ -72,8 +72,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   DagdaCheckpointStore::commit (dagda_checkpoint_store.cpp:124). Told to
   Dagda, from the code: a node can hold DATA with checkpoint_space unopened
   (opened on its first checkpoint write or a restore), and Mimir never ends
-  a space. Nothing is designed round it; Dagda sends the contract change
-  before it lands.
+  a space. Nothing is designed round it. Dagda's contract, 2026-12-21
+  (designed, not built): Dagda names the space itself on a register put with
+  references, so that site needs no change; Mimir calls none of
+  Claims::retain, Claims::retain_data_here or Objects::remove, whose old
+  forms are deprecated. A node that has written a 0.9.0 claim cannot go back
+  below 0.9.0; no Mimir release has written an older one.
+- **Dannan's gossip fault (a dead node listed ACTIVE for up to dead_after;
+  mended for 0.16.0) needs nothing here:** read in 0.2.1 and 0.2.2, Mimir
+  never calls partition(), and its uses of the active list cost delay only
+  (MIMIR NODES can list a dead node). Told to the coordinating session.
 - **Large values: design settled, in 0.4.0, not to be built yet.** 0.3.0
   ships on Dagda 0.9.0 with the inline limit documented; large values follow
   in 0.4.0 (Decisions, 2026-12-20). They go in Dagda, committed by
