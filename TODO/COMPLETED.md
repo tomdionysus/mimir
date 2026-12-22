@@ -2,6 +2,32 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-22: forget_finished's tests, a ledger fix, and mimir-max-applied
+
+feature/durable-store 1ec98a1, on node-c (mimir-dev:trixie, -j2).
+
+- The five other tests of m4-write-rate section 6 (3.1). On the code before
+  (30bf235's parent): ARecordKeepsOnlyItsNodesOpenOperations and
+  AnOrphanedEpochsOperationsAgeOutByTheHorizon failed; the three guards
+  (AnOpenOperationIsNeverForgottenByItsOwnNode,
+  ANodeNeverForgetsAnotherNodesOperation,
+  ForgettingFinishedOperationsLeavesNoDropRecord) passed there and all four
+  of the break run failed under a deliberate break (every record cleared and
+  counted a drop), reverted.
+- The suite with them found a defect in 30bf235: Finished::forget pruned the
+  ledger by the horizon before erasing, so a key written again after 120 s
+  counted its node's own last write as a drop (bar set from it). Fixed:
+  erase, then prune. AnOrphanedEpochs... was its red (bar 10 ms off).
+- 3.4: the bound is the cluster-wide setting mimir-max-applied, default
+  16,384, 2 to 65,536; decode accepts 65,536 whatever the setting; each
+  "too many ... in flight" refusal names it and its value. Red on the code
+  before: ARecordHoldsAtMostTheLimitGiven, ARecordDecodesUpToTheCeiling,
+  TheBoundOnARecordIsASettingItsRefusalNames and
+  ARecordAnOlderNodeFilledIsReadAndWritten (changed: it sets the bound to
+  0.2.1's 1,024 first, and its refusal text names the setting).
+- Suite: format-ok; 557 ran, 523 passed, 34 skipped (Differential), 12
+  disabled, 0 failed (was 549 and 515; eight tests added).
+
 ## 2026-12-22: forget_finished, the interim to Dannan 0.17.0 (handoff)
 
 - Resumed on the maintainer's "resume all" (relayed). AppliedWindow was

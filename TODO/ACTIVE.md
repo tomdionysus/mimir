@@ -17,7 +17,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Resumed 2026-12-22:** the maintainer lifted the 2026-12-15 stop for
   every project ("resume all"; "Everything, stop lifted"), relayed by the
   coordinating session, who set the order below.
-- **Landed 2026-12-22: forget_finished** (30bf235, COMPLETED). AppliedWindow
+- **Landed 2026-12-22: forget_finished** (30bf235) and its tests, fix and
+  mimir-max-applied (1ec98a1), both in COMPLETED. AppliedWindow
   waits for Dannan 0.17.0's count of drops (Decisions).
 - **Dagda's versions moved 2026-12-22** (the maintainer's choices, relayed by
   the coordinating session): 0.9.0 is DurableStore alone, on Dannan 0.15.0,
@@ -31,7 +32,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   says when it lands.
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at 30bf235, toward
+  read 0.2.3). Current work is feature/durable-store at 1ec98a1, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
@@ -49,20 +50,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   2. The batch (3.2), queue bounded in depth and bytes. One point to settle:
      a batch is fixed when first proposed and retried whole, so settled()'s
      answer must give every member its own reply.
-  3. Before the batch, in progress in wt-durable (uncommitted, 2026-12-22):
-     (i) section 6's other 3.1 tests, all five written. Seen on node-c: on
-     the code before, ARecordKeepsOnlyItsNodesOpenOperations and
-     AnOrphanedEpochsOperationsAgeOutByTheHorizon fail; the other three
-     (guards) fail under a deliberate break (every record cleared, counted
-     a drop). The suite then found a defect: Finished::forget let the
-     ledger go by the horizon before erasing, so a key written again after
-     120 s counted its node's own last write as a drop. Fixed: erase first,
-     then prune. (ii) 3.4: mimir-max-applied, cluster-wide, default 16,384,
-     2 to 65,536, decode ceiling 65,536; every "too many ... in flight"
-     refusal names it and its value. ARecordAnOlderNodeFilledIsReadAndWritten
-     now sets it to 1,024 first (its refusal text changed). README and
-     CHANGELOG updated. Running: red on the code before, then format and
-     the suite. Then commit, push, report to the coordinating session.
+  3. Done: forget_finished's remaining tests, its ledger fix and the
+     bound of 3.4 as mimir-max-applied (1ec98a1, COMPLETED). The compact
+     record encoding (3.4) waits.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
      founder left the build cluster for good on 2026-12-20. node-a, node-b
