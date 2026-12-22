@@ -39,8 +39,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   2. The batch (3.2), queue bounded in depth and bytes. One point to settle:
      a batch is fixed when first proposed and retried whole, so settled()'s
      answer must give every member its own reply.
-  3. Done: forget_finished (30bf235) lifts the 1,024-in-120 s bound for
-     steady writes; 1,024 in flight at once on one key remains.
+  3. forget_finished (30bf235) lifts the 1,024-in-120 s bound for steady
+     writes. Still owed from build/designs/m4-write-rate.md, before the
+     batch: (i) section 6's other 3.1 tests, each seen red once (by hand
+     where the code before passes): ARecordKeepsOnlyItsNodesOpenOperations,
+     AnOpenOperationIsNeverForgottenByItsOwnNode,
+     ANodeNeverForgetsAnotherNodesOperation,
+     ForgettingFinishedOperationsLeavesNoDropRecord,
+     AnOrphanedEpochsOperationsAgeOutByTheHorizon; (ii) 3.4: max_applied
+     becomes a protective bound, default 16,384, configurable, decode
+     ceiling 65,536, the refusal naming the bound and its setting (the
+     capability principle); the compact encoding waits.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
      founder left the build cluster for good on 2026-12-20. node-a, node-b
