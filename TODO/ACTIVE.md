@@ -19,6 +19,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   coordinating session, who set the order below.
 - **Landed 2026-12-22: forget_finished** (30bf235, COMPLETED). AppliedWindow
   waits for Dannan 0.17.0's count of drops (Decisions).
+- **Dagda's versions moved 2026-12-22** (the maintainer's choices, relayed by
+  the coordinating session): 0.9.0 is DurableStore alone, on Dannan 0.15.0,
+  nothing one-way; the v20 layout and the P0 collection fix (claims naming
+  their space) are 0.10.0, one-way. Mimir 0.3.0 still ships on Dagda 0.9.0.
+  Dagda sends DurableStore's constructor and options after its rebase; its
+  durable AcceptorStore is brought ahead of v20, and the coordinating session
+  says when it lands.
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
   read 0.2.3). Current work is feature/durable-store at 30bf235, toward
@@ -41,7 +48,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      answer must give every member its own reply.
   3. forget_finished (30bf235) lifts the 1,024-in-120 s bound for steady
      writes. Still owed from build/designs/m4-write-rate.md, before the
-     batch: (i) section 6's other 3.1 tests, each seen red once (by hand
+     batch (in progress 2026-12-22: (i) written in wt-durable, running on
+     node-c: the code before, a deliberate break, then green and the
+     suite): (i) section 6's other 3.1 tests, each seen red once (by hand
      where the code before passes): ARecordKeepsOnlyItsNodesOpenOperations,
      AnOpenOperationIsNeverForgottenByItsOwnNode,
      ANodeNeverForgetsAnotherNodesOperation,
@@ -70,7 +79,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   mimir/cluster/agreements.h:43-46, are registered by name only; Dannan
   derives each 64-bit number from the name. The API comes from Dannan once
   built. No mixed 0.2.x and 0.3.0 cluster is planned for.
-- **At the move to Dagda 0.9.0 (layout v20): every claim names its space**
+- **At the move to Dagda 0.10.0 (layout v20): every claim names its space**
   (the maintainer's choice for Dagda's collection fault, 2026-12-21, relayed
   by the coordinating session). Holders keep the references and spaces say
   when they end. Mimir has one claim site, the RegisterOp::put with refs in
@@ -81,8 +90,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (designed, not built): Dagda names the space itself on a register put with
   references, so that site needs no change; Mimir calls none of
   Claims::retain, Claims::retain_data_here or Objects::remove, whose old
-  forms are deprecated. A node that has written a 0.9.0 claim cannot go back
-  below 0.9.0; no Mimir release has written an older one.
+  forms are deprecated. A node that has written a 0.10.0 claim cannot go back
+  below 0.10.0; no Mimir release has written an older one.
 - **Dannan's gossip fault (a dead node listed ACTIVE for up to dead_after;
   mended for 0.16.0) needs nothing here:** read in 0.2.1 and 0.2.2, Mimir
   never calls partition(), and its uses of the active list cost delay only
