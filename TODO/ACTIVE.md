@@ -49,19 +49,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   2. The batch (3.2), queue bounded in depth and bytes. One point to settle:
      a batch is fixed when first proposed and retried whole, so settled()'s
      answer must give every member its own reply.
-  3. forget_finished (30bf235) lifts the 1,024-in-120 s bound for steady
-     writes. Still owed from build/designs/m4-write-rate.md, before the
-     batch (in progress 2026-12-22: (i) written in wt-durable, running on
-     node-c: the code before, a deliberate break, then green and the
-     suite): (i) section 6's other 3.1 tests, each seen red once (by hand
-     where the code before passes): ARecordKeepsOnlyItsNodesOpenOperations,
-     AnOpenOperationIsNeverForgottenByItsOwnNode,
-     ANodeNeverForgetsAnotherNodesOperation,
-     ForgettingFinishedOperationsLeavesNoDropRecord,
-     AnOrphanedEpochsOperationsAgeOutByTheHorizon; (ii) 3.4: max_applied
-     becomes a protective bound, default 16,384, configurable, decode
-     ceiling 65,536, the refusal naming the bound and its setting (the
-     capability principle); the compact encoding waits.
+  3. Before the batch, in progress in wt-durable (uncommitted, 2026-12-22):
+     (i) section 6's other 3.1 tests, all five written. Seen on node-c: on
+     the code before, ARecordKeepsOnlyItsNodesOpenOperations and
+     AnOrphanedEpochsOperationsAgeOutByTheHorizon fail; the other three
+     (guards) fail under a deliberate break (every record cleared, counted
+     a drop). The suite then found a defect: Finished::forget let the
+     ledger go by the horizon before erasing, so a key written again after
+     120 s counted its node's own last write as a drop. Fixed: erase first,
+     then prune. (ii) 3.4: mimir-max-applied, cluster-wide, default 16,384,
+     2 to 65,536, decode ceiling 65,536; every "too many ... in flight"
+     refusal names it and its value. ARecordAnOlderNodeFilledIsReadAndWritten
+     now sets it to 1,024 first (its refusal text changed). README and
+     CHANGELOG updated. Running: red on the code before, then format and
+     the suite. Then commit, push, report to the coordinating session.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
      founder left the build cluster for good on 2026-12-20. node-a, node-b
