@@ -208,6 +208,41 @@ where more than 1,023 operations came between. To be measured on 0.2.1's code
 first, then designed, with whether a command that changes nothing needs an
 entry at all.
 
+## 0.3.0: a node forgets its own finished operations (the interim)
+
+Decided 2026-12-22 (the plan's Decisions): the limit above is lifted for a
+node's steady writes by forgetting, not by dropping. Each node keeps the ids of
+its own operations of which no try can still run, and each change it makes
+removes those ids from the records it writes, before noting its own.
+
+- An operation is finished when its proposal is let go by its last holder,
+  Dannan's closures included, not when its client is answered: a try still
+  held by the agreement can run after the reply, and finds its id.
+- A forgotten id is not a drop: the count of drops and the bar are unchanged,
+  since no try of it can come to be judged by them.
+- A finished id is kept until the horizon has passed it by a later operation's
+  issue time; after that the record drops it itself, as before.
+- What a late try is answered: none can follow the forget. One that runs
+  before it finds its id and is answered its first result, changing nothing.
+  A client that sends the command again after a reply, or after it was told
+  unknown, sends a new operation with a new id, and it is applied as a new
+  command, as with Valkey; whether the first was applied is what the unknown
+  reply told it to find out.
+- The rest of the bound stands: 1,024 operations in flight at once on one key,
+  across the nodes, are still refused, and other nodes' operations still leave
+  by the horizon.
+- Dannan's AppliedWindow replaces this at 0.17.0, with the count of drops;
+  its format v3 refuses 0.15 nodes, which upgrading notes then. Without the
+  count, a node with a wrong clock can drop a span before its own bound stops
+  it, and a first try inside the span would be answered unknown (Dannan,
+  2026-12-22: the agreement admits no clock stamp for prepare, accept or
+  commit).
+- Tests: CommandAppliedOnce.AKeyWrittenFasterThanTheBoundInItsHorizonTakesEveryWrite
+  (red at the 1,025th write) and
+  CommandAppliedOnce.ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun (the
+  forgetting red first; the late try a guard, since no code forgets at the
+  reply).
+
 ## To confirm before the code
 
 - That Dannan's node and Mimir's database are given the same wall clock:
