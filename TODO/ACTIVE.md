@@ -63,18 +63,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      thousands test has 5,060 writes and 4 refusals; forget_finished off,
      the window test fails; counters still, the INFO test fails. Green run:
      541 passed, 34 skipped, 1 failed: the thousands test, 22,275 refused
-     at mimir-max-applied 16384, the test taking 1,671 s. Findings, not yet
-     fixed or reported: (a) under the closed-loop load no finished id is
-     forgotten: after 2 s every one of node 0's 11,000 writes is still in
-     the record, a write from it after the load included; its Proposals
-     appear never to be destroyed, so the ledger never gets them (the 1,100
-     sequential test, a new session per write, does forget). Next: count
-     live Proposals and Batches (diag-3b/database.h, diagnostic only)
-     after the load, after one write each and after 30 s idle, to find the
-     holder. (b) Nodes 1 and 2 starve: 21 writes each in 2 s (one per
-     client) against node 0's 11,000. Both go to the coordinating session
-     with the fix, once the mechanism is proved. Then: commit (the move,
-     then the rest), COMPLETED, report.
+     at mimir-max-applied 16384, the test taking 1,671 s. Findings: (a)
+     proved (diag-3b run2, live counts): after 2 s of load 11,042 Proposals
+     in 1,004 Batches were alive though all were answered, none after 30 s
+     idle. Dannan keeps a finished change's closures (fn, done) until its
+     deadline, they hold the Batch and it its members, so no id reaches the
+     Finished ledger and a hot key's record keeps every write of the last
+     5 s. Reported to Dannan (recorded there, after 0.16.0: a cancellable
+     watch or a release on finish). Mimir's fix, in wt-durable: decided_batch
+     clears a batch's members once its outcome is final (a later try applies
+     nothing). Unbatched writes still hold their Proposal to the deadline;
+     not hot at this rate, noted. (b) Nodes 1 and 2 starve: 21 writes each
+     in 2 s against node 0's 11,000; asked of Dannan (fairness in contended
+     rounds), unproved. Next: the three 3b tests with the fix (waiting for
+     node-c cores), then the suite once, commit (the move, then the rest),
+     COMPLETED, report to the coordinating session.
   4. The M4 rerun, which must show that 3,000 INCRs on one key never meet
      the 1,024 refusal; then section 7's measurement as far as it can run
      without DurableStore (MemoryStore until Dagda's lands). Set: node-a,
