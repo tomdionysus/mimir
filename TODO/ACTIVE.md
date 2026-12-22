@@ -8,15 +8,33 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-21. Version steps (tags, bumps, packages, staging,
+State at 2026-12-22. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
   docs before that date name the old history; the map is
   build/rewrite/mimir.git/filter-repo/commit-map (old new per line).
-- **Stopped on the maintainer's word, 2026-12-15 ("Settle up and come to a
-  stop").** Nothing runs, nothing is held on the board. The batching below
-  starts when the maintainer says to go on.
+- **Resumed 2026-12-22:** the maintainer lifted the 2026-12-15 stop for
+  every project ("resume all"; "Everything, stop lifted"), relayed by the
+  coordinating session, who set the order below.
+- **In progress: adopting Dannan's AppliedWindow** (item 3 below), on
+  feature/durable-store in build/wt-durable. Checked by reading, nothing
+  built yet; the coordinating session told, with the cost, 2026-12-22.
+  Steps: (a) repin MIMIR_DANNAN_COMMIT to 8926159a (the release, note_all
+  and format 3 commit; wire 4 comes with it) and build; build/dannan-dev is
+  a clone at Dannan's develop for reading and for /t/dannan; (b) the red
+  test, one node's 3,000 INCRs on one key within 120 s all answered,
+  totalling 3,000 (red today at the 1,025th); (c) the record holds the
+  window's bytes (format v3) in place of applied, drops and bar_ms; the
+  proposal's lowest_drops goes; the seven note sites (database.cpp 1316,
+  1520, 1779, 1838, 1863, 1976, 2077) go through one function mapping
+  Noted: full refuses as now, too_old and released answer unknown, ahead
+  refuses; each proposal's id is open from begin() until its final reply,
+  and a change releases this node's ids below the lowest still open on
+  that name; (d) the applied-once and register tests written again against
+  the window, none deleted (those on records 0.2.1 filled say why they no
+  longer apply); (e) the full suite once; then tell Dannan the result.
+  Builds: build/dev16-run.sh in the mimir-dev image (see memory).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
   read 0.2.3). Current work is feature/durable-store at cd5d06a, toward
@@ -38,13 +56,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      a batch is fixed when first proposed and retried whole, so settled()'s
      answer must give every member its own reply.
   3. Batching does not lift note_applied's 1,024 operations in 120 s a key
-     (about 8.5 a second), which the 3,000-INCR rerun would meet. Ruled
-     (Decisions): first check whether Dannan's AppliedWindow release and
-     note_all (develop 8926159a or later) work here without the count of
-     drops. If so, move the pin there, run the full suite, adopt it. If
-     not, forget_finished in register.cpp as the recorded interim, with a
-     test red without it, removed when the pin moves. Tell Dannan the
-     result either way.
+     (about 8.5 a second), which the 3,000-INCR rerun would meet. Checked
+     2026-12-22: AppliedWindow works here without the count of drops
+     (Decisions), so it is adopted; in progress above. Done first, before
+     1 and 2.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
      founder left the build cluster for good on 2026-12-20, and node-b is
@@ -720,6 +735,18 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   over it fails at once, naming the bound). Supersedes "transactions of any
   size" in the split below, and in the 2026-12-13 audit entry "values in
   pieces inside Dannan" and "Mimir builds no blob or reference layer".
+
+- **2026-12-22, AppliedWindow adopted without the count of drops.** The
+  window's spans refuse a first try issued inside one (the 2026-12-10
+  design chose the count to avoid that). Out of reach here: Dannan checks
+  every received stamp against its 5 s clock bound (HybridClock::admit,
+  since 0.11.0), so a node far off gets no change accepted and drops
+  nothing; within 5 s a span ends at least about 115 s before now, and
+  Mimir sends only operations issued in the last 15 s. Retries stay sound:
+  too_old is answered unknown and a released id is refused. release()
+  (format v3) lifts the 1,024 refusal for a node's steady writes. Why: the
+  plan's ruling (below), and no code written to be removed. Dannan asked to
+  confirm the admission covers prepare and accept.
 
 - **2026-12-15, finished operations on a hot key (the coordinating session).**
   Dannan's AppliedWindow if it works without the count of drops, else
