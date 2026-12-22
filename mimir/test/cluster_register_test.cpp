@@ -183,6 +183,30 @@ TEST(ClusterRegister, TheBarIsCountedInTheLimit) {
   EXPECT_EQ(decode(*bytes), record);
 }
 
+// The bound a record holds is the caller's (the setting mimir-max-applied).
+TEST(ClusterRegister, ARecordHoldsAtMostTheLimitGiven) {
+  Record record;
+  ASSERT_TRUE(note_applied(record, {"a", 1'000, ""}, Drops::remembered, 2));
+  ASSERT_TRUE(note_applied(record, {"b", 1'000, ""}, Drops::remembered, 2));
+  EXPECT_FALSE(note_applied(record, {"c", 1'000, ""}, Drops::remembered, 2));
+  EXPECT_EQ(record.applied.size(), 2u);
+  EXPECT_EQ(max_applied, 16'384u) << "the default (m4-write-rate 3.4)";
+}
+
+// Any node reads a record of up to 65,536 operations, whatever its own
+// setting; bytes claiming more are not a record.
+TEST(ClusterRegister, ARecordDecodesUpToTheCeiling) {
+  Record record;
+  for (size_t i = 0; i < 65'536; ++i) record.applied.push_back({std::to_string(i), 1'000, ":1\r\n"});
+  auto bytes = encode(record);
+  ASSERT_TRUE(bytes);
+  EXPECT_EQ(decode(*bytes), record);
+  record.applied.push_back({"one more", 1'000, ""});
+  bytes = encode(record);
+  ASSERT_TRUE(bytes);
+  EXPECT_FALSE(decode(*bytes));
+}
+
 TEST(ClusterRegister, ASuccessorKeepsWhatWasAppliedAndDropped) {
   auto base = sample();
   base.drops = 4;

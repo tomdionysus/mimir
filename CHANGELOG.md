@@ -32,6 +32,14 @@ Fixed:
   and changed with `CONFIG GET` and `CONFIG SET`, bound it: `mimir-damaged-records-kept`
   (default 16) and `mimir-damaged-record-bytes` (default 1 MiB). A record past the number
   kept is logged and counted in `INFO persistence` (`mimir_store_damaged_records_not_kept`).
+- One key took about 8 writes a second, sustained, or 1,024 in a burst, past which a write
+  was refused (`ERR too many writes to this key are in flight`). A node now forgets its own
+  finished writes at its next write to the key, so steady writes from any number of nodes
+  are never refused, and the bound is on writes in flight at once: 16,384 by default, set
+  with the new `mimir-max-applied` (`CONFIG SET`, 2 to 65,536, the same on every node).
+  The refusal names the setting and its value. A resent write whose first try was answered
+  is applied again, as in Valkey; a write tried again by Mimir itself after an unknown
+  outcome is still applied once.
 - A blocking command's timeout (`BLPOP` and the others in seconds, `BLOCK` of `XREAD` and
   `XREADGROUP` in milliseconds) larger than the node's clock can count, about 292 years,
   was converted in a way the language leaves undefined. Such a timeout now never runs out,

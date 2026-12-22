@@ -134,6 +134,12 @@ std::optional<std::string> checked_setting(const std::string& name, std::string&
     const auto parsed = memory_value(value);
     if (!parsed) return "argument must be a memory value";
     value = std::to_string(*parsed);
+  } else if (name == "mimir-max-applied") {
+    const auto parsed = parse_integer(value);
+    if (!parsed) return "argument couldn't be parsed into an integer";
+    if (*parsed < static_cast<int64_t>(cluster::min_applied_setting) || *parsed > static_cast<int64_t>(cluster::max_applied_ceiling))
+      return "argument must be between " + std::to_string(cluster::min_applied_setting) + " and " + std::to_string(cluster::max_applied_ceiling) + " inclusive";
+    value = std::to_string(*parsed);
   } else if (name == "list-max-listpack-size") {
     const auto parsed = parse_integer(value);
     if (!parsed) return "argument couldn't be parsed into an integer";

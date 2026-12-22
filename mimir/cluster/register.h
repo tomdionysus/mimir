@@ -64,9 +64,16 @@ inline constexpr size_t max_operation_id = 64;
 // issue time: longer than any command's deadline and the clocks' disagreement,
 // so no retry still running can miss its own id.
 inline constexpr uint64_t applied_horizon_ms = 120'000;
-// How many applied operations a register keeps at most. A write that would
-// need to drop one younger than the horizon is refused instead.
-inline constexpr size_t max_applied = 1024;
+// How many applied operations a register keeps at most, by default: the
+// setting mimir-max-applied. A node forgets its own finished operations, so a
+// record holds only those in flight and those of nodes since restarted; the
+// bound is protective, set so no legitimate use meets it (Redis has none). A
+// write that would need to drop one younger than the horizon is refused.
+inline constexpr size_t max_applied = 16'384;
+// The setting's range, and what any node decodes whatever its own setting, so
+// a node set lower still reads a record another wrote.
+inline constexpr size_t min_applied_setting = 2;
+inline constexpr size_t max_applied_ceiling = 65'536;
 
 struct Record {
   // The value as DUMP's payload; none: the key does not exist.
@@ -114,8 +121,8 @@ enum class Drops { remembered, unremembered };
 
 // Records `applied` in `record`, after dropping the operations older than the
 // horizon before its issue time. False, with the record unchanged, when it
-// would hold more than max_applied, the drops' own entry counted.
-bool note_applied(Record& record, Applied applied, Drops drops = Drops::remembered);
+// would hold more than `limit`, the drops' own entry counted.
+bool note_applied(Record& record, Applied applied, Drops drops = Drops::remembered, size_t limit = max_applied);
 
 // The summary Dannan carries for a value (at most max_summary bytes): SHA-256
 // of the value's bytes, so two different records never share one.

@@ -604,6 +604,8 @@ class Database {
   // Shared with the proposals, which may outlive this database in Dannan's
   // hands.
   const std::shared_ptr<Finished> _finished = std::make_shared<Finished>();
+  // mimir-max-applied as last agreed, read by every change without the lock.
+  std::atomic<size_t> _max_applied{cluster::max_applied};
   std::vector<std::unique_ptr<keyspace::Keyspace>> _dbs DANNAN_GUARDED_BY(_mutex);
   std::mt19937_64 _random DANNAN_GUARDED_BY(_mutex);
   std::map<uint64_t, Waiter> _waiters DANNAN_GUARDED_BY(_mutex);

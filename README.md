@@ -252,14 +252,15 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
   committed within the deadline`, and strict reads found none of it. Sizes between were
   not tried, and a slower network may hold less. The attempt is costly too: at 64 MiB the
   writing node's memory reached 1.3 GiB.
-- **One key holds at most 1,024 writes in flight at once.** A key remembers each write
-  until no try of it can still run, so that a retried write is applied once; a node then
-  forgets its own finished writes at its next write to the key, and any left are dropped
-  after 120 seconds. A write that would make 1,024 remembered at once is refused:
-  `ERR too many writes to this key are in flight; try again`. A write command that changes
-  nothing counts too, such as a refused `SET NX`. Steady writes from any number of nodes
-  never meet the bound; a node that stops writing a key leaves its last writes there
-  for up to 120 seconds.
+- **One key holds at most 16,384 writes in flight at once, by default.** A key remembers
+  each write until no try of it can still run, so that a retried write is applied once; a
+  node then forgets its own finished writes at its next write to the key, and any left
+  (those of a node since restarted) are dropped after 120 seconds. A write that would make
+  more than the setting `mimir-max-applied` remembered at once is refused, naming it:
+  `ERR too many writes to this key are in flight (mimir-max-applied is 16384); try again`.
+  A write command that changes nothing counts too, such as a refused `SET NX`. The setting
+  is read and changed with `CONFIG GET` and `CONFIG SET`, from 2 to 65,536, and is the
+  same on every node. Steady writes from any number of nodes never meet the bound.
 - **A value over 64 KiB can stay stale on other nodes.** After a write, the other nodes
   are sent the key's record only when it is at most 64 KiB, its remembered writes
   included. Past that, a plain read through another node answers what that node had

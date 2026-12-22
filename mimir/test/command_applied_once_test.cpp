@@ -860,10 +860,12 @@ TEST(CommandAppliedOnce, AnOlderNodeKeepsTheBar) {
   EXPECT_EQ(two.store.value(0, "n"), test::bulk("4"));
 }
 
-// A record 0.2.1 filled is read and written. The bar takes one of the 1,024
-// places, so the first write that drops anything needs two to have aged.
+// A record 0.2.1 filled is read and written. Set to 0.2.1's bound of 1,024,
+// the bar takes one of the places, so the first write that drops anything
+// needs two to have aged.
 TEST(CommandAppliedOnce, ARecordAnOlderNodeFilledIsReadAndWritten) {
   Two two;
+  EXPECT_EQ(two.a.run({"CONFIG", "SET", "mimir-max-applied", "1024"}), test::ok());
   EXPECT_EQ(two.a.run({"SET", "n", "0"}), test::ok());
   auto full = two.store.older(0, "n");
   ASSERT_TRUE(full);
@@ -872,7 +874,7 @@ TEST(CommandAppliedOnce, ARecordAnOlderNodeFilledIsReadAndWritten) {
   for (size_t i = 0; i < v021::most; ++i) full->applied.push_back({"older-" + std::to_string(i), start + i, "+OK\r\n"});
   two.store.values[{0, "n"}] = v021::encode(*full);
 
-  const std::string refused = "-ERR too many writes to this key are in flight; try again\r\n";
+  const std::string refused = "-ERR too many writes to this key are in flight (mimir-max-applied is 1024); try again\r\n";
   two.pass(120s);
   EXPECT_EQ(two.a.run({"INCR", "n"}), refused) << "none has aged";
   two.pass(1ms);
@@ -939,6 +941,102 @@ TEST(CommandAppliedOnce, ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun) {
   EXPECT_FALSE(record.find(first)) << "kept after no try of it could run";
   EXPECT_EQ(record.applied.size(), 1u) << "the node's finished operations are kept";
   EXPECT_EQ(record.drops, 0u) << "a forgotten operation is not a drop";
+}
+
+// The operations of a node's that a record keeps after each of its writes: the
+// last alone (m4-write-rate 3.1).
+TEST(CommandAppliedOnce, ARecordKeepsOnlyItsNodesOpenOperations) {
+  Two two;
+  for (int i = 1; i <= 2'000; ++i) {
+    two.pass(10ms);
+    ASSERT_EQ(two.a.run({"INCR", "n"}), ":" + std::to_string(i) + "\r\n") << "write " << i;
+    ASSERT_EQ(two.store.record(0, "n").applied.size(), 1u) << "after write " << i;
+  }
+}
+
+// X's answers are lost and it is proposed again; meanwhile Y, from the same
+// node, commits to the key. X is open, so Y keeps it, and X's retry finds it.
+TEST(CommandAppliedOnce, AnOpenOperationIsNeverForgottenByItsOwnNode) {
+  Two two;
+  Session other;
+  other.id = two.a.database->next_client_id();
+  two.a.agreed->lost.push_back({true, nullptr, true});
+  std::optional<std::string> x, y;
+  std::string out;
+  ASSERT_TRUE(two.a.database->execute(two.a.session, {"INCR", "n"}, out, [&x](std::string reply) { x = std::move(reply); }).wait);
+  ASSERT_TRUE(two.a.database->execute(other, {"INCR", "n"}, out, [&y](std::string reply) { y = std::move(reply); }).wait);
+  two.a.settle();
+  EXPECT_EQ(x, ":1\r\n");
+  EXPECT_EQ(y, ":2\r\n");
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+}
+
+// b's X is taken and its answers lost; a writes the key 100 times before X is
+// tried again, which finds X and answers its first reply.
+TEST(CommandAppliedOnce, ANodeNeverForgetsAnotherNodesOperation) {
+  Two two;
+  two.b.agreed->lost.push_back({true, [&] {
+                                  for (int i = 2; i <= 101; ++i) EXPECT_EQ(two.a.run({"INCR", "n"}), ":" + std::to_string(i) + "\r\n");
+                                }});
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":1\r\n");
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("101"));
+}
+
+// Forgetting is not dropping: after 1,000 writes from two nodes, nothing has
+// been counted dropped.
+TEST(CommandAppliedOnce, ForgettingFinishedOperationsLeavesNoDropRecord) {
+  Two two;
+  for (int i = 1; i <= 1'000; ++i) {
+    two.pass(10ms);
+    ASSERT_EQ((i % 2 ? two.a : two.b).run({"INCR", "n"}), ":" + std::to_string(i) + "\r\n");
+  }
+  const auto record = two.store.record(0, "n");
+  EXPECT_EQ(record.drops, 0u);
+  EXPECT_EQ(record.bar_ms, 0u);
+}
+
+// Operations no running node issued (a process before a restart) are not
+// forgotten; they stay 120 s, then drop with the bar set, as before.
+TEST(CommandAppliedOnce, AnOrphanedEpochsOperationsAgeOutByTheHorizon) {
+  Two two;
+  const uint64_t issued = two.a.wall.unix_ms();
+  cluster::Record orphaned;
+  orphaned.applied.push_back({"dead-1", issued, ":1\r\n"});
+  two.store.commit(0, "n", orphaned);
+  two.pass(10ms);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n");
+  EXPECT_TRUE(two.store.record(0, "n").find("dead-1")) << "an orphan was forgotten";
+  two.pass(121s);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":2\r\n");
+  const auto record = two.store.record(0, "n");
+  EXPECT_FALSE(record.find("dead-1"));
+  EXPECT_EQ(record.drops, 1u);
+  EXPECT_EQ(record.bar_ms, issued);
+}
+
+// mimir-max-applied: 16,384 by default, between 2 and 65,536, the same on
+// every node; a write it refuses names it and its value (the capability
+// principle: a protective bound Redis lacks is a setting, and says so).
+TEST(CommandAppliedOnce, TheBoundOnARecordIsASettingItsRefusalNames) {
+  Two two;
+  const auto get = [](const std::string& value) { return "*2\r\n$17\r\nmimir-max-applied\r\n" + test::bulk(value); };
+  EXPECT_EQ(two.a.run({"CONFIG", "GET", "mimir-max-applied"}), get("16384"));
+  for (const std::string bad : {"1", "65537"})
+    EXPECT_EQ(two.a.run({"CONFIG", "SET", "mimir-max-applied", bad}),
+              "-ERR CONFIG SET failed (possibly related to argument 'mimir-max-applied') - argument must be between 2 and 65536 inclusive\r\n");
+  EXPECT_EQ(two.a.run({"CONFIG", "SET", "mimir-max-applied", "3"}), test::ok());
+  two.b.agreed->hear(0xffff, "config");  // the settings' record, in the cluster's own database
+  EXPECT_EQ(two.b.run({"CONFIG", "GET", "mimir-max-applied"}), get("3"));
+
+  const uint64_t issued = two.a.wall.unix_ms();
+  cluster::Record orphaned;
+  for (const std::string id : {"dead-1", "dead-2", "dead-3"}) orphaned.applied.push_back({id, issued, ":1\r\n"});
+  two.store.commit(0, "n", orphaned);
+  two.pass(10ms);
+  EXPECT_EQ(two.b.run({"INCR", "n"}), "-ERR too many writes to this key are in flight (mimir-max-applied is 3); try again\r\n");
+  EXPECT_EQ(two.a.run({"CONFIG", "SET", "mimir-max-applied", "4"}), test::ok());
+  two.b.agreed->hear(0xffff, "config");
+  EXPECT_EQ(two.b.run({"INCR", "n"}), ":1\r\n");
 }
 
 }  // namespace

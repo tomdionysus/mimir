@@ -105,7 +105,7 @@ std::optional<Record> decode(std::span<const uint8_t> bytes) {
     if (flags & has_expiry) record.expires_at = in.u64();
     if (flags & has_payload) record.payload = text_of(in.view_bytes(max_bulk));
     const uint32_t count = in.u32();
-    if (count > max_applied) return std::nullopt;
+    if (count > max_applied_ceiling) return std::nullopt;
     record.applied.reserve(count);
     for (uint32_t i = 0; i < count; ++i) {
       Applied op;
@@ -148,7 +148,7 @@ Record successor(const Record& base, bool wrote) {
   return out;
 }
 
-bool note_applied(Record& record, Applied applied, Drops drops) {
+bool note_applied(Record& record, Applied applied, Drops drops, size_t limit) {
   const auto aged = [&applied](const Applied& op) { return op.issued_ms + applied_horizon_ms < applied.issued_ms; };
   size_t dropped = 0;
   uint64_t newest = 0;
@@ -158,7 +158,7 @@ bool note_applied(Record& record, Applied applied, Drops drops) {
     newest = std::max(newest, op.issued_ms);
   }
   const bool remembers = record.drops > 0 || (dropped > 0 && drops == Drops::remembered);
-  if (record.applied.size() - dropped + 1 + (remembers ? 1 : 0) > max_applied) return false;
+  if (record.applied.size() - dropped + 1 + (remembers ? 1 : 0) > limit) return false;
   if (dropped > 0 && remembers) {
     record.bar_ms = std::max(record.bar_ms, newest);
     ++record.drops;

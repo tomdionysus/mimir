@@ -49,7 +49,13 @@ const std::string config_key = "config";
 constexpr std::string_view cluster_settings[] = {
     "notify-keyspace-events",  "set-max-intset-entries",    "set-max-listpack-entries", "set-max-listpack-value", "hash-max-listpack-entries",
     "hash-max-listpack-value", "zset-max-listpack-entries", "zset-max-listpack-value",  "list-max-listpack-size", "hll-sparse-max-bytes",
-    "stream-node-max-entries", "stream-node-max-bytes",     "lua-time-limit",           "busy-reply-threshold"};
+    "stream-node-max-entries", "stream-node-max-bytes",     "lua-time-limit",           "busy-reply-threshold",   "mimir-max-applied"};
+
+// A write refused because its record would hold more operations than the
+// setting allows: which bound, and its value.
+std::string crowded(const std::string& what, size_t limit) {
+  return "-ERR too many " + what + " in flight (mimir-max-applied is " + std::to_string(limit) + "); try again\r\n";
+}
 
 // A list restored from a record: a quicklist keeps the payload's nodes; one
 // the record says was a listpack is one again (one node's bytes are the same).
@@ -391,7 +397,10 @@ Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings set
              // MIMIR DAMAGED, and how many bytes of each (0.3.0's design,
              // section 8). Bounds Redis has not, so settings.
              {"mimir-damaged-records-kept", std::to_string(damaged_records_kept)},
-             {"mimir-damaged-record-bytes", std::to_string(damaged_record_bytes)}};
+             {"mimir-damaged-record-bytes", std::to_string(damaged_record_bytes)},
+             // How many operations a key's record holds at most: a protective
+             // bound Redis has not (m4-write-rate 3.4), cluster-wide.
+             {"mimir-max-applied", std::to_string(cluster::max_applied)}};
   _settings.agreements->keep_damaged(damaged_records_kept, damaged_record_bytes);
   dannan::contract::Lock lock(_mutex);
   bind_listeners();
@@ -1517,8 +1526,7 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
       record.expires_at = entry->expires_at;
       if (const auto* list = std::get_if<keyspace::List>(&entry->value)) record.quicklist = list->quicklist();
     }
-    if (!note(record, {proposal.operation, proposal.issued_ms, result}))
-      return unchanged(encode_result("-ERR too many writes to this key are in flight; try again\r\n", {}));
+    if (!note(record, {proposal.operation, proposal.issued_ms, result})) return unchanged(encode_result(crowded("writes to this key are", _max_applied), {}));
     out.records.push_back(std::move(record));
   }
   out.result = std::move(result);
@@ -1532,17 +1540,20 @@ void Database::Finished::add(std::string id, uint64_t issued_ms) {
 
 void Database::Finished::forget(cluster::Record& record, uint64_t now_ms) {
   dannan::contract::Lock lock(_lock);
+  // Forgotten from this record before the ledger lets them go, so a key
+  // written again after the horizon does not count its own last write as a
+  // drop. One the ledger let go at another key's write still can: past the
+  // horizon no try of it runs, so the bar it sets refuses none.
+  if (!_ids.empty()) std::erase_if(record.applied, [this](const cluster::Applied& op) DANNAN_NO_THREAD_SAFETY_ANALYSIS { return _ids.contains(op.id); });
   while (!_order.empty() && _order.front().second + cluster::applied_horizon_ms < now_ms) {
     _ids.erase(_order.front().first);
     _order.pop_front();
   }
-  if (_ids.empty()) return;
-  std::erase_if(record.applied, [this](const cluster::Applied& op) DANNAN_NO_THREAD_SAFETY_ANALYSIS { return _ids.contains(op.id); });
 }
 
 bool Database::note(cluster::Record& record, cluster::Applied applied, cluster::Drops drops) const {
   _finished->forget(record, applied.issued_ms);
-  return cluster::note_applied(record, std::move(applied), drops);
+  return cluster::note_applied(record, std::move(applied), drops, _max_applied);
 }
 
 void Database::begin(Proposal& proposal) const {
@@ -1798,8 +1809,7 @@ Agreements::Changed Database::speculate_acl(const Proposal& proposal, const clus
   cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(encode_lines(users.lines())) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!note(out, {proposal.operation, proposal.issued_ms, result}))
-    return {base, encode_result("-ERR too many changes to the users are in flight; try again\r\n", {})};
+  if (!note(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result(crowded("changes to the users are", _max_applied), {})};
   return {std::move(out), std::move(result)};
 }
 
@@ -1857,8 +1867,7 @@ Agreements::Changed Database::speculate_functions(const Proposal& proposal, cons
   cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(keyspace::rdb::dump_functions(libraries.library_codes())) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!note(out, {proposal.operation, proposal.issued_ms, result}))
-    return {base, encode_result("-ERR too many changes to the libraries are in flight; try again\r\n", {})};
+  if (!note(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result(crowded("changes to the libraries are", _max_applied), {})};
   return {std::move(out), std::move(result)};
 }
 
@@ -1883,7 +1892,7 @@ Agreements::Changed Database::speculate_script(const Proposal& proposal, const c
   // A node of 0.2.1 reads the newest issue time here as when the script was
   // last loaded, and loaded twice it is the same body.
   if (!note(out, {proposal.operation, proposal.issued_ms, result}, cluster::Drops::unremembered))
-    return {base, encode_result("-ERR too many loads of this script are in flight; try again\r\n", {})};
+    return {base, encode_result(crowded("loads of this script are", _max_applied), {})};
   return {std::move(out), std::move(result)};
 }
 
@@ -1995,8 +2004,7 @@ Agreements::Changed Database::speculate_config(const Proposal& proposal, const c
   cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(encode_lines(lines)) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!note(out, {proposal.operation, proposal.issued_ms, result}))
-    return {base, encode_result("-ERR too many changes to the settings are in flight; try again\r\n", {})};
+  if (!note(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result(crowded("changes to the settings are", _max_applied), {})};
   return {std::move(out), std::move(result)};
 }
 
@@ -2013,6 +2021,7 @@ bool Database::install_config_locked(const std::string& version, const cluster::
       set_notify_flags_locked(value);
     else
       _config[name] = value;
+    if (name == "mimir-max-applied") _max_applied = std::stoull(value);
   }
   known = version;
   return true;
