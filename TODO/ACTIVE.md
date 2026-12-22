@@ -52,18 +52,29 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      hand break). The compact record encoding (3.4) waits.
   3a. Done: 3.3, a pipeline's run of writes to one key in one round
      (2c17fe5, COMPLETED).
-  3b. In progress (2026-12-22, wt-durable, nothing written yet), before
-     the rerun: the design's two ClusterLimits tests (section 6;
-     OneKeyTakesMoreWritesThanItsWindowRemembers, drafted in
-     build/limits/cluster_limits_tests.inc, and
-     OneKeyTakesThousandsOfWritesASecondSimulated: three nodes, 1 ms links,
-     64 connections, 10 s stepped, at least 20,000 INCRs, no refusal). The
-     simulated Cluster of cluster_recovery_test.cpp moves first, as its own
-     commit, to a fixture header both files include, gaining a link delay.
-     Then INFO's Stats section: mimir_batched_changes and
-     mimir_batched_writes (cumulative; mean batch and rounds a second come
-     from two readings), counted in Database::propose_batch, retries
-     included. Red under hand breaks (forget_finished off; batching off).
+  3b. In progress (2026-12-22, wt-durable, uncommitted): written are
+     test/sim_cluster.h (the simulated Cluster, moved from
+     cluster_recovery_test.cpp, with a link delay and connect(); its own
+     commit), test/cluster_limits_test.cpp (both ClusterLimits tests; the
+     window one sets mimir-max-applied to 1024, since 16,384 is the default
+     now), INFO's Stats (Database::batched(), counted in propose_batch,
+     retries included) and CommandBatch.InfoCountsChangesAndTheirWrites.
+     Reds proved on node-c (build/red-3b, build/diag-3b): batching off, the
+     thousands test has 5,060 writes and 4 refusals; forget_finished off,
+     the window test fails; counters still, the INFO test fails. Green run:
+     541 passed, 34 skipped, 1 failed: the thousands test, 22,275 refused
+     at mimir-max-applied 16384, the test taking 1,671 s. Findings, not yet
+     fixed or reported: (a) under the closed-loop load no finished id is
+     forgotten: after 2 s every one of node 0's 11,000 writes is still in
+     the record, a write from it after the load included; its Proposals
+     appear never to be destroyed, so the ledger never gets them (the 1,100
+     sequential test, a new session per write, does forget). Next: count
+     live Proposals and Batches (diag-3b/database.h, diagnostic only)
+     after the load, after one write each and after 30 s idle, to find the
+     holder. (b) Nodes 1 and 2 starve: 21 writes each in 2 s (one per
+     client) against node 0's 11,000. Both go to the coordinating session
+     with the fix, once the mechanism is proved. Then: commit (the move,
+     then the rest), COMPLETED, report.
   4. The M4 rerun, which must show that 3,000 INCRs on one key never meet
      the 1,024 refusal; then section 7's measurement as far as it can run
      without DurableStore (MemoryStore until Dagda's lands). Set: node-a,
