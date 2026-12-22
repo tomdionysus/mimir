@@ -2,6 +2,30 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-22: a pipeline's run of writes in one round (m4-write-rate 3.3)
+
+feature/durable-store 2c17fe5, on node-c (mimir-dev:trixie, -j2).
+
+- A connection reads ahead while consecutive commands are plain writes of
+  one key in one database (Database::batch_key: a write, one key, not
+  blocking, not a script, flush, SWAPDB, MOVE, COPY or MIGRATE, not in
+  MULTI, not held by CLIENT PAUSE). It holds the key's line (hold and
+  release; a held line proposes nothing), executes the run so it queues as
+  one batch, and answers the run's replies in order once all are in. A
+  command that does not join, or a protocol error met reading ahead,
+  follows the run's replies; a member CLIENT PAUSE holds in a race is put
+  back to run after the run. Rounds are counted at the database, since a
+  pipeline may arrive in several reads.
+- Five tests. Under a hand break (hold() doing nothing),
+  APipelineOfWritesToOneKeyIsOneRound failed; four passed as guards:
+  AHeldRunWaitsForTheBatchInFlight (unheld, the ten queue behind the
+  change in flight anyway; it guards that a hold does not stop or split
+  that batch), OnlyAPlainWriteOfOneKeyJoinsARun, and the Server tests
+  APipelinedRunOfWritesIsAnsweredInOrder and
+  AProtocolErrorBehindARunIsAnsweredAfterIt.
+- Suite: format-ok; 573 ran, 539 passed, 34 skipped (Differential), 12
+  disabled, 0 failed (was 568 and 534; five tests added).
+
 ## 2026-12-22: per-register batching (m4-write-rate 3.2)
 
 feature/durable-store d3de667, on node-c (mimir-dev:trixie, -j2).
