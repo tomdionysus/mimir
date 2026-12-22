@@ -52,7 +52,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      answer must give every member its own reply.
   3. Done: forget_finished's remaining tests, its ledger fix and the
      bound of 3.4 as mimir-max-applied (1ec98a1, COMPLETED). The compact
-     record encoding (3.4) waits.
+     record encoding (3.4) waits. Written, not yet run (runs with the
+     batch's first build): ARecordLongerThanTheBoundIsStillRead, the
+     coordinating session's check that a lower setting never stops a node
+     reading a longer record, only growing it.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
      founder left the build cluster for good on 2026-12-20. node-a, node-b
