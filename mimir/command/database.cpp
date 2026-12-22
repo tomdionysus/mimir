@@ -246,6 +246,12 @@ constexpr uint64_t proposal_ahead_ms = 5'000;
 
 constexpr std::string_view outcome_unknown = "whether this write was applied is not known";
 constexpr std::string_view clock_refusal = "this node's clock does not agree with the cluster's; nothing was written";
+constexpr std::string_view queued_too_long = "this write waited for its key's earlier writes past its time; nothing was written";
+
+// A batch's bounds: they split the work and refuse nothing; a write larger
+// than the bytes goes alone (m4-write-rate 3.2).
+constexpr size_t batch_ops = 256;
+constexpr size_t batch_bytes = 1024 * 1024;
 
 // A notification a write raises: its database, event and key.
 using Raised = std::tuple<size_t, std::string, std::string>;
@@ -293,6 +299,31 @@ std::optional<Result> decode_result(std::string_view bytes) {
     const uint8_t flags = in.u8();
     out.wrote = (flags & 1) != 0;
     out.blocked = (flags & 2) != 0;
+    in.finish();
+    return out;
+  } catch (const dannan::net::DecodeError&) {
+    return std::nullopt;
+  }
+}
+
+// A batch's result: each member's, in order.
+std::string encode_results(const std::vector<std::string>& results) {
+  dannan::net::Writer out;
+  out.u32(static_cast<uint32_t>(results.size()));
+  for (const auto& result : results) out.bytes({reinterpret_cast<const uint8_t*>(result.data()), result.size()});
+  const auto bytes = out.take();
+  return std::string(bytes.begin(), bytes.end());
+}
+
+std::optional<std::vector<std::string>> decode_results(std::string_view bytes, size_t count) {
+  try {
+    dannan::net::Reader in({reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()});
+    if (in.u32() != count) return std::nullopt;
+    std::vector<std::string> out;
+    for (size_t i = 0; i < count; ++i) {
+      const auto result = in.view_bytes(1024ull * 1024 * 1024);
+      out.emplace_back(reinterpret_cast<const char*>(result.data()), result.size());
+    }
     in.finish();
     return out;
   } catch (const dannan::net::DecodeError&) {
@@ -1231,6 +1262,11 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
           for (const auto& key : waiter.keys) _waiting_on[key].push_back(proposal->wait);
           executed.wait_seconds = blocking.seconds;
         }
+        // Plain writes of one key go in batches (m4-write-rate 3.2); not yet a
+        // transaction, a script, a blocking pop, or what names more than its key.
+        const std::string_view plain = spec->name;
+        proposal->batched = !exec && !waiter.blocked && proposal->names.empty() && plain != "eval" && plain != "evalsha" && plain != "fcall" &&
+                            plain != "flushall" && plain != "flushdb" && plain != "swapdb" && plain != "move" && plain != "copy" && plain != "migrate";
         proposal->seen = versions_of_locked(*proposal);
         _waiters.emplace(proposal->wait, std::move(waiter));
         executed.wait = proposal->wait;
@@ -1609,6 +1645,7 @@ void Database::propose(std::shared_ptr<Proposal> proposal) {
     refused.why = clock_refusal;
     return decided(proposal, std::move(refused));
   }
+  if (proposal->batched) return enqueue(std::move(proposal));
   // Read here, not in begin(), which runs inside the span LATENCY HISTOGRAM
   // times.
   if (!proposal->tried) proposal->begun = _time.now();
@@ -1638,6 +1675,121 @@ void Database::propose(std::shared_ptr<Proposal> proposal) {
       [this, proposal](Agreements::Outcome outcome) { decided(proposal, std::move(outcome)); });
 }
 
+void Database::enqueue(std::shared_ptr<Proposal> proposal) {
+  // Its time runs from now, its wait in the line included.
+  proposal->begun = _time.now();
+  auto batch = std::make_shared<Batch>();
+  batch->db = proposal->db;
+  batch->key = proposal->key;
+  {
+    dannan::contract::Lock lock(_mutex);
+    Line& line = _lines[scoped(proposal->db, proposal->key)];
+    if (line.busy) {
+      line.waiting.push_back(std::move(proposal));
+      return;
+    }
+    line.busy = true;
+  }
+  batch->members.push_back(std::move(proposal));
+  propose_batch(std::move(batch));
+}
+
+void Database::propose_batch(std::shared_ptr<Batch> batch) {
+  for (auto& member : batch->members) member->tried = true;
+  _settings.agreements->change(
+      batch->db, batch->key, [this, batch](const cluster::Record& base) { return speculate_batch(*batch, base); },
+      [this, batch](Agreements::Outcome outcome) { decided_batch(batch, std::move(outcome)); });
+}
+
+Agreements::Changed Database::speculate_batch(Batch& batch, const cluster::Record& base) {
+  std::vector<std::string> results;
+  const std::string unknown_result = encode_result("-CLUSTERDOWN " + std::string(outcome_unknown) + "\r\n", {});
+  // Applied by an earlier try: the record holds every member (one change is
+  // atomic), each with its first result.
+  const auto applied = [&base](const auto& member) { return base.find(member->operation) != nullptr; };
+  if (std::any_of(batch.members.begin(), batch.members.end(), applied)) {
+    for (const auto& member : batch.members) {
+      const auto* found = base.find(member->operation);
+      results.push_back(found ? found->reply : unknown_result);
+    }
+    return {base, encode_results(results)};
+  }
+  // Not to be applied: dropped, past its time, or this node's clock out of
+  // bounds. Each member is asked, for its own count of drops.
+  bool stop = false;
+  for (const auto& member : batch.members)
+    if (settled(*member, {&base, 1})) stop = true;
+  if (stop) return {base, encode_results(std::vector<std::string>(batch.members.size(), unknown_result))};
+  cluster::Record record = base;
+  for (const auto& member : batch.members) {
+    auto changed = speculate(*member, record);
+    record = std::move(changed.record);
+    results.push_back(std::move(changed.result));
+  }
+  return {std::move(record), encode_results(results)};
+}
+
+void Database::decided_batch(const std::shared_ptr<Batch>& batch, Agreements::Outcome outcome) {
+  if (!outcome.committed && outcome.unknown) {
+    for (auto& member : batch->members) member->unsure = true;
+    const auto timely = [this](const auto& member) { return in_time(*member); };
+    if (std::all_of(batch->members.begin(), batch->members.end(), timely)) return propose_batch(batch);
+  }
+  std::optional<std::vector<std::string>> results;
+  if (outcome.committed) {
+    results = decode_results(outcome.result, batch->members.size());
+    dannan::contract::Lock lock(_mutex);
+    install_locked(batch->db, batch->key, outcome.version, outcome.record);
+  }
+  for (size_t i = 0; i < batch->members.size(); ++i) {
+    Agreements::Outcome each;
+    each.committed = outcome.committed;
+    each.version = outcome.version;
+    each.why = outcome.why;
+    // Told above: not proposed again alone.
+    each.unknown = false;
+    if (results) each.result = (*results)[i];
+    decided(batch->members[i], std::move(each), true);
+  }
+  next_batch(batch->db, batch->key);
+}
+
+void Database::next_batch(size_t db, const std::string& key) {
+  auto batch = std::make_shared<Batch>();
+  batch->db = db;
+  batch->key = key;
+  std::vector<std::pair<std::shared_ptr<Proposal>, std::string_view>> refused;
+  {
+    dannan::contract::Lock lock(_mutex);
+    const auto found = _lines.find(scoped(db, key));
+    if (found == _lines.end()) return;
+    Line& line = found->second;
+    const bool clock = _settings.agreements->clock_in_bounds();
+    size_t bytes = 0;
+    while (!line.waiting.empty() && batch->members.size() < batch_ops) {
+      auto& next = line.waiting.front();
+      if (!clock || !in_time(*next)) {
+        refused.emplace_back(std::move(next), clock ? queued_too_long : clock_refusal);
+        line.waiting.pop_front();
+        continue;
+      }
+      size_t size = 0;
+      for (const auto& arg : next->args) size += arg.size();
+      if (!batch->members.empty() && bytes + size > batch_bytes) break;
+      bytes += size;
+      batch->members.push_back(std::move(next));
+      line.waiting.pop_front();
+    }
+    if (batch->members.empty()) _lines.erase(found);
+  }
+  for (auto& [proposal, why] : refused) {
+    Agreements::Outcome outcome;
+    outcome.why = std::string(why);
+    decided(proposal, std::move(outcome));
+  }
+  if (!batch->members.empty()) propose_batch(std::move(batch));
+}
+
 namespace {
 
 // The database a transaction leaves its connection in: each SELECT its queue
@@ -1654,7 +1806,7 @@ size_t database_after_exec(const Session& queued_in, size_t databases) {
 
 }  // namespace
 
-void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Outcome outcome) {
+void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Outcome outcome, bool installed) {
   // Whether it took effect is not known: proposed again, it finds its own
   // operation if it did, and is applied once.
   if (!outcome.committed && outcome.unknown) proposal->unsure = true;
@@ -1730,7 +1882,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
           }
       } else if (proposal->script) {
         // Its body was cached here when it ran.
-      } else {
+      } else if (!installed) {
         install_locked(proposal->db, proposal->key, outcome.version, outcome.record);
       }
       for (const auto& [db, event, key] : result->raised) _events.push_back(Event{db, event, key});

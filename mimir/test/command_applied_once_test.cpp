@@ -185,6 +185,8 @@ struct Lost {
   // Told to the database as unknown, for it to propose again; or tried again
   // within the one change, as Dannan does.
   bool told = false;
+  // Nothing is lost: this try commits, and the next fate is the next try's.
+  bool commits = false;
 };
 
 class Agreed final : public Agreements {
@@ -226,6 +228,7 @@ class Agreed final : public Agreements {
         if (!lost.empty()) {
           loss = std::move(lost.front());
           lost.pop_front();
+          if (loss->commits) loss.reset();
         }
         std::vector<std::string> versions;
         if (!loss || loss->taken)
@@ -1014,6 +1017,24 @@ TEST(CommandAppliedOnce, AnOrphanedEpochsOperationsAgeOutByTheHorizon) {
   EXPECT_EQ(record.bar_ms, issued);
 }
 
+// A record longer than the setting is still read, installed and served: the
+// setting bounds only growing it.
+TEST(CommandAppliedOnce, ARecordLongerThanTheBoundIsStillRead) {
+  Two two;
+  EXPECT_EQ(two.a.run({"SET", "n", "5"}), test::ok());
+  auto record = two.store.record(0, "n");
+  const uint64_t issued = two.a.wall.unix_ms();
+  for (const std::string id : {"dead-1", "dead-2", "dead-3"}) record.applied.push_back({id, issued, ":1\r\n"});
+  two.store.commit(0, "n", record);
+  EXPECT_EQ(two.a.run({"CONFIG", "SET", "mimir-max-applied", "2"}), test::ok());
+  two.b.agreed->hear(0xffff, "config");
+  two.b.agreed->hear(0, "n");
+  EXPECT_EQ(two.b.run({"GET", "n"}), test::bulk("5"));
+  two.pass(10ms);
+  EXPECT_EQ(two.b.run({"INCR", "n"}), "-ERR too many writes to this key are in flight (mimir-max-applied is 2); try again\r\n");
+  EXPECT_EQ(two.b.run({"GET", "n"}), test::bulk("5"));
+}
+
 // mimir-max-applied: 16,384 by default, between 2 and 65,536, the same on
 // every node; a write it refuses names it and its value (the capability
 // principle: a protective bound Redis lacks is a setting, and says so).
@@ -1037,6 +1058,172 @@ TEST(CommandAppliedOnce, TheBoundOnARecordIsASettingItsRefusalNames) {
   EXPECT_EQ(two.a.run({"CONFIG", "SET", "mimir-max-applied", "4"}), test::ok());
   two.b.agreed->hear(0xffff, "config");
   EXPECT_EQ(two.b.run({"INCR", "n"}), ":1\r\n");
+}
+
+// Per-register batching (m4-write-rate 3.2): a node keeps one change of a key
+// in flight; the writes that come meanwhile go together in the next.
+
+// Connections of one node, each sending a command before any round has run.
+struct Crowd {
+  Crowd(Node& node_, size_t count) : node(node_), sessions(count), replies(count) {
+    for (auto& session : sessions) session.id = node.database->next_client_id();
+  }
+  void send(size_t i, const std::vector<std::string>& args) {
+    std::string out;
+    const auto executed = node.database->execute(sessions[i], args, out, [this, i](std::string reply) { replies[i] = std::move(reply); });
+    if (!executed.wait) replies[i] = out;
+  }
+  void send_all(const std::vector<std::string>& args) {
+    for (size_t i = 0; i < sessions.size(); ++i) send(i, args);
+  }
+  // The replies of INCRs: 1 to n, each once.
+  bool counted(size_t from = 0) const {
+    std::vector<std::string> got;
+    for (size_t i = from; i < replies.size(); ++i) got.push_back(replies[i].value_or("<no reply>"));
+    std::vector<std::string> want;
+    for (size_t n = 1; n <= got.size(); ++n) want.push_back(":" + std::to_string(n) + "\r\n");
+    std::sort(got.begin(), got.end());
+    std::sort(want.begin(), want.end());
+    return got == want;
+  }
+
+  Node& node;
+  std::vector<Session> sessions;
+  std::vector<std::optional<std::string>> replies;
+};
+
+TEST(CommandBatch, ConcurrentWritesToOneKeyShareOneRound) {
+  Two two;
+  Crowd crowd(two.a, 100);
+  crowd.send_all({"INCR", "n"});
+  two.a.settle();
+  EXPECT_LE(two.a.agreed->proposals, 2);
+  EXPECT_TRUE(crowd.counted());
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("100"));
+}
+
+// The batch's accept taken and its answers lost: proposed again with the
+// same operations, every reply is its first and each write counts once.
+TEST(CommandBatch, ABatchRetriedAfterAnUnknownOutcomeAppliesEachWriteOnce) {
+  Two two;
+  two.a.agreed->lost.push_back({.taken = true, .meanwhile = {}, .told = false, .commits = true});
+  two.a.agreed->lost.push_back({.taken = true, .meanwhile = {}, .told = true});
+  Crowd crowd(two.a, 50);
+  crowd.send_all({"INCR", "n"});
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 3);
+  EXPECT_TRUE(crowd.counted());
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("50"));
+}
+
+// Not taken and told unknown, past its time: each write of the batch is told
+// unknown, and none of them applied.
+TEST(CommandBatch, ABatchWhoseOutcomeStaysUnknownTellsEachWrite) {
+  Two two;
+  two.a.agreed->lost.push_back({.taken = true, .meanwhile = {}, .told = false, .commits = true});
+  two.a.agreed->lost.push_back({.taken = false, .meanwhile = [&] { two.a.running(16s); }, .told = true});
+  Crowd crowd(two.a, 10);
+  crowd.send_all({"INCR", "n"});
+  two.a.settle();
+  EXPECT_EQ(crowd.replies[0], ":1\r\n");
+  for (size_t i = 1; i < 10; ++i) EXPECT_EQ(crowd.replies[i], unknown) << i;
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("1"));
+}
+
+TEST(CommandBatch, AnErrorInABatchFailsOnlyItsOwnCommand) {
+  Two two;
+  Crowd crowd(two.a, 21);
+  for (size_t i = 0; i < 21; ++i) crowd.send(i, i == 10 ? std::vector<std::string>{"LPUSH", "n", "x"} : std::vector<std::string>{"INCR", "n"});
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 2);
+  EXPECT_EQ(crowd.replies[10], "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n");
+  crowd.replies.erase(crowd.replies.begin() + 10);
+  EXPECT_TRUE(crowd.counted());
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("20"));
+}
+
+// A lock taken by 50 connections in one round has one owner.
+TEST(CommandBatch, OneLockHasOneWinnerInABatch) {
+  Two two;
+  Crowd crowd(two.a, 51);
+  crowd.send(0, {"PEXPIRE", "lock", "1000"});
+  for (size_t i = 1; i < 51; ++i) crowd.send(i, {"SET", "lock", "owner-" + std::to_string(i), "NX", "PX", "1000"});
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 2);
+  EXPECT_EQ(crowd.replies[0], ":0\r\n");
+  size_t won = 0;
+  for (size_t i = 1; i < 51; ++i) {
+    if (crowd.replies[i] == test::ok()) {
+      ++won;
+      EXPECT_EQ(two.store.value(0, "lock"), test::bulk("owner-" + std::to_string(i)));
+    } else {
+      EXPECT_EQ(crowd.replies[i], test::nil()) << i;
+    }
+  }
+  EXPECT_EQ(won, 1u);
+}
+
+// At most 256 writes go in one round; the rest go in the next. Not a limit on
+// use: every write is applied.
+TEST(CommandBatch, ABatchHoldsAtMost256Writes) {
+  Two two;
+  Crowd crowd(two.a, 600);
+  crowd.send_all({"INCR", "n"});
+  two.a.settle();
+  // One alone, then 256, 256 and 87.
+  EXPECT_EQ(two.a.agreed->proposals, 4);
+  EXPECT_TRUE(crowd.counted());
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("600"));
+}
+
+// At most 1 MiB of arguments goes in one round, and a write larger than that
+// goes alone.
+TEST(CommandBatch, ABatchHoldsAtMostAMebibyteOfArguments) {
+  Two two;
+  const std::string large(400 * 1024, 'x');
+  const std::string larger(2 * 1024 * 1024, 'y');
+  Crowd crowd(two.a, 7);
+  for (size_t i = 0; i < 6; ++i) crowd.send(i, {"APPEND", "v", large});
+  crowd.send(6, {"APPEND", "v", larger});
+  two.a.settle();
+  // One alone, then two, two, one, and the larger alone.
+  EXPECT_EQ(two.a.agreed->proposals, 5);
+  for (size_t i = 0; i < 6; ++i) EXPECT_EQ(crowd.replies[i], ":" + std::to_string((i + 1) * large.size()) + "\r\n") << i;
+  EXPECT_EQ(crowd.replies[6], ":" + std::to_string(6 * large.size() + larger.size()) + "\r\n");
+}
+
+// A write that waits behind its key's earlier change past its own time is
+// not sent: nothing was written, and its connection is told so.
+TEST(CommandBatch, AQueuedWritePastItsTimeIsNotSent) {
+  Two two;
+  two.a.agreed->lost.push_back({.taken = true, .meanwhile = [&] { two.a.running(16s); }});
+  Crowd crowd(two.a, 10);
+  crowd.send_all({"INCR", "n"});
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 1);
+  EXPECT_EQ(crowd.replies[0], ":1\r\n");
+  for (size_t i = 1; i < 10; ++i)
+    EXPECT_EQ(crowd.replies[i], "-CLUSTERDOWN this write waited for its key's earlier writes past its time; nothing was written\r\n") << i;
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("1"));
+}
+
+// Each write in a round counts for WATCH, as each would alone.
+TEST(CommandBatch, EachWriteInABatchRaisesTheSerial) {
+  Two two;
+  Crowd crowd(two.a, 30);
+  crowd.send_all({"INCR", "n"});
+  two.a.settle();
+  EXPECT_EQ(two.store.record(0, "n").serial, 30u);
+}
+
+// Writes to different keys are not held behind one another.
+TEST(CommandBatch, WritesToOtherKeysAreNotHeld) {
+  Two two;
+  Crowd crowd(two.a, 10);
+  for (size_t i = 0; i < 10; ++i) crowd.send(i, {"INCR", "k" + std::to_string(i)});
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 10);
+  for (size_t i = 0; i < 10; ++i) EXPECT_EQ(crowd.replies[i], ":1\r\n");
 }
 
 }  // namespace

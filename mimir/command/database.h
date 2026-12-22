@@ -381,6 +381,23 @@ class Database {
     // SCRIPT LOAD, or an EVAL's script shared: on the register of its SHA
     // (ruling 39). An EVAL's has no waiter.
     bool script = false;
+    // A plain write of one key: it waits behind the key's change in flight
+    // here and goes with the others that waited, in one change (m4-write-rate
+    // 3.2).
+    bool batched = false;
+  };
+  // Writes of one key proposed as one change: fixed when first proposed, and
+  // retried whole, so the record holds all their operations or none.
+  struct Batch {
+    size_t db = 0;
+    std::string key;
+    std::vector<std::shared_ptr<Proposal>> members;
+  };
+  // Per key, whether a batch is in flight from this node, and the writes
+  // waiting for it to end, in arrival order.
+  struct Line {
+    bool busy = false;
+    std::deque<std::shared_ptr<Proposal>> waiting;
   };
   struct Waiter {
     Waiter(Session* session_, std::vector<std::string> args_, std::vector<std::string> keys_, bool null_bulk_, Wake wake_, bool postponed_ = false,
@@ -502,7 +519,21 @@ class Database {
   // Proposes it, and answers its connection once it is decided. Refused before
   // anything is sent while this node's clock is out of bounds.
   void propose(std::shared_ptr<Proposal> proposal) DANNAN_EXCLUDES(_mutex);
-  void decided(const std::shared_ptr<Proposal>& proposal, Agreements::Outcome outcome) DANNAN_EXCLUDES(_mutex);
+  // `installed`: its record is this node's view already (a batch's, once for
+  // all its members).
+  void decided(const std::shared_ptr<Proposal>& proposal, Agreements::Outcome outcome, bool installed = false) DANNAN_EXCLUDES(_mutex);
+  // A batched write: proposed now if its key has no batch in flight here,
+  // otherwise when the one in flight ends.
+  void enqueue(std::shared_ptr<Proposal> proposal) DANNAN_EXCLUDES(_mutex);
+  void propose_batch(std::shared_ptr<Batch> batch) DANNAN_EXCLUDES(_mutex);
+  // Each member run in turn on what the one before left, each with its own
+  // session, randomness, reply and events; or, applied already or not to be
+  // applied, the answers the record gives. The result lists each member's.
+  Agreements::Changed speculate_batch(Batch& batch, const cluster::Record& base) DANNAN_EXCLUDES(_mutex);
+  void decided_batch(const std::shared_ptr<Batch>& batch, Agreements::Outcome outcome) DANNAN_EXCLUDES(_mutex);
+  // The key's batch ended: the writes that waited, up to the bounds, are the
+  // next; those past their time are refused unsent.
+  void next_batch(size_t db, const std::string& key) DANNAN_EXCLUDES(_mutex);
   // A committed record made this node's view of its key, if `version` is newer
   // than the commit this node holds for it (ruling 32: never a value undone,
   // nor an older one over a newer). Whether it was.
@@ -656,6 +687,8 @@ class Database {
   bool _speculating DANNAN_GUARDED_BY(_mutex) = false;
   // Blocking pops' attempts, and expiries, to propose once the lock is let go.
   std::vector<std::shared_ptr<Proposal>> _pending DANNAN_GUARDED_BY(_mutex);
+  // Per key (scoped), its batched writes' line.
+  std::unordered_map<std::string, Line> _lines DANNAN_GUARDED_BY(_mutex);
   // An ACL change's speculative users, and the connections it may not close.
   Acl* _scratch_acl DANNAN_GUARDED_BY(_mutex) = nullptr;
   // A FUNCTION change's speculative libraries.
