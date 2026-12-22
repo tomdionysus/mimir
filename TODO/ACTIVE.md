@@ -47,11 +47,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      is restored and dumped per member, not once per batch; no worse than
      today per write, to be measured by the profile.
   3. Done: forget_finished's remaining tests, its ledger fix and the
-     bound of 3.4 as mimir-max-applied (1ec98a1, COMPLETED). The compact
-     record encoding (3.4) waits. Written, not yet run (runs with the
-     batch's first build): ARecordLongerThanTheBoundIsStillRead, the
-     coordinating session's check that a lower setting never stops a node
-     reading a longer record, only growing it.
+     bound of 3.4 as mimir-max-applied (1ec98a1, COMPLETED); its read check
+     ARecordLongerThanTheBoundIsStillRead ran with d3de667 (red under a
+     hand break). The compact record encoding (3.4) waits.
+  3a. In progress in wt-durable (uncommitted, 2026-12-22): 3.3, a
+     pipeline's writes to one key in one round. Tests written (not yet
+     run): CommandBatch.APipelineOfWritesToOneKeyIsOneRound,
+     AHeldRunWaitsForTheBatchInFlight, OnlyAPlainWriteOfOneKeyJoinsARun (end
+     of command_applied_once_test.cpp); a server test of a run's replies in
+     order is next. Mechanism, not yet written: Database::batch_key(session,
+     args) (a BatchKey {db, key} when the command would be batched: write,
+     one key, not blocking, not the excluded names, not in MULTI, not held
+     by CLIENT PAUSE), hold(key) and release(key) (Line gains `held`;
+     enqueue queues while held; next_batch leaves a held line unproposed;
+     release proposes the waiting when neither held nor busy). The
+     connection looks ahead: when a command has a batch key and the next
+     buffered command has the same one, it holds, executes the run, releases,
+     and sends the run's replies in order once all are in (slots); a
+     command looked ahead that does not join is kept (a deque) for next;
+     a protocol error met looking ahead is raised after the run; a member
+     CLIENT PAUSE postpones in a race is cancelled and put back with the
+     rest. Rounds are counted at the database: a pipeline may arrive in
+     several reads.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
      founder left the build cluster for good on 2026-12-20. node-a, node-b
