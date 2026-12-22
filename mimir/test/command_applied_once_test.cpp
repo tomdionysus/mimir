@@ -1226,5 +1226,80 @@ TEST(CommandBatch, WritesToOtherKeysAreNotHeld) {
   for (size_t i = 0; i < 10; ++i) EXPECT_EQ(crowd.replies[i], ":1\r\n");
 }
 
+// A connection's pipeline (m4-write-rate 3.3): its run of writes to one key,
+// handed to the database together while the key's line is held, goes in one
+// change, the replies 1 to 64 in the pipeline's order.
+TEST(CommandBatch, APipelineOfWritesToOneKeyIsOneRound) {
+  Two two;
+  Session session;
+  session.id = two.a.database->next_client_id();
+  const auto line = two.a.database->batch_key(session, {"INCR", "n"});
+  ASSERT_TRUE(line.has_value());
+  std::vector<std::optional<std::string>> replies(64);
+  two.a.database->hold(*line);
+  for (size_t i = 0; i < replies.size(); ++i) {
+    std::string out;
+    const auto executed = two.a.database->execute(session, {"INCR", "n"}, out, [&replies, i](std::string reply) { replies[i] = std::move(reply); });
+    EXPECT_TRUE(executed.wait.has_value());
+  }
+  two.a.database->release(*line);
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 1);
+  for (size_t i = 0; i < replies.size(); ++i) EXPECT_EQ(replies[i], ":" + std::to_string(i + 1) + "\r\n");
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("64"));
+}
+
+// Held while a batch of the key is in flight: the run waits for it, and goes
+// whole in the next change.
+TEST(CommandBatch, AHeldRunWaitsForTheBatchInFlight) {
+  Two two;
+  Crowd crowd(two.a, 11);
+  crowd.send(0, {"INCR", "n"});
+  const auto line = two.a.database->batch_key(crowd.sessions[1], {"INCR", "n"});
+  ASSERT_TRUE(line.has_value());
+  two.a.database->hold(*line);
+  for (size_t i = 1; i < 11; ++i) crowd.send(i, {"INCR", "n"});
+  two.a.database->release(*line);
+  two.a.settle();
+  EXPECT_EQ(two.a.agreed->proposals, 2);
+  EXPECT_TRUE(crowd.counted());
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("11"));
+}
+
+// Only a plain write of one key joins a run: not a read, a write of several
+// keys, a script, a blocking pop, a transaction's command, or a write CLIENT
+// PAUSE holds; and the key is the one it names, in the connection's database.
+TEST(CommandBatch, OnlyAPlainWriteOfOneKeyJoinsARun) {
+  Two two;
+  Session session;
+  session.id = two.a.database->next_client_id();
+  auto& database = *two.a.database;
+  const auto line = database.batch_key(session, {"SET", "k", "v"});
+  ASSERT_TRUE(line.has_value());
+  EXPECT_EQ(line->db, 0u);
+  EXPECT_EQ(line->key, "k");
+  EXPECT_EQ(database.batch_key(session, {"INCR", "k"}), line);
+  EXPECT_FALSE(database.batch_key(session, {"GET", "k"}).has_value());
+  EXPECT_FALSE(database.batch_key(session, {"MSET", "a", "1", "b", "2"}).has_value());
+  EXPECT_FALSE(database.batch_key(session, {"RPOPLPUSH", "a", "b"}).has_value());
+  EXPECT_FALSE(database.batch_key(session, {"EVAL", "return 1", "1", "k"}).has_value());
+  EXPECT_FALSE(database.batch_key(session, {"BLPOP", "k", "0"}).has_value());
+  EXPECT_FALSE(database.batch_key(session, {"SET", "k"}).has_value());
+  EXPECT_FALSE(database.batch_key(session, {"NOSUCH", "k"}).has_value());
+  session.db = 3;
+  const auto other = database.batch_key(session, {"INCR", "k"});
+  ASSERT_TRUE(other.has_value());
+  EXPECT_EQ(other->db, 3u);
+  session.in_multi = true;
+  EXPECT_FALSE(database.batch_key(session, {"INCR", "k"}).has_value());
+  session.in_multi = false;
+  std::string out;
+  Session admin;
+  admin.id = database.next_client_id();
+  database.execute(admin, {"CLIENT", "PAUSE", "100000", "WRITE"}, out);
+  EXPECT_EQ(out, "+OK\r\n");
+  EXPECT_FALSE(database.batch_key(session, {"INCR", "k"}).has_value());
+}
+
 }  // namespace
 }  // namespace mimir::command

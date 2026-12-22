@@ -221,6 +221,32 @@ TEST(Server, AProtocolErrorIsAnsweredAndTheConnectionClosed) {
   EXPECT_EQ(bed.server->counters().protocol_errors, 1u);
 }
 
+// A pipeline's run of writes to one key (m4-write-rate 3.3) is answered in
+// the pipeline's order, and what follows the run runs after it.
+TEST(Server, APipelinedRunOfWritesIsAnsweredInOrder) {
+  ServerBed bed;
+  Client client(bed.listener.port());
+  std::string sent;
+  std::string want;
+  for (int i = 1; i <= 64; ++i) {
+    sent += "INCR n\r\n";
+    want += ":" + std::to_string(i) + "\r\n";
+  }
+  sent += "GET n\r\nINCR m\r\nINCR n\r\nINCR n\r\n";
+  want += "$2\r\n64\r\n:1\r\n:65\r\n:66\r\n";
+  client.send(sent);
+  EXPECT_EQ(client.read(want.size()), want);
+  EXPECT_EQ(bed.server->counters().commands, 68u);
+}
+
+// A protocol error behind a run is answered after the run's replies.
+TEST(Server, AProtocolErrorBehindARunIsAnsweredAfterIt) {
+  ServerBed bed;
+  Client client(bed.listener.port());
+  client.send("INCR n\r\nINCR n\r\nINCR n\r\n*1\r\n$x\r\nPING\r\n");
+  EXPECT_EQ(client.read_to_end(), ":1\r\n:2\r\n:3\r\n-ERR Protocol error: invalid bulk length\r\n");
+}
+
 TEST(Server, QuitClosesAfterItsReplyAndIgnoresWhatFollows) {
   ServerBed bed;
   Client client(bed.listener.port());

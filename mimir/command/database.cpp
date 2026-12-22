@@ -253,6 +253,14 @@ constexpr std::string_view queued_too_long = "this write waited for its key's ea
 constexpr size_t batch_ops = 256;
 constexpr size_t batch_bytes = 1024 * 1024;
 
+// Writes of one key that do not go in its batch yet, though they name only it.
+bool unbatched(std::string_view name) {
+  for (std::string_view one : {"eval", "evalsha", "fcall", "flushall", "flushdb", "swapdb", "move", "copy", "migrate"}) {
+    if (name == one) return true;
+  }
+  return false;
+}
+
 // A notification a write raises: its database, event and key.
 using Raised = std::tuple<size_t, std::string, std::string>;
 
@@ -1264,9 +1272,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         }
         // Plain writes of one key go in batches (m4-write-rate 3.2); not yet a
         // transaction, a script, a blocking pop, or what names more than its key.
-        const std::string_view plain = spec->name;
-        proposal->batched = !exec && !waiter.blocked && proposal->names.empty() && plain != "eval" && plain != "evalsha" && plain != "fcall" &&
-                            plain != "flushall" && plain != "flushdb" && plain != "swapdb" && plain != "move" && plain != "copy" && plain != "migrate";
+        proposal->batched = !exec && !waiter.blocked && proposal->names.empty() && !unbatched(spec->name);
         proposal->seen = versions_of_locked(*proposal);
         _waiters.emplace(proposal->wait, std::move(waiter));
         executed.wait = proposal->wait;
@@ -1684,7 +1690,7 @@ void Database::enqueue(std::shared_ptr<Proposal> proposal) {
   {
     dannan::contract::Lock lock(_mutex);
     Line& line = _lines[scoped(proposal->db, proposal->key)];
-    if (line.busy) {
+    if (line.busy || line.held) {
       line.waiting.push_back(std::move(proposal));
       return;
     }
@@ -1764,6 +1770,11 @@ void Database::next_batch(size_t db, const std::string& key) {
     const auto found = _lines.find(scoped(db, key));
     if (found == _lines.end()) return;
     Line& line = found->second;
+    // A run being handed in: its release sends what waits, the run whole.
+    if (line.held) {
+      line.busy = false;
+      return;
+    }
     const bool clock = _settings.agreements->clock_in_bounds();
     size_t bytes = 0;
     while (!line.waiting.empty() && batch->members.size() < batch_ops) {
@@ -1788,6 +1799,41 @@ void Database::next_batch(size_t db, const std::string& key) {
     decided(proposal, std::move(outcome));
   }
   if (!batch->members.empty()) propose_batch(std::move(batch));
+}
+
+std::optional<BatchKey> Database::batch_key(const Session& session, const std::vector<std::string>& args) {
+  if (args.empty() || session.in_multi) return std::nullopt;
+  const Spec* spec = find_spec(args[0]);
+  if (!spec || !has_flag(spec->flags, "write") || has_flag(spec->flags, "blocking") || unbatched(spec->name)) return std::nullopt;
+  const int count = static_cast<int>(args.size());
+  if ((spec->arity > 0 && count != spec->arity) || (spec->arity < 0 && count < -spec->arity)) return std::nullopt;
+  if (sort_only_reads(*spec, args)) return std::nullopt;
+  const auto keys = spec->find_keys ? spec->find_keys(args) : keys_of(*spec, args);
+  if (keys.size() != 1) return std::nullopt;
+  dannan::contract::Lock lock(_mutex);
+  if (paused_locked(*spec, session)) return std::nullopt;
+  return BatchKey{session.db, std::string(keys.front())};
+}
+
+void Database::hold(const BatchKey& line) {
+  dannan::contract::Lock lock(_mutex);
+  ++_lines[scoped(line.db, line.key)].held;
+}
+
+void Database::release(const BatchKey& line) {
+  {
+    dannan::contract::Lock lock(_mutex);
+    const auto found = _lines.find(scoped(line.db, line.key));
+    if (found == _lines.end() || found->second.held == 0) return;
+    Line& held = found->second;
+    if (--held.held > 0 || held.busy) return;
+    if (held.waiting.empty()) {
+      _lines.erase(found);
+      return;
+    }
+    held.busy = true;
+  }
+  next_batch(line.db, line.key);
 }
 
 namespace {

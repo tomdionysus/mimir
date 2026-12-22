@@ -11,6 +11,8 @@
 #include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <chrono>
+#include <deque>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -168,6 +170,12 @@ class Connection : public std::enable_shared_from_this<Connection> {
   // A parked connection reads on to see a close, up to this much held unread.
   static constexpr size_t held_while_parked = 1u << 20;
 
+  // A run's replies, in order, while some are still to come.
+  struct Run {
+    std::vector<std::optional<std::string>> replies;
+    size_t missing = 0;
+  };
+
   static bool pushes(std::string_view name) {
     for (std::string_view one : {"subscribe", "psubscribe", "ssubscribe", "unsubscribe", "punsubscribe", "sunsubscribe", "publish", "spublish"}) {
       if (command::iequals(name, one)) return true;
@@ -193,7 +201,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
 
   void read() {
     if (_reading || _closing) return;
-    if ((_wait || _migrating) && _parser.buffered() > held_while_parked) return;
+    if ((_wait || _migrating || _run) && _parser.buffered() > held_while_parked) return;
     _reading = true;
     _stream->async_read_some(boost::asio::buffer(_buffer), [self = shared_from_this()](boost::system::error_code error, size_t bytes) {
       self->_reading = false;
@@ -286,19 +294,107 @@ class Connection : public std::enable_shared_from_this<Connection> {
     read();
   }
 
+  // The next command: one looked ahead first, then the parser's.
+  std::optional<std::vector<std::string>> next() {
+    if (!_ahead.empty()) {
+      auto args = std::move(_ahead.front());
+      _ahead.pop_front();
+      return args;
+    }
+    if (_broken) throw resp::ProtocolError(*_broken);
+    // Until it authenticates, a connection's requests are held to Valkey's
+    // small bounds. Only this strand changes `authenticated`.
+    _parser.restrict(!_session.authenticated);
+    auto args = _parser.next();
+    if (args) ++_server->_commands;
+    return args;
+  }
+
+  // A run of writes to one key (m4-write-rate 3.3): executed while the key's
+  // line is held, so they go in one change, and answered together, in order,
+  // once every reply is in. False when it waits for them.
+  bool run_together(std::vector<std::vector<std::string>> commands, const command::BatchKey& line, std::string& out) {
+    auto gathered = std::make_shared<Run>();
+    gathered->replies.resize(commands.size());
+    auto self = shared_from_this();
+    size_t ran = 0;
+    _server->_database.hold(line);
+    for (; ran < commands.size(); ++ran) {
+      std::string own;
+      auto executed = _server->_database.execute(_session, commands[ran], own, [self, gathered, ran](std::string reply) {
+        boost::asio::post(self->_stream->get_executor(),
+                          [self, gathered, ran, reply = std::move(reply)]() mutable { self->filled(gathered, ran, std::move(reply)); });
+      });
+      if (executed.wait && executed.postponed) {
+        // CLIENT PAUSE began meanwhile: this and the rest run after the run's
+        // replies, and wait for the pause there.
+        _server->_database.cancel_wait(*executed.wait);
+        break;
+      }
+      if (executed.wait)
+        ++gathered->missing;
+      else
+        gathered->replies[ran] = std::move(own);
+    }
+    _server->_database.release(line);
+    for (size_t i = commands.size(); i-- > ran;) _ahead.push_front(std::move(commands[i]));
+    gathered->replies.resize(ran);
+    if (gathered->missing == 0) {
+      for (auto& reply : gathered->replies) out.append(*reply);
+      return true;
+    }
+    _run = std::move(gathered);
+    return false;
+  }
+
+  void filled(const std::shared_ptr<Run>& gathered, size_t at, std::string reply) {
+    // A member CLIENT PAUSE held, released as it was put back, has no slot.
+    if (_closing || _run != gathered || at >= gathered->replies.size() || gathered->replies[at]) return;
+    gathered->replies[at] = std::move(reply);
+    if (--gathered->missing > 0) return;
+    std::string out;
+    for (auto& each : gathered->replies) out.append(each.value_or(std::string()));
+    _run.reset();
+    if (!out.empty()) _stream->send(std::move(out));
+    process();
+    read();
+  }
+
   // Runs every whole command buffered, in order, until one parks or the
-  // connection is to close, and sends their replies together.
+  // connection is to close, and sends their replies together. Consecutive
+  // writes of one key go to the database as a run.
   void process() {
-    if (_wait || _closing || _migrating) return;
+    if (_wait || _closing || _migrating || _run) return;
     std::string out;
     try {
       for (;;) {
-        // Until it authenticates, a connection's requests are held to
-        // Valkey's small bounds. Only this strand changes `authenticated`.
-        _parser.restrict(!_session.authenticated);
-        auto args = _parser.next();
+        auto args = next();
         if (!args) break;
-        ++_server->_commands;
+        if (auto line = _server->_database.batch_key(_session, *args)) {
+          std::vector<std::vector<std::string>> commands;
+          commands.push_back(std::move(*args));
+          for (;;) {
+            std::optional<std::vector<std::string>> more;
+            try {
+              more = next();
+            } catch (const resp::ProtocolError& e) {
+              // Answered after the run, as it would be had it been met then.
+              _broken = e.what();
+              break;
+            }
+            if (!more) break;
+            if (_server->_database.batch_key(_session, *more) != line) {
+              _ahead.push_front(std::move(*more));
+              break;
+            }
+            commands.push_back(std::move(*more));
+          }
+          if (commands.size() > 1) {
+            if (!run_together(std::move(commands), *line, out)) break;
+            continue;
+          }
+          args = std::move(commands.front());
+        }
         if (!run(std::move(*args), out)) break;
       }
     } catch (const resp::ProtocolError& e) {
@@ -367,6 +463,11 @@ class Connection : public std::enable_shared_from_this<Connection> {
   std::optional<uint64_t> _wait;
   // The command CLIENT PAUSE holds, to run when its wait ends.
   std::optional<std::vector<std::string>> _postponed;
+  std::shared_ptr<Run> _run;
+  // Commands read ahead of a run that did not join it, to run next; and a
+  // protocol error met reading ahead, raised once they have run.
+  std::deque<std::vector<std::string>> _ahead;
+  std::optional<std::string> _broken;
   // MIGRATE is talking to its target.
   bool _migrating = false;
   bool _reading = false;

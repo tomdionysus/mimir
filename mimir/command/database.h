@@ -109,6 +109,14 @@ struct DatabaseSettings {
 // it posts to the waiting connection's own strand.
 using Wake = std::function<void(std::string reply)>;
 
+// The key a plain write of one key goes in the batch of (m4-write-rate 3.2):
+// its database and its name.
+struct BatchKey {
+  size_t db = 0;
+  std::string key;
+  bool operator==(const BatchKey&) const = default;
+};
+
 // What execute() did with a command that may wait.
 struct Executed {
   // The command is parked: its wait's id, and its timeout in seconds (zero:
@@ -150,6 +158,18 @@ class Database {
   // first, and their wakes called once the lock is let go. Waits on the
   // database's lock; thread-safe. `session` outlives any wait it parks.
   Executed execute(Session& session, const std::vector<std::string>& args, std::string& out, Wake wake = nullptr);
+
+  // A connection's pipeline (m4-write-rate 3.3). The key whose batch the
+  // command would go in when executed now: a write of one key, not blocking,
+  // not a script, a flush, SWAPDB, MOVE, COPY or MIGRATE, not queued in a
+  // transaction, not held by CLIENT PAUSE. None otherwise. Read under the
+  // database's lock; thread-safe. CLIENT PAUSE may begin before it runs.
+  std::optional<BatchKey> batch_key(const Session& session, const std::vector<std::string>& args) DANNAN_EXCLUDES(_mutex);
+  // Holds this node's writes of the key unsent until the matching release(),
+  // so a run executed between goes in one change (behind a change of the key
+  // already in flight, if any). Every hold is released. Thread-safe.
+  void hold(const BatchKey& line) DANNAN_EXCLUDES(_mutex);
+  void release(const BatchKey& line) DANNAN_EXCLUDES(_mutex);
 
   // MIGRATE's end, once its connection has talked with the target: each key
   // the target took is removed by agreement (unless COPY), but only while it
@@ -395,8 +415,10 @@ class Database {
   };
   // Per key, whether a batch is in flight from this node, and the writes
   // waiting for it to end, in arrival order.
+  // `held`: the runs being handed in (hold()), which nothing is sent before.
   struct Line {
     bool busy = false;
+    size_t held = 0;
     std::deque<std::shared_ptr<Proposal>> waiting;
   };
   struct Waiter {
