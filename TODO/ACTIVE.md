@@ -44,12 +44,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   a node's clients duel for one register. The design is written and
   accepted: build/designs/m4-write-rate.md, 3.1 to 3.4 and 9. Follow it; no
   code or test is written. In order:
-  1. The red test: 50 concurrent INCRs on one key in the simulator all
-     commit and total 50; then a batch told unknown, the queue's bounds and
-     each queued write's deadline.
-  2. The batch (3.2), queue bounded in depth and bytes. One point to settle:
-     a batch is fixed when first proposed and retried whole, so settled()'s
-     answer must give every member its own reply.
+  1-2. In progress in wt-durable (uncommitted, 2026-12-22). Ten CommandBatch
+     tests written at the end of command_applied_once_test.cpp (the fake's
+     Lost gains `commits`; a Crowd sends from many sessions before a round
+     runs). Code: Proposal::batched (plain single-key writes: not EXEC,
+     blocking, EVAL/EVALSHA/FCALL, flushes, SWAPDB, MOVE, COPY, MIGRATE),
+     Batch, Line and _lines in database.h; propose() sends batched writes
+     to enqueue(); propose_batch, speculate_batch (chains speculate() per
+     member; settled per member; applied found: answers from the record),
+     decided_batch (unknown and all in time: retried whole; install once,
+     decided(member, ..., installed=true)), next_batch (256 ops, 1 MiB,
+     queued past its time refused unsent with queued_too_long, clock out of
+     bounds refused). encode_results/decode_results and the constants are
+     in; the methods are still to write. Then: red on 1ec98a1 with the new
+     tests, the hand break for ARecordLongerThanTheBoundIsStillRead (decode
+     refusing over 2), green and the suite once on a claimed core pair;
+     report the counts. Known deviation from 3.2: the value is restored and
+     dumped per member, not once per batch; no worse than today per write,
+     to be measured by the profile.
   3. Done: forget_finished's remaining tests, its ledger fix and the
      bound of 3.4 as mimir-max-applied (1ec98a1, COMPLETED). The compact
      record encoding (3.4) waits. Written, not yet run (runs with the
