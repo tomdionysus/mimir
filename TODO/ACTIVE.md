@@ -17,22 +17,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **Resumed 2026-12-22:** the maintainer lifted the 2026-12-15 stop for
   every project ("resume all"; "Everything, stop lifted"), relayed by the
   coordinating session, who set the order below.
-- **In progress: Mimir's own forget_finished, the interim** (item 3
-  below), on feature/durable-store in build/wt-durable, at the current pin
-  efd28c4f. AppliedWindow waits for Dannan 0.17.0's count of drops
-  (Decisions, 2026-12-22, second entry). Steps: (a) the red test,
-  CommandAppliedOnce.AKeyWrittenFasterThanTheBoundInItsHorizonTakesEveryWrite,
-  3,000 INCRs in 30 s from one node, then from two in turn, all answered and
-  totalling 3,000 (red at the 1,025th); building on node-a; (b) the change:
-  a node's change drops from the record its own ids whose proposals have had
-  their final reply, keeping the count of drops and the bar as the
-  2026-12-10 design has them; (c) the applied-once and register tests still
-  green, none deleted; (d) the full suite once. Builds: build/dev16-run.sh in
-  the mimir-dev image (see memory), Dannan source at the pin in
-  build/dannan-efd.
+- **Landed 2026-12-22: forget_finished** (30bf235, COMPLETED). AppliedWindow
+  waits for Dannan 0.17.0's count of drops (Decisions).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at cd5d06a, toward
+  read 0.2.3). Current work is feature/durable-store at 30bf235, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
@@ -50,19 +39,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   2. The batch (3.2), queue bounded in depth and bytes. One point to settle:
      a batch is fixed when first proposed and retried whole, so settled()'s
      answer must give every member its own reply.
-  3. Batching does not lift note_applied's 1,024 operations in 120 s a key
-     (about 8.5 a second), which the 3,000-INCR rerun would meet.
-     forget_finished lifts it for steady writes; in progress above. Done
-     first, before 1 and 2.
+  3. Done: forget_finished (30bf235) lifts the 1,024-in-120 s bound for
+     steady writes; 1,024 in flight at once on one key remains.
   4. The one-key M4 rerun, which must show that the 3,000 INCRs never
      meet the 1,024 refusal. The baseline's set no longer exists: its third
-     founder left the build cluster for good on 2026-12-20, and node-b is
-     down since 2026-12-18. When work resumes, choose a new set from the
-     servers there are, run the MemoryStore baseline again on it, then the
-     rerun (build/m4/m4.sh stops until its hosts are chosen).
+     founder left the build cluster for good on 2026-12-20. node-a, node-b
+     and node-c are up again (2026-12-22): choose the new set from them, run
+     the MemoryStore baseline again on it, then the rerun (build/m4/m4.sh
+     stops until its hosts are chosen).
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
-- **Owed:** 0.2.3's gate log recounted per block when node-a is back, a
+- **Owed:** 0.2.3's gate log recounted per block on node-a, a
   three-way comparison with 0.2.2 and cd5d06a, with the reason for any
   category that differs.
 - **To do when work resumes, from Dannan's split (Decisions):** the refusals

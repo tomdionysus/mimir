@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-22: forget_finished, the interim to Dannan 0.17.0 (handoff)
+
+- Resumed on the maintainer's "resume all" (relayed). AppliedWindow was
+  checked and not taken: Dannan's agreement admits no clock stamp for
+  prepare, accept or commit, so without 0.17.0's count of drops a first try
+  can be answered unknown (Decisions). The pin stays efd28c4f.
+- 30bf235 on feature/durable-store: a node drops its own finished operations
+  (proposal let go by its last holder) from the records it writes; not a
+  drop. Design: TODO/2026-12-10-repeated-write-design.md, 0.3.0 section.
+  README's limit and resend paragraphs updated.
+- Red on node-c on the code before: write 1,025 refused; record kept 3
+  operations where 1. Guard red once by a temporary forget at the reply,
+  reverted. Full suite once on node-c: 549 ran, 515 passed, 34 skipped
+  (Differential, no Valkey), 12 disabled, 0 failed (547 and 513 before, the
+  two new tests). A first red run on node-a was lost when it went down.
+- Nothing held on the board.
+
 ## 2026-12-15: the M4 MemoryStore baseline (handoff)
 
 - Ran once at 05:26Z on node-b, node-c and node-d (node-a down), cd5d06a,

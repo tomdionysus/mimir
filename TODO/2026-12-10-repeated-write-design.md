@@ -242,6 +242,13 @@ removes those ids from the records it writes, before noting its own.
   CommandAppliedOnce.ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun (the
   forgetting red first; the late try a guard, since no code forgets at the
   reply).
+- Seen red, 2026-12-22 on node-c: on the code before the change, the first
+  test refused write 1,025 ("too many writes to this key are in flight") and
+  the second kept 3 operations where 1 was asked for (25 others passed). The
+  guard was made red once by hand: Database::decided and decided_keys given a
+  temporary `_finished->add(...)` at the client's reply, the second test
+  failed at "forgotten while a try of it could still run"; the edit was
+  reverted before the green run.
 
 ## To confirm before the code
 
