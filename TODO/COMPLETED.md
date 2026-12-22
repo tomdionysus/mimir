@@ -2,6 +2,29 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-22: per-register batching (m4-write-rate 3.2)
+
+feature/durable-store d3de667, on node-c (mimir-dev:trixie, -j2).
+
+- Each node keeps one change per key in flight; plain single-key writes that
+  arrive meanwhile queue and go together in the next change, up to 256
+  writes or 1 MiB of arguments (a larger write goes alone; nothing is
+  refused). A batch is fixed when first proposed and retried whole; each
+  write keeps its own reply, error and serial. A queued write past its 15 s
+  window is refused unsent. Not batched yet: EXEC, scripts, blocking pops,
+  flushes, SWAPDB, MOVE, COPY, MIGRATE.
+- Ten CommandBatch tests. On the code before (1ec98a1), seven failed; three
+  passed there as guards of per-write behaviour batching must keep
+  (EachWriteInABatchRaisesTheSerial, WritesToOtherKeysAreNotHeld, and
+  ABatchWhoseOutcomeStaysUnknownTellsEachWrite, whose replies are the same
+  unbatched).
+- ARecordLongerThanTheBoundIsStillRead (a record longer than
+  mimir-max-applied is read; only growing it is refused) guards existing
+  behaviour: it passed on 1ec98a1 and failed under a hand break (decode
+  refusing a record over two operations), reverted.
+- Suite: format-ok; 568 ran, 534 passed, 34 skipped (Differential), 12
+  disabled, 0 failed (was 557 and 523; eleven tests added).
+
 ## 2026-12-22: forget_finished's tests, a ledger fix, and mimir-max-applied
 
 feature/durable-store 1ec98a1, on node-c (mimir-dev:trixie, -j2).

@@ -32,7 +32,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   says when it lands.
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at 1ec98a1, toward
+  read 0.2.3). Current work is feature/durable-store at d3de667, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
@@ -42,26 +42,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   liveness fault (Decisions, with its conditions). The cause, read in the
   code: Database::propose sends each write as its own Registers::change, so
   a node's clients duel for one register. The design is written and
-  accepted: build/designs/m4-write-rate.md, 3.1 to 3.4 and 9. Follow it; no
-  code or test is written. In order:
-  1-2. In progress in wt-durable (uncommitted, 2026-12-22). Ten CommandBatch
-     tests written at the end of command_applied_once_test.cpp (the fake's
-     Lost gains `commits`; a Crowd sends from many sessions before a round
-     runs). Code: Proposal::batched (plain single-key writes: not EXEC,
-     blocking, EVAL/EVALSHA/FCALL, flushes, SWAPDB, MOVE, COPY, MIGRATE),
-     Batch, Line and _lines in database.h; propose() sends batched writes
-     to enqueue(); propose_batch, speculate_batch (chains speculate() per
-     member; settled per member; applied found: answers from the record),
-     decided_batch (unknown and all in time: retried whole; install once,
-     decided(member, ..., installed=true)), next_batch (256 ops, 1 MiB,
-     queued past its time refused unsent with queued_too_long, clock out of
-     bounds refused). encode_results/decode_results and the constants are
-     in; the methods are still to write. Then: red on 1ec98a1 with the new
-     tests, the hand break for ARecordLongerThanTheBoundIsStillRead (decode
-     refusing over 2), green and the suite once on a claimed core pair;
-     report the counts. Known deviation from 3.2: the value is restored and
-     dumped per member, not once per batch; no worse than today per write,
-     to be measured by the profile.
+  accepted: build/designs/m4-write-rate.md, 3.1 to 3.4 and 9. In order:
+  1-2. Done: d3de667 (COMPLETED). Known deviation from 3.2: the value
+     is restored and dumped per member, not once per batch; no worse than
+     today per write, to be measured by the profile.
   3. Done: forget_finished's remaining tests, its ledger fix and the
      bound of 3.4 as mimir-max-applied (1ec98a1, COMPLETED). The compact
      record encoding (3.4) waits. Written, not yet run (runs with the
