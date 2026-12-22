@@ -21,8 +21,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   waits for Dannan 0.17.0's count of drops (Decisions).
 - **Dagda's versions moved 2026-12-22** (the maintainer's choices, relayed by
   the coordinating session): 0.9.0 is DurableStore alone, on Dannan 0.15.0,
-  nothing one-way; the v20 layout and the P0 collection fix (claims naming
-  their space) are 0.10.0, one-way. Mimir 0.3.0 still ships on Dagda 0.9.0.
+  and is one-way (wrap/2 has no wrap/1 path and Dannan 0.15.0 moves custody
+  to v2: a 0.8.x node cannot read what 0.9.0 wraps, so the move stops the
+  whole cluster and cannot be undone); the v20 layout and the P0 collection
+  fix (claims naming their space) are 0.10.0, a second one-way move. 0.3.0's
+  upgrading notes must say so. Mimir 0.3.0 still ships on Dagda 0.9.0.
   Dagda sends DurableStore's constructor and options after its rebase; its
   durable AcceptorStore is brought ahead of v20, and the coordinating session
   says when it lands.
