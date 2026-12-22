@@ -296,8 +296,39 @@ class Database {
   uint64_t random() DANNAN_NO_THREAD_SAFETY_ANALYSIS { return _random(); }
 
  private:
+  // This node's operations of which no try can still run: a proposal's id
+  // from when its last holder lets it go (Dannan's closures included) until
+  // the horizon has passed it. Its changes drop them from the records they
+  // write, so a node's steady writes to one key never meet max_applied: a
+  // late try of such an id cannot come, and a client that sends a command
+  // again sends a new operation, as with Valkey. Its own lock, taken after
+  // _mutex and never with another.
+  class Finished {
+   public:
+    void add(std::string id, uint64_t issued_ms) DANNAN_EXCLUDES(_lock);
+    // Drops from `record` the operations finished here, after forgetting
+    // those the horizon has passed by `now_ms`, which the record drops itself.
+    void forget(cluster::Record& record, uint64_t now_ms) DANNAN_EXCLUDES(_lock);
+
+   private:
+    dannan::contract::Mutex _lock;
+    std::unordered_map<std::string, uint64_t> _ids DANNAN_GUARDED_BY(_lock);
+    // In the order they finished, for forgetting.
+    std::deque<std::pair<std::string, uint64_t>> _order DANNAN_GUARDED_BY(_lock);
+  };
+
   // A write by agreement (stage 3): what it is, carried through its retries.
   struct Proposal {
+    Proposal() = default;
+    // Copied, its id would be finished while a try of it may still run.
+    Proposal(const Proposal&) = delete;
+    Proposal& operator=(const Proposal&) = delete;
+    ~Proposal() {
+      if (ledger && !operation.empty()) ledger->add(std::move(operation), issued_ms);
+    }
+
+    // Where its id goes once it ends, and each id before it (begin()).
+    std::shared_ptr<Finished> ledger;
     uint64_t wait = 0;
     // A copy of the connection's session: the change may run after the
     // connection has gone.
@@ -448,8 +479,12 @@ class Database {
   std::vector<std::string> versions_of_locked(const Proposal& proposal) DANNAN_REQUIRES(_mutex);
   // The outcome of a change of several keys.
   void decided_keys(const std::shared_ptr<Proposal>& proposal, Agreements::KeysOutcome outcome);
-  // A proposal as a new operation, begun now.
+  // A proposal as a new operation, begun now. Its operation before, if any,
+  // has ended: a blocking pop proposed again.
   void begin(Proposal& proposal) const;
+  // Records `applied` in `record` (cluster::note_applied), after dropping
+  // the operations finished here.
+  bool note(cluster::Record& record, cluster::Applied applied, cluster::Drops drops = cluster::Drops::remembered) const;
   // Whether it may still be applied: issued and first proposed no longer ago
   // than a write may take, each by its own clock, and not issued in this
   // node's future. Two writes of one operation further apart than a record
@@ -566,6 +601,9 @@ class Database {
   PubSub _pubsub;
   std::atomic<int64_t> _next_client{1};
   dannan::contract::Mutex _mutex;
+  // Shared with the proposals, which may outlive this database in Dannan's
+  // hands.
+  const std::shared_ptr<Finished> _finished = std::make_shared<Finished>();
   std::vector<std::unique_ptr<keyspace::Keyspace>> _dbs DANNAN_GUARDED_BY(_mutex);
   std::mt19937_64 _random DANNAN_GUARDED_BY(_mutex);
   std::map<uint64_t, Waiter> _waiters DANNAN_GUARDED_BY(_mutex);

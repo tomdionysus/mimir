@@ -1313,7 +1313,7 @@ Agreements::Changed Database::speculate_expiry(const Proposal& proposal, const c
   // deletion raises nothing more. It counts as a write, for WATCH.
   cluster::Record out = cluster::successor(base, true);
   std::string result = encode_result("", {}, true);
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result("", {}, false)};
+  if (!note(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result("", {}, false)};
   return {std::move(out), std::move(result)};
 }
 
@@ -1517,7 +1517,7 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
       record.expires_at = entry->expires_at;
       if (const auto* list = std::get_if<keyspace::List>(&entry->value)) record.quicklist = list->quicklist();
     }
-    if (!cluster::note_applied(record, {proposal.operation, proposal.issued_ms, result}))
+    if (!note(record, {proposal.operation, proposal.issued_ms, result}))
       return unchanged(encode_result("-ERR too many writes to this key are in flight; try again\r\n", {}));
     out.records.push_back(std::move(record));
   }
@@ -1525,7 +1525,29 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   return out;
 }
 
+void Database::Finished::add(std::string id, uint64_t issued_ms) {
+  dannan::contract::Lock lock(_lock);
+  if (_ids.emplace(id, issued_ms).second) _order.emplace_back(std::move(id), issued_ms);
+}
+
+void Database::Finished::forget(cluster::Record& record, uint64_t now_ms) {
+  dannan::contract::Lock lock(_lock);
+  while (!_order.empty() && _order.front().second + cluster::applied_horizon_ms < now_ms) {
+    _ids.erase(_order.front().first);
+    _order.pop_front();
+  }
+  if (_ids.empty()) return;
+  std::erase_if(record.applied, [this](const cluster::Applied& op) DANNAN_NO_THREAD_SAFETY_ANALYSIS { return _ids.contains(op.id); });
+}
+
+bool Database::note(cluster::Record& record, cluster::Applied applied, cluster::Drops drops) const {
+  _finished->forget(record, applied.issued_ms);
+  return cluster::note_applied(record, std::move(applied), drops);
+}
+
 void Database::begin(Proposal& proposal) const {
+  if (proposal.ledger && !proposal.operation.empty()) proposal.ledger->add(proposal.operation, proposal.issued_ms);
+  proposal.ledger = _finished;
   proposal.operation = _settings.agreements->operation_id();
   proposal.issued_ms = _wall.unix_ms();
   proposal.tried = false;
@@ -1776,7 +1798,7 @@ Agreements::Changed Database::speculate_acl(const Proposal& proposal, const clus
   cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(encode_lines(users.lines())) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
+  if (!note(out, {proposal.operation, proposal.issued_ms, result}))
     return {base, encode_result("-ERR too many changes to the users are in flight; try again\r\n", {})};
   return {std::move(out), std::move(result)};
 }
@@ -1835,7 +1857,7 @@ Agreements::Changed Database::speculate_functions(const Proposal& proposal, cons
   cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(keyspace::rdb::dump_functions(libraries.library_codes())) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
+  if (!note(out, {proposal.operation, proposal.issued_ms, result}))
     return {base, encode_result("-ERR too many changes to the libraries are in flight; try again\r\n", {})};
   return {std::move(out), std::move(result)};
 }
@@ -1860,7 +1882,7 @@ Agreements::Changed Database::speculate_script(const Proposal& proposal, const c
   std::string result = encode_result(bytes, {}, wrote);
   // A node of 0.2.1 reads the newest issue time here as when the script was
   // last loaded, and loaded twice it is the same body.
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}, cluster::Drops::unremembered))
+  if (!note(out, {proposal.operation, proposal.issued_ms, result}, cluster::Drops::unremembered))
     return {base, encode_result("-ERR too many loads of this script are in flight; try again\r\n", {})};
   return {std::move(out), std::move(result)};
 }
@@ -1973,7 +1995,7 @@ Agreements::Changed Database::speculate_config(const Proposal& proposal, const c
   cluster::Record out = cluster::successor(base, wrote);
   out.payload = wrote ? std::optional<std::string>(encode_lines(lines)) : base.payload;
   std::string result = encode_result(bytes, {}, wrote);
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result}))
+  if (!note(out, {proposal.operation, proposal.issued_ms, result}))
     return {base, encode_result("-ERR too many changes to the settings are in flight; try again\r\n", {})};
   return {std::move(out), std::move(result)};
 }
@@ -2074,7 +2096,7 @@ Agreements::Changed Database::speculate_removal(const Proposal& proposal, const 
   if (!base.payload || *base.payload != *proposal.remove_if) return {base, encode_result("", {}, false)};
   cluster::Record out = cluster::successor(base, true);
   std::string result = encode_result("", {{proposal.db, "del", proposal.key}}, true);
-  if (!cluster::note_applied(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result("", {}, false)};
+  if (!note(out, {proposal.operation, proposal.issued_ms, result})) return {base, encode_result("", {}, false)};
   return {std::move(out), std::move(result)};
 }
 

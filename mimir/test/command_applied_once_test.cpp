@@ -244,6 +244,13 @@ class Agreed final : public Agreements {
           break;
         }
       }
+      if (keep_last)
+        late = [this, names, change] {
+          std::vector<cluster::Record> bases;
+          for (const auto& [db, key] : names) bases.push_back(_store.record(db, key));
+          auto changed = change(bases);
+          for (size_t i = 0; i < names.size(); ++i) _store.commit(names[i].db, names[i].key, changed.records.at(i));
+        };
       boost::asio::post(_io, [done, outcome] { done(outcome); });
     });
   }
@@ -265,6 +272,10 @@ class Agreed final : public Agreements {
 
   // The next tries' fates, in turn; none: a try commits.
   std::deque<Lost> lost;
+  // Keep each change after its outcome, as a try still in the network: late
+  // runs it again and commits what it gives.
+  bool keep_last = false;
+  std::function<void()> late;
   bool in_bounds = true;
   int proposals = 0;
 
@@ -877,6 +888,57 @@ TEST(CommandAppliedOnce, ARecordAnOlderNodeFilledIsReadAndWritten) {
   EXPECT_EQ(two.b.run({"INCR", "n"}), ":2\r\n");
   EXPECT_EQ(two.store.older(0, "n")->applied.size(), v021::most);
   EXPECT_EQ(two.store.value(0, "n"), test::bulk("2"));
+}
+
+// A key takes writes as fast as they come (the capability principle): a node's
+// finished operations leave the record when it next writes the key, so its
+// steady writes never meet the bound on operations in flight. 3,000 in 30 s
+// from one node, then from two in turn.
+TEST(CommandAppliedOnce, AKeyWrittenFasterThanTheBoundInItsHorizonTakesEveryWrite) {
+  {
+    Two two;
+    for (int i = 1; i <= 3'000; ++i) {
+      two.pass(10ms);
+      ASSERT_EQ(two.a.run({"INCR", "n"}), ":" + std::to_string(i) + "\r\n") << "write " << i;
+    }
+    EXPECT_EQ(two.store.value(0, "n"), test::bulk("3000"));
+  }
+  {
+    Two two;
+    for (int i = 1; i <= 3'000; ++i) {
+      two.pass(10ms);
+      auto& node = i % 2 ? two.a : two.b;
+      ASSERT_EQ(node.run({"INCR", "n"}), ":" + std::to_string(i) + "\r\n") << "write " << i;
+    }
+    EXPECT_EQ(two.store.value(0, "n"), test::bulk("3000"));
+  }
+}
+
+// A node forgets an operation of its own once no try of it can still run, and
+// not before: the final reply given, a later write of the node's, then a late
+// try of the first, which finds its id and changes nothing. Once the try is
+// gone, the next write forgets it. The late try is a guard (no code forgets at
+// the final reply to make it red); the forgetting is red first.
+TEST(CommandAppliedOnce, ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun) {
+  Two two;
+  two.a.agreed->keep_last = true;
+  two.pass(10ms);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":1\r\n");
+  two.a.agreed->keep_last = false;
+  const std::string first = two.store.record(0, "n").applied.at(0).id;
+  two.pass(10ms);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":2\r\n");
+  ASSERT_TRUE(two.store.record(0, "n").find(first)) << "forgotten while a try of it could still run";
+  ASSERT_TRUE(two.a.agreed->late);
+  two.a.agreed->late();
+  EXPECT_EQ(two.store.value(0, "n"), test::bulk("2")) << "a late try was applied twice";
+  two.a.agreed->late = nullptr;
+  two.pass(10ms);
+  EXPECT_EQ(two.a.run({"INCR", "n"}), ":3\r\n");
+  const auto record = two.store.record(0, "n");
+  EXPECT_FALSE(record.find(first)) << "kept after no try of it could run";
+  EXPECT_EQ(record.applied.size(), 1u) << "the node's finished operations are kept";
+  EXPECT_EQ(record.drops, 0u) << "a forgotten operation is not a drop";
 }
 
 }  // namespace

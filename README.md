@@ -153,7 +153,8 @@ depends on a clock, but expiry does, and Mimir does not correct for a clock that
 A write whose answer from the cluster is lost is tried again for up to 15 seconds, and is
 applied once however many times it is tried. If it still cannot be told whether it was
 applied, the reply is `CLUSTERDOWN whether this write was applied is not known`. Read the
-key before trying it again: a second `INCR` is a new one, and counts again.
+key before trying it again: a second `INCR` is a new one, and counts again, as it does
+with Valkey when a client sends a command again after a lost reply.
 
 ### Keyspace notifications
 
@@ -251,12 +252,14 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
   committed within the deadline`, and strict reads found none of it. Sizes between were
   not tried, and a slower network may hold less. The attempt is costly too: at 64 MiB the
   writing node's memory reached 1.3 GiB.
-- **One key takes about 8 writes a second, sustained.** A key remembers the writes of its
-  last 120 seconds, 1,024 at most, so that a retried write is applied once. A write past
-  that is refused: `ERR too many writes to this key are in flight; try again`. A burst of
-  up to 1,024 passes. A write command that changes nothing counts too, such as a refused
-  `SET NX`, so clients polling one lock use it up. Spread a busy counter over several
-  keys, and poll a lock slowly.
+- **One key holds at most 1,024 writes in flight at once.** A key remembers each write
+  until no try of it can still run, so that a retried write is applied once; a node then
+  forgets its own finished writes at its next write to the key, and any left are dropped
+  after 120 seconds. A write that would make 1,024 remembered at once is refused:
+  `ERR too many writes to this key are in flight; try again`. A write command that changes
+  nothing counts too, such as a refused `SET NX`. Steady writes from any number of nodes
+  never meet the bound; a node that stops writing a key leaves its last writes there
+  for up to 120 seconds.
 - **A value over 64 KiB can stay stale on other nodes.** After a write, the other nodes
   are sent the key's record only when it is at most 64 KiB, its remembered writes
   included. Past that, a plain read through another node answers what that node had
