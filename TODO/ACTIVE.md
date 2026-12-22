@@ -52,12 +52,29 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      hand break). The compact record encoding (3.4) waits.
   3a. Done: 3.3, a pipeline's run of writes to one key in one round
      (2c17fe5, COMPLETED).
-  4. The one-key M4 rerun, which must show that the 3,000 INCRs never
-     meet the 1,024 refusal. The baseline's set no longer exists: its third
-     founder left the build cluster for good on 2026-12-20. node-a, node-b
-     and node-c are up again (2026-12-22): choose the new set from them, run
-     the MemoryStore baseline again on it, then the rerun (build/m4/m4.sh
-     stops until its hosts are chosen).
+  3b. In progress (2026-12-22, wt-durable, nothing written yet), before
+     the rerun: the design's two ClusterLimits tests (section 6;
+     OneKeyTakesMoreWritesThanItsWindowRemembers, drafted in
+     build/limits/cluster_limits_tests.inc, and
+     OneKeyTakesThousandsOfWritesASecondSimulated: three nodes, 1 ms links,
+     64 connections, 10 s stepped, at least 20,000 INCRs, no refusal). The
+     simulated Cluster of cluster_recovery_test.cpp moves first, as its own
+     commit, to a fixture header both files include, gaining a link delay.
+     Then INFO's Stats section: mimir_batched_changes and
+     mimir_batched_writes (cumulative; mean batch and rounds a second come
+     from two readings), counted in Database::propose_batch, retries
+     included. Red under hand breaks (forget_finished off; batching off).
+  4. The M4 rerun, which must show that 3,000 INCRs on one key never meet
+     the 1,024 refusal; then section 7's measurement as far as it can run
+     without DurableStore (MemoryStore until Dagda's lands). Set: node-a,
+     node-b, node-c (all 1 Gbit on the private switch). Images on all
+     three: mimir-dev:bench (cd5d06a, the baseline, run again on this set)
+     and mimir-dev:bench-33 (2c17fe5, build/m4/image33.sh). build/m4/m4.sh
+     takes the image and the output name, and controls the servers over
+     their main network (this machine is off the private switch since
+     2026-12-22). Needs
+     3 cores on each server at once: asked the coordinating session for a
+     window (2026-12-22 21:20Z), not queued meanwhile.
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
 - **Owed:** 0.2.3's gate log recounted per block on node-a, a
@@ -668,6 +685,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-22, 3.3's run is held at the database and counted there
+  (Mimir's choice).** A connection holds the key's line while it executes a
+  pipelined run, so the run queues as one batch; rounds are counted by the
+  database, not the server, because a pipeline may arrive in several reads.
+- **2026-12-22, batching's INFO fields are cumulative counters (Mimir's
+  choice, a departure from the design's "rounds a second and mean batch
+  size").** mimir_batched_changes and mimir_batched_writes: a rate and a
+  mean are two readings apart, as with Valkey's totals, and counters lose
+  nothing a sampled rate would keep.
+- **2026-12-22, the M4 set is node-a, node-b and node-c, controlled over
+  their main network** (the old set's third founder left; this machine is
+  off the private switch). The cd5d06a baseline is run again on it before any comparison.
 
 - **2026-12-20, hosted message types are registered by name (the
   maintainer, relayed by Dannan and the coordinating session).** In Dannan
