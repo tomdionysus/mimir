@@ -999,6 +999,38 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   command_server_test.cpp has a TickingTime clock (each reading a
   tick later) that the LATENCY HISTOGRAM test passes as
   settings.time, the way to give a command a known duration.
+  **Step 0, where it stands (2026-12-23, nothing written yet):**
+  read, and not to be read again: a command that runs whole in
+  execute_one ends at LatencyRun's destructor (database.cpp about
+  1010); one postponed (`timed.counted = false`) runs again later;
+  a write by agreement leaves execute_one with a Proposal and its
+  handler runs in speculate, speculate_keys (about 1462), _batch,
+  _acl, _functions, _script and _config, answered in
+  Database::decided, decided_keys or decided_batch; a strict read
+  runs its handler in read_strictly (about 2622); a transaction's
+  or script's own commands run in run_locked (2733), which records
+  each at once, so a retried speculation counts them twice; a
+  blocked pop is served in serve_ready (2926). Only EXEC is flagged
+  skip_slowlog. COMMANDLOG (Valkey 8.1: types slow, large-request,
+  large-reply) is a stub beside SLOWLOG in server_commands.cpp and
+  shares the mend; `slowlog-max-len` is a per-node setting. Bed
+  runs writes through LocalAgreements on its io context; TickingTime
+  in command_server_test.cpp gives each clock reading a tick. Plan:
+  a bounded log value (command/slowlog.h, no clock of its own) held
+  by Database; one hook told a finished run (name, spec, args,
+  client address and name, time) feeding the histogram, the slow
+  log and later commandstats; Proposal and Waiter carry the time
+  run so far; inner commands of a speculation are kept with the
+  try and told once when it is answered. The fault case uses two
+  scripts by agreement, one running one command and one fifty (a
+  script's inner commands read the clock; SUNIONSTORE's handler
+  does not, so stepped time cannot show it there: tell the
+  coordinating session). Exact Valkey answers still to probe
+  (build/slowlog-probe.sh, to write; one core, or first in the
+  custody claim): the entry for AUTH, HELLO AUTH, ACL SETUSER,
+  CONFIG SET requirepass and masterauth, MIGRATE AUTH; entries of a
+  script's and a transaction's commands and their client address;
+  the 32-argument and 128-byte cuts; COMMANDLOG's large types.
   ACL and
   CONFIG are typed already; INFO (connection.cpp `info`) and CLIENT
   LIST (`client_line`) need a model and a renderer; a command's run
@@ -1352,6 +1384,35 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-23, `admin.step_up` is the acr list the marked routes accept
+  plus a max_age, and its default is Lugh's step-up acr and
+  `urn:dannan:acr:password`, max_age 300 s (the coordinating session,
+  on Dannan's review and Mimir's recommendation; it tells the
+  maintainer).** Node tokens stay refused on those routes; an empty
+  list is off and WARNs at start. Reason: a fresh password sign-on
+  inside max_age is a real re-authentication, and a default that leaves
+  a new package unable to administer itself is a limit of our making.
+  Held to: the docs say in plain words that the password acr is one
+  factor and not phishing-resistant, and how to narrow the list to
+  Lugh's alone; a test that a password session older than max_age is
+  refused with step_up_required and a fresh one passes; a test that a
+  configured token and a node token are refused whatever the list.
+- **2026-12-23, one measure of a command's run for LATENCY HISTOGRAM,
+  the slow log and commandstats: the time this node spent running the
+  command's code under its lock, told once when the command is
+  answered (the coordinating session: not held, mend it with the slow
+  log, red first).** Finding, Mimir's own: the histogram does not time
+  a write's handler. In Database::execute_one the timer (LatencyRun)
+  is destroyed before the proposal is made (AfterUnlock), and the
+  handler runs later in the agreement's speculation, untimed; a
+  command a transaction or a script runs is counted again on every
+  retried speculation. The measure is the accept span plus each run of
+  the handler in speculation; time waiting on agreement is left out,
+  as Valkey leaves out blocked time, and is a separate figure the docs
+  name. Held to: the corrected SET expectation in
+  LatencyHistogramAsValkeysTracking carries its reason from Valkey's
+  definition (the command's execution time), and a case that shows the
+  fault is seen red before the mend.
 - **2026-12-23, the Codec chain call is Dannan 0.16.0's, design first
   (the maintainer, "0.16.0, but design first", relayed by Dannan).** It
   lands in 0.16.0 on its own, after a design note the coordinating
