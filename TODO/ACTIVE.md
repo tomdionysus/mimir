@@ -50,31 +50,38 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     130 to 267 us against Valkey's 14; malloc/free/memcpy 25 to 43% of
     samples, Dannan 12%, Mimir 10 to 11%. The code trace is
     build/prof/trace-2026-12-23.md.
-  - Found while starting the design: the maintainer's rulings already
-    hold the fast path. Rulings 2, 7 and 24: a merging write (plain SET,
-    HSET, SADD, pushes; INCR where configured, ruling 3) at `ephemeral` is
-    "written to memory, acknowledged at once" and sent to peers in batches;
-    `decided` is a majority in memory; an agreement command (SET NX, pops,
-    scripts, INCR by default) always takes its majority round (ruling 23).
-    The merge class is stage 4 and is not built: today every write goes
-    through agreement, which is why even SET costs a round. So the
-    coordinating session's default (an ephemeral reply waits for a majority
-    in memory) is ruling 24's `decided`, not `ephemeral`: the rulings
-    stand, and it is told.
-  - Next, in order: (1) write build/designs/write-path-rethink.md: the
-    merge class brought forward as the Redis-speed path (apply on one
-    keyspace thread, answer, batch to peers), the agreement path made lean
-    (operations not whole values, one round carrying many keys, no
-    per-write strand, timer or copies; the ask to Dannan), threads, and the
-    -c 50 -P 1 bound for agreement commands (50 / round trip); (2) to the
-    coordinating session and Dannan for review; (3) to the maintainer
-    through the question tool, with the open choices: whether the gate
-    covers agreement commands at -P 1, and INCR's default class; (4) step
-    2, build/prof/prof3.sh on three build servers claimed whole, in the
-    window the coordinating session reserves by board note (start within
-    minutes, about 25 min, release at once); (5) code, each change with a
-    measured before and after in CPU per write on one claimed node.
-- **Parked: 6a, the settings reader,** uncommitted in build/wt-durable
+  - The design is build/designs/write-path-rethink.md, revision 2
+    (untracked scratch). Three parts: (1) the merge class (stage 4)
+    brought forward as the Redis-speed path, as rulings 2, 7 and 24
+    already say (a merging write at `ephemeral` is applied in memory,
+    answered at once, sent to peers in batches); (2) agreement commands
+    still take their majority round (ruling 23), but the round carries
+    the operation, not the value, and one round carries every key's write
+    of the tick (the ask to Dannan, section 6); (3) one keyspace thread,
+    no node-wide lock. CPU targets a write: merging 14 us or less,
+    agreement 25 us at the proposer and 10 us at each acceptor.
+  - The maintainer's answers, 2026-12-23 (Decisions): no code until the
+    reviews and the three-node run are in ("Wait for reviews"); agreement
+    commands are gated at one round trip each; INCR stays agreement by
+    default; all of the redesign is 0.3.0.
+  - Reviews: the coordinating session has reviewed it (shape agreed; its
+    three changes are in revision 2: the release, the unsent run with no
+    peer reachable, the operation's non-deterministic inputs with a red
+    test). Dannan's session reads sections 4.2 and 6 after its 0.16.0 is
+    out (the maintainer's standing order there) and will answer (a) to
+    (e), with a per-write CPU budget measured as ours was.
+  - Open with the maintainer: what a node does when no peer replica is
+    reachable and `ephemeral` writes pile up on it alone (design 8.5;
+    recommended: keep answering, as Valkey's default, with an optional
+    bound that refuses).
+  - Next, in order: (1) step 2, build/prof/prof3.sh on three build
+    servers claimed whole, in the window the coordinating session
+    reserves by board note (start within minutes, about 25 min, release
+    at once); (2) Dannan's review; (3) the design back to the maintainer
+    for approval with both; (4) code in the design's section 7 order,
+    each change with a measured before and after in CPU per write on one
+    claimed node. Meanwhile 6a to 6c go on: 0.3.0 needs them either way.
+- **In hand while the design waits: 6a, the settings reader,** uncommitted in build/wt-durable
   (tools/mimir_node.cpp on dannan::config::node_config, retired names
   refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
   config, README and the manual page on the new names). Red run not yet
@@ -798,6 +805,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **The write-path design: the maintainer's four answers (2026-12-23,
+  through the question tool).** (1) "Wait for reviews": no code until the
+  coordinating session and Dannan's session have reviewed
+  build/designs/write-path-rethink.md and the three-node run is done.
+  (2) Agreement commands (locks, pops, scripts, default INCR) are gated at
+  "One round trip each": one majority round trip and no more, shared by
+  every write of the tick, equal to or better than Valkey under
+  pipelining or many clients; merging writes at `ephemeral` equal Valkey
+  outright. Reason: ruling 23's round is a floor Valkey does not pay.
+  (3) "Keep agreement" as INCR's default class (ruling 3 unchanged);
+  plain-speed benchmarks use SET. (4) "All in 0.3.0": 0.3.0 waits for the
+  whole redesign, Dannan's batched round included; nothing goes to 0.4.0.
+  While the code waits, 6a to 6c go on, since 0.3.0 needs them either way
+  (this session's choice; it replaces "6a to 6c are parked behind it").
 
 - **Design first, then code (the maintainer, 2026-12-23, chose "Design
   first" over fixing Mimir's copies at once).** The coordinating session
