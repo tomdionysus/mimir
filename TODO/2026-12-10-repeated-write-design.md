@@ -215,9 +215,14 @@ node's steady writes by forgetting, not by dropping. Each node keeps the ids of
 its own operations of which no try can still run, and each change it makes
 removes those ids from the records it writes, before noting its own.
 
-- An operation is finished when its proposal is let go by its last holder,
-  Dannan's closures included, not when its client is answered: a try still
-  held by the agreement can run after the reply, and finds its id.
+- An operation is finished when no try of it can apply it. A batched write
+  (every plain one-key write) is finished at its batch's final outcome: the
+  batch is emptied then, so a try the agreement still holds applies nothing
+  (the maintainer, 2026-12-23; Dannan keeps a finished change's closures to
+  its deadline, which held every id 5 s and capped one hot key near 3,300
+  writes a second). Any other write is finished when its proposal is let go
+  by its last holder, Dannan's closures included: a try still held can run
+  after the reply, and finds its id.
 - A forgotten id is not a drop: the count of drops and the bar are unchanged,
   since no try of it can come to be judged by them.
 - A finished id is kept until the horizon has passed it by a later operation's
@@ -240,8 +245,8 @@ removes those ids from the records it writes, before noting its own.
 - Tests: CommandAppliedOnce.AKeyWrittenFasterThanTheBoundInItsHorizonTakesEveryWrite
   (red at the 1,025th write) and
   CommandAppliedOnce.ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun (the
-  forgetting red first; the late try a guard, since no code forgets at the
-  reply).
+  forgetting red first; the late try a guard that it changes nothing, its
+  "still held" check removed 2026-12-23 with the batch emptied at its outcome).
 - Seen red, 2026-12-22 on node-c: on the code before the change, the first
   test refused write 1,025 ("too many writes to this key are in flight") and
   the second kept 3 operations where 1 was asked for (25 others passed). The

@@ -700,6 +700,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-23, a batched write is finished at its batch's outcome (the
+  maintainer).** The batch is emptied then, so a later try applies nothing;
+  waiting for Dannan to let its closures go (at the deadline) held every id
+  5 s and capped one hot key near 3,300 writes a second. Other writes still
+  wait for their last holder.
+
 - **2026-12-22, 3.3's run is held at the database and counted there
   (Mimir's choice).** A connection holds the key's line while it executes a
   pipelined run, so the run queues as one batch; rounds are counted by the
