@@ -32,7 +32,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at a458c35, toward
+  read 0.2.3). Current work is feature/durable-store at ef4954f (6b and
+  6c written on it, uncommitted; "In hand" below), toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **In progress 2026-12-23: the write-path rethink, first** (the
@@ -115,9 +116,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     set, accepted values counted; an object not yet on a majority is
     collected only by the node holding its reference); a grace Mimir
     sets until the key's commit; for `ephemeral`, an object readable
-    locally at once and replicated after. Owed to Dagda: Valkey's SET
+    locally at once and replicated after. Dagda took both corrections
+    and reads for the design now; it wants the collection shape as soon
+    as 6c allows, and sends the design to the maintainer with that
+    section open and Mimir's if it is late. Its question, answered
+    2026-12-23: a Mimir node gives its page from its own acceptor store
+    with no round (names loaded, then values a page of names at a time,
+    references read out of each record, accepted and committed alike);
+    it resumes from a name (or name and index, if one key can name more
+    than a page holds); the bound is Dagda's to set; a store that is
+    not ready answers 503 and counts as silent; the stamp is taken
+    before the pass's first load and nothing made after the oldest
+    page's stamp is collected; a slot holding a record that does not
+    decode is flagged and counts as silent. Owed to Dagda: Valkey's SET
     rate at 1, 2, 4, 8 and 16 MiB, one connection, one build server,
-    when cores are next held. The coordinating session was also told of the 6c finding
+    when cores are next held; and the collection shape. The coordinating session was also told of the 6c finding
     (it agrees with the fix) and of 6b's consequences for installs and
     deploys.
   - The coordinating session's review of revision 3: accepted
