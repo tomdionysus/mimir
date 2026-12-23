@@ -64,6 +64,27 @@ Only builds of a tag are released.
 - `apt remove` keeps `/etc/mimir` and `/var/lib/mimir`; `apt purge` deletes
   them.
 
+## Upgrading to 0.3.0
+
+0.3.0 reads the node's cluster settings by Dannan's names. Change
+`/etc/mimir/config.yaml` before the upgrade, since the upgrade restarts a
+running service and a node given an old name refuses to start, naming the
+new one in its log:
+
+| Before 0.3.0 | From 0.3.0 |
+|---|---|
+| `cluster.listen: ADDR` | `cluster.listen.address: ADDR` |
+| `cluster.port: N` | `cluster.listen.port: N` |
+| `cluster.advertise: HOST` | `cluster.listen.advertise: HOST` |
+| `--cluster-listen`, `--cluster-port`, `--cluster-advertise` | `--cluster-listen-address`, `--cluster-listen-port`, `--cluster-listen-advertise` |
+| `MIMIR_CLUSTER_LISTEN`, `MIMIR_CLUSTER_PORT`, `MIMIR_CLUSTER_ADVERTISE` | `MIMIR_CLUSTER_LISTEN_ADDRESS`, `MIMIR_CLUSTER_LISTEN_PORT`, `MIMIR_CLUSTER_LISTEN_ADVERTISE` |
+| `--bootstrap` | `--cluster-bootstrap` |
+
+`cluster.bootstrap`, `cluster.key`, `cluster.state`, `cluster.genesis` and
+`cluster.shards` keep their names. 0.2.3 does not read
+the new names, so the file is changed with the service stopped, or in the
+same step as the upgrade, one node at a time.
+
 ## Releasing
 
 The packages of a release go into the shared tomcully.com apt repository, in
