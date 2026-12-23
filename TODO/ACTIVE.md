@@ -52,9 +52,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   measured 8,242/s alone, 6,520/s from three, Valkey about 72k-77k on the
   same cores; the profile adds a one-key EVAL write). Every command it sends
   is answered today. Undeclared script keys: AthenaSIP was asked to declare
-  them; the coordinating session said keep refusing them, which conflicts
-  with M2 in 0.3.0 (the maintainer, 2026-12-13); raised with it, to go to the
-  maintainer if M2 is to be struck. A container image (amd64, arm64) for its
+  them (the robust path either way); M2 stays in 0.3.0 (the maintainer,
+  2026-12-13; the coordinating session withdrew a line to the contrary,
+  2026-12-23). A container image (amd64, arm64) for its
   Compose quickstart: none exists; a gap for the coordinating session,
   publishing is the maintainer's call.
 - **Queued, low priority (the maintainer, 2026-12-23, relayed by the
