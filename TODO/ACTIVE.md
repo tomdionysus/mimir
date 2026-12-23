@@ -1235,6 +1235,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-23, the admin API and plugin ship in 0.3.0 (the maintainer,
+  "In 0.3.0", in the coordinating session's question round, relayed by
+  it; it supersedes "after 0.3.0" of 2026-12-13 and the entry below).**
+  Also his, the same round: the key browser "Yes, after first cut",
+  under `mimir:data.read`; a packaged node's admin listener "On at
+  loopback" (the package makes a self-signed ECDSA pair at install; the
+  coordinating session adds P-256, no RSA, key readable by the service
+  user only, made once, never overwritten on upgrade, and a
+  non-loopback address needs the operator's own certificates); the
+  password sign-on for standalone pages is built once in Dannan's kit
+  in 0.16.0, Mimir writes none. So 0.3.0 waits on Dannan 0.16.0's kit
+  too; Lugh's verifier does not hold the tag. The coordinating session
+  allows a start now, behind 6b and 6c: the typed models with the text
+  byte for byte, the redaction list, the handlers over them, red
+  first; the listener, TLS config and stream bounds wait for Dannan.
+  Packaging follows: debian/mimir.postinst makes the pair (openssl,
+  ECDSA P-256), beside 6b's custody notes.
 - **2026-12-23, the admin plugin is worked on now, its release slot
   unchanged.** The maintainer's "Your Tir Admin plugin should be higher
   priority" (to every Tir stack session, relayed by the coordinating
