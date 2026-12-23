@@ -368,8 +368,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   equals summary and length of apply) and a fuzz target on the
   delta's decoder. Until both land, the redesign's acceptor budget
   (design 6, point c) does not hold on a durable node and a
-  collection part costs a read and a hash per write. Waits on:
-  Dannan's answer (passed on to Dagda when it comes).
+  collection part costs a read and a hash per write. Dannan recorded
+  the call for its 0.17.0 design (no answers before it designs it),
+  with a condition passed on to Dagda: a keep answered durable on the
+  chained call alone makes the Codec's contract part of safety, so
+  the design must say what a store does when a later read finds a
+  delta that does not apply. The coordinating session asks Dannan
+  whether the call can be 0.16.0's instead (Dagda 0.10.0 builds on
+  it), takes Dagda's fold rule to the maintainer with numbers, and
+  says not to design around the cost as permanent.
+  **Waits name no server once the repin is done (the coordinating
+  session, 2026-12-23: never prefer a node).** 6b's run and 6c's
+  green stay on node-c for a stated reason, told to it: Mimir's
+  prefixes at its current pins (Dannan efd28c4f, Dagda 087326d6f) and
+  the build tree against them exist only there, and a cold build of a
+  pin about to be left would be wasted. After the repin Mimir builds
+  against the shared prefix and waits on any machine; Dagda is asked
+  whether its branch's install is shareable read-only.
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
