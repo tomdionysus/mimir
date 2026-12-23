@@ -2,6 +2,26 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-23: 3b, one hot key under load (feature/durable-store)
+
+- e97cf9d moves the simulated cluster into mimir/test/sim_cluster.h.
+- 0316fc5: a batch is emptied at its final outcome (the maintainer,
+  2026-12-23), so its writes are finished at once; Dannan keeps a finished
+  change's closures to its deadline, which held 11,042 Proposals after 2 s of
+  load and capped one hot key near 3,300 writes a second. INFO Stats gains
+  mimir_batched_changes and mimir_batched_writes. ClusterLimits: the window
+  test (mimir-max-applied 1024, 1,100 writes) and the thousands-a-second
+  test, DISABLED_ until Dannan's fair rounds (42 refused, every client of
+  nodes 1 and 2: the reservation of the committing node wins the tie).
+- Gates on node-c: reds proved (batching off: 5,060 writes, 4 refused;
+  forgetting off: the window test; counters still: the INFO test; forget at
+  the outcome with the batch kept: "a late try was applied twice"). Suite
+  once: format-ok, 540 passed, 1 failed (the guard the ruling changed), 13
+  disabled; after the amendment CommandAppliedOnce, CommandBatch and
+  ClusterLimits: 49 passed.
+- Reported: both findings to Dannan and the coordinating session; 3.2, 3.3
+  and 3b accepted by the coordinating session.
+
 ## 2026-12-22: a pipeline's run of writes in one round (m4-write-rate 3.3)
 
 feature/durable-store 2c17fe5, on node-c (mimir-dev:trixie, -j2).

@@ -52,33 +52,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      hand break). The compact record encoding (3.4) waits.
   3a. Done: 3.3, a pipeline's run of writes to one key in one round
      (2c17fe5, COMPLETED).
-  3b. In progress (2026-12-22, wt-durable, uncommitted): written are
-     test/sim_cluster.h (the simulated Cluster, moved from
-     cluster_recovery_test.cpp, with a link delay and connect(); its own
-     commit), test/cluster_limits_test.cpp (both ClusterLimits tests; the
-     window one sets mimir-max-applied to 1024, since 16,384 is the default
-     now), INFO's Stats (Database::batched(), counted in propose_batch,
-     retries included) and CommandBatch.InfoCountsChangesAndTheirWrites.
-     Reds proved on node-c (build/red-3b, build/diag-3b): batching off, the
-     thousands test has 5,060 writes and 4 refusals; forget_finished off,
-     the window test fails; counters still, the INFO test fails. Green run:
-     541 passed, 34 skipped, 1 failed: the thousands test, 22,275 refused
-     at mimir-max-applied 16384, the test taking 1,671 s. Findings: (a)
-     proved (diag-3b run2, live counts): after 2 s of load 11,042 Proposals
-     in 1,004 Batches were alive though all were answered, none after 30 s
-     idle. Dannan keeps a finished change's closures (fn, done) until its
-     deadline, they hold the Batch and it its members, so no id reaches the
-     Finished ledger and a hot key's record keeps every write of the last
-     5 s. Reported to Dannan (recorded there, after 0.16.0: a cancellable
-     watch or a release on finish). Mimir's fix, in wt-durable: decided_batch
-     clears a batch's members once its outcome is final (a later try applies
-     nothing). Unbatched writes still hold their Proposal to the deadline;
-     not hot at this rate, noted. (b) Nodes 1 and 2 starve: 21 writes each
-     in 2 s against node 0's 11,000; asked of Dannan (fairness in contended
-     rounds), unproved. Next: the three 3b tests with the fix (waiting for
-     node-c cores), then the suite once, commit (the move, then the rest),
-     COMPLETED, report to the coordinating session.
-  4. The M4 rerun, which must show that 3,000 INCRs on one key never meet
+  3b. Done (e97cf9d, 0316fc5 on feature/durable-store, COMPLETED). The
+     thousands-a-second test is DISABLED_ until Dannan's fair contended
+     rounds (placed in Dannan 0.16.0 by the coordinating session); enable
+     it on that pin.
+  4. In progress (2026-12-23): the window is open; node-b (saturn) held,
+     3 cores, name m4-b; node-a queued (m4-a), then node-c (m4-c). The
+     board keeps one wait per session, so queue one machine at a time.
+     build/m4/m4.sh fixed (its image references had lost their space).
+     Run `m4.sh mimir-dev:bench 2026-12-23-m4-base`, then
+     `m4.sh mimir-dev:bench-33 2026-12-23-m4-33`, release all three.
+     The M4 rerun, which must show that 3,000 INCRs on one key never meet
      the 1,024 refusal; then section 7's measurement as far as it can run
      without DurableStore (MemoryStore until Dagda's lands). Set: node-a,
      node-b, node-c (all 1 Gbit on the private switch). Images on all
