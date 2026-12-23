@@ -107,7 +107,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     to Dagda and the coordinating session: a collection whose whole
     record passes 1 MiB (its rounds carry effects and stay small; the
     kept value, an adoption and a recovery do not). Mimir brings a
-    shape. The coordinating session was also told of the 6c finding
+    shape to Dagda's joint design, not separately (the coordinating
+    session), after 6c. Dagda recorded Mimir's needs in its tree
+    (TODO/2026-12-23-large-objects.md, its build/wt-develop) and designs
+    to: Mimir answers which objects its space names, paged, at a root
+    (Mimir's condition, sent: the union over a majority of each slot's
+    set, accepted values counted; an object not yet on a majority is
+    collected only by the node holding its reference); a grace Mimir
+    sets until the key's commit; for `ephemeral`, an object readable
+    locally at once and replicated after. Owed to Dagda: Valkey's SET
+    rate at 1, 2, 4, 8 and 16 MiB, one connection, one build server,
+    when cores are next held. The coordinating session was also told of the 6c finding
     (it agrees with the fix) and of 6b's consequences for installs and
     deploys.
   - The coordinating session's review of revision 3: accepted
