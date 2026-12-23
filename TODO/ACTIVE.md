@@ -173,7 +173,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   run.sh (a copy is build/custody/run.sh): format with clang-format-19,
   red, green, the client tests, the suite and the differential gate,
   once each, into d16/S6b.log and DIFF6b.log. A wait named "custody" is
-  queued for two cores on node-c; when it is granted: `ssh node-c sh
+  queued for two cores on node-c (queued again 22:05Z after the session
+  restarted and lost its place; no run has started, no log exists; a
+  session that finds no wait of its own on the board queues one); when it
+  is granted: `ssh node-c sh
   /root/mimir-work/d16/r6b/run.sh <cpus>` in the background, release the
   claim when it ends, copy the formatted sources back (rsync the five
   files from d16/src), then commit. Expected: red fails 10 of the 12
