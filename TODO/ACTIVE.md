@@ -907,9 +907,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   on step-up routes (the coordinating session recommends it does;
   Dannan agrees, 2026-12-23: a mark on a token would be a secret
   asserting a sign-on that never happened, and a program that must
-  call such a route gets a credential from Lugh; Tir Admin's answer
-  is owed, then both go to the coordinating session; Dannan answers
-  the rest and reviews draft 2 after its gate of four is running);
+  call such a route gets a credential from Lugh; Tir Admin agrees,
+  with which routes ask being the operator's setting, on by default,
+  so a cluster with no Lugh can still change ACLs here; Dannan
+  answers the rest and reviews after its gate of four is running);
+  **draft 3 (2026-12-23) takes Tir Admin's three changes**: actions
+  (POST .../kill, .../reset) in place of DELETE without If-Match;
+  stream bounds raised to 64 a subject and 1024 in all; `admin.step_up`.
+  Tir Admin agrees to the rest and to code starting; it answered: pin
+  tir-admin-ui 0.1.7 (it has Overview and the Dannan screens), one
+  DetailPanel an INFO section, the rate tile written in the plugin
+  and offered to the library, the registry entry's form (in the
+  note), and that the key browser is the maintainer's to say. Code
+  still waits on Dannan's review and the coordinating session's word;
   the coordinating session for Lugh's release with the verifier for
   the kit's port (the console reaches Mimir only through it; not
   named yet). To the maintainer in the coordinating session's next
