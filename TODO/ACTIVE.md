@@ -1098,18 +1098,49 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   speculation counts them twice; serve_ready (2926) runs a parked
   read's handler; cancel_wait (3066) is the timeout. Session has
   `address` and `name`. Only EXEC is flagged skip_slowlog.
-  **The mend's shape:** the time run so far lives on the Waiter;
-  LatencyRun is given the wait's id on every path that answers
-  later and adds its span there instead of recording; each
-  speculate adds its handler's time (two clock readings round the
-  handler) to the proposal's waiter and keeps the inner commands
-  of that try, replacing the last try's; one function, told
-  (session, spec, args, time run), feeds the histogram and the
-  slow log (not for skip_slowlog, threshold below zero logs
-  nothing, max-len zero keeps nothing) when the waiter is
-  answered, and tells the inner commands once if the write
-  committed; WATCH may stay recorded at its accept (no more of it
-  runs). Expected by the definition under the 3 us ticking clock
+  **The mend's shape (settled by reading, 2026-12-23 night; no
+  code written yet):** in database.h the Waiter gains `timed`,
+  `ran` (nanoseconds) and `called` (what the commands its handler
+  called cost in its last run by agreement: per name a
+  LatencyHistogram, later the slow entries too, bounded by
+  slowlog-max-len, never the whole list of calls);
+  `record_latency_locked` becomes `ran_locked(session, args,
+  time)`, the one place that feeds the histogram (name by
+  Acl::full_name) and the slow log, which counts into the member
+  `_called` while `_speculating` and into `_latency` otherwise;
+  `add_run_locked(wait, time)` marks the waiter timed and adds;
+  `forget_waiter(id, committed = false)` tells a timed waiter
+  with a session (its `called` first, only when committed, then
+  itself), so every way a wait ends tells once, with no edit at
+  the answer sites but `true` at decided's and decided_keys'
+  committed forget (database.cpp about 1963 and 2285). LatencyRun
+  holds the session, the args and a reference to `executed`: at
+  its end, a command with `executed.wait` and not postponed adds
+  its span to the waiter, any other is told at once (so no edit
+  at the eight wait sites; WATCH and a parked blocking read are
+  told when their wait ends). speculate_keys clears `_called`,
+  reads the clock either side of the handler (1533), adds the
+  span to `_waiters[proposal.wait]` and moves `_called` there,
+  replacing the last try's; read_strictly (2622) and serve_ready
+  (2959) time their handler the same way; run_locked (2772 to
+  2780) calls ran_locked. speculate_acl, _functions, _config and
+  _script run handlers too: read them and time them alike. The
+  clock is now read whether or not latency-tracking is on.
+  Valkey 8.1's source, from memory, to be held to the probe: an
+  inner command of a script is logged under the caller's address
+  and name; skipped commands carry a flag (EXEC, and likely AUTH
+  and HELLO); ACL SETUSER, MIGRATE and CONFIG SET of a secret
+  redact arguments instead. Dannan's password sign-on note
+  (read): `admin.users` holds password hashes, secrets that
+  Mimir's CONFIG GET and any redaction walk must treat as such.
+  The admin tree is staged on node-c at d16/adm (src synced from
+  build/wt-admin with the tests and the real command_log.cpp, and
+  the unmended database.cpp; build16 a copy of the dev build):
+  mount both over /t/src and /t/build16 in the container, beside
+  d16 as /t. Do not sync database.* or server_commands.cpp there
+  before the red run. The custody wait is third in line since
+  23:45Z (priority sessions ahead).
+  Expected by the definition under the 3 us ticking clock
   of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
   step: one tick accepting, one in the handler); an EXEC or EVAL
   by agreement running two commands 18 us (the 32 step: one tick
