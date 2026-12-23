@@ -2164,6 +2164,82 @@ TEST_F(Differential, AthenaSipScripts) {
   });
 }
 
+// AthenaSIP's presence script since its move to compare-and-set (its
+// docs/redis-scripts.md, "presence_put and presence_delete"): one body that
+// writes or deletes the record if it still holds what the driver expects,
+// and moves it between its indexes, every key declared. On the record alone
+// it is one key; with its indexes it is up to five (ruling 35 refuses more
+// than one until the atomic commit).
+TEST_F(Differential, AthenaSipPresenceChange) {
+  const std::string presence_change =
+      "\n    local held = redis.call('GET', KEYS[1]) or ''\n    if held ~= ARGV[1] then return held end\n    if ARGV[2] == '' then redis.call('DEL', KEYS[1]) "
+      "else redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) end\n    for i = 2, #KEYS do redis.call(ARGV[2 * i], KEYS[i], ARGV[2 * i + 1]) end\n    return "
+      "1\n  ";
+  const std::string sha = "3064af74483b92d5325cb75bd9d0b0d80d1cf7c1";
+  EXPECT_EQ(_valkey->call({"SCRIPT", "LOAD", presence_change}), "$40\r\n" + sha + "\r\n");
+  EXPECT_EQ(_mimir->call({"SCRIPT", "LOAD", presence_change}), "$40\r\n" + sha + "\r\n");
+  same({"SCRIPT", "FLUSH"});
+  const std::string alone = "athena:presence:subscription:sub-2";
+  const std::string record = "athena:presence:subscription:sub-3";
+  const std::string by_alice = "athena:index:presence:subscription:sip:alice@example.com";
+  const std::string by_bob = "athena:index:presence:subscription:sip:bob@example.com";
+  const std::string on_a = "athena:index:presence-node:node-a";
+  const std::string on_b = "athena:index:presence-node:node-b";
+  const auto json = [](const std::string& id, const std::string& aor, const std::string& node) {
+    return "{\"kind\":\"subscription\",\"id\":\"" + id + "\",\"aor\":\"" + aor + "\",\"node_id\":\"" + node +
+           "\",\"content_type\":\"\",\"body\":\"\",\"expires_at\":1795000000}";
+  };
+  const std::string first = json("sub-2", "sip:alice@example.com", "node-a");
+  const std::string second = json("sub-2", "sip:bob@example.com", "node-b");
+  const std::string put = json("sub-3", "sip:alice@example.com", "node-a");
+  const std::string moved = json("sub-3", "sip:bob@example.com", "node-b");
+  script({
+      // The record alone. A stale expectation of nothing held answers empty.
+      {"EVAL", presence_change, "1", alone, "stale", first, "3600"},
+      {"EXISTS", alone},
+      // A put where nothing is held.
+      {"EVAL", presence_change, "1", alone, "", first, "3600"},
+      {"GET", alone},
+      {"TTL", alone},
+      // A stale expectation changes nothing and answers what is held.
+      {"EVAL", presence_change, "1", alone, "", second, "60"},
+      {"EVAL", presence_change, "1", alone, "stale", second, "60"},
+      {"GET", alone},
+      {"TTL", alone},
+      // A change of what is held, then its delete, then a delete of nothing.
+      {"EVAL", presence_change, "1", alone, first, second, "60"},
+      {"GET", alone},
+      {"TTL", alone},
+      {"EVAL", presence_change, "1", alone, first, "", "0"},
+      {"EVAL", presence_change, "1", alone, second, "", "0"},
+      {"EXISTS", alone},
+      {"EVAL", presence_change, "1", alone, "", "", "0"},
+      // As the driver sends it: a put into its two indexes.
+      {"EVAL", presence_change, "3", record, by_alice, on_a, "", put, "3600", "SADD", "sub-3", "SADD", "subscription:sub-3"},
+      {"CHECKS-REFUSED", "EVAL", "GET", record},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", by_alice},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", on_a},
+      // A stale expectation, with indexes: nothing moves.
+      {"EVAL", presence_change, "3", record, by_bob, on_b, "stale", moved, "3600", "SADD", "sub-3", "SADD", "subscription:sub-3"},
+      {"CHECKS-REFUSED", "EVAL", "GET", record},
+      {"SMEMBERS", by_bob},
+      {"SMEMBERS", on_b},
+      // A move between indexes: out of the old two, into the new two.
+      {"EVAL", presence_change, "5", record, by_alice, by_bob, on_a, on_b, put, moved, "3600", "SREM", "sub-3", "SADD", "sub-3", "SREM", "subscription:sub-3",
+       "SADD", "subscription:sub-3"},
+      {"CHECKS-REFUSED", "EVAL", "GET", record},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", by_alice},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", by_bob},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", on_a},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", on_b},
+      // The delete, out of its indexes.
+      {"EVAL", presence_change, "3", record, by_bob, on_b, moved, "", "0", "SREM", "sub-3", "SREM", "subscription:sub-3"},
+      {"CHECKS-REFUSED", "EVAL", "EXISTS", record},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", by_bob},
+      {"CHECKS-REFUSED", "EVAL", "SMEMBERS", on_b},
+  });
+}
+
 TEST_F(Differential, ScriptingLibraries) {
   script({
       {"EVAL", "return cjson.encode({1, 2, {a=1}})", "0"},
