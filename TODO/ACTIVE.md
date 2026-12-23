@@ -109,7 +109,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     record passes 1 MiB (its rounds carry effects and stay small; the
     kept value, an adoption and a recovery do not). Mimir brings a
     shape to Dagda's joint design, not separately (the coordinating
-    session), after 6c. Dagda recorded Mimir's needs in its tree
+    session). Dagda recorded Mimir's needs in its tree
     (TODO/2026-12-23-large-objects.md, its build/wt-develop) and designs
     to: Mimir answers which objects its space names, paged, at a root
     (Mimir's condition, sent: the union over a majority of each slot's
@@ -130,7 +130,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     page's stamp is collected; a slot holding a record that does not
     decode is flagged and counts as silent. Owed to Dagda: Valkey's SET
     rate at 1, 2, 4, 8 and 16 MiB, one connection, one build server,
-    when cores are next held; and the collection shape. The coordinating session was also told of the 6c finding
+    when cores are next held. The collection shape was sent 2026-12-23
+    (build/designs/collections-past-1mib.md, a proposal, nothing
+    built): the structure never enters Dagda; a collection past a
+    threshold is split over registers in its key's slot (a small root
+    under the key's name, parts of 64 to 256 KiB under reserved names),
+    a write is one accept of root and part carrying the effect (Dannan
+    0.17.0's one-slot accept), a command past a round's size writes
+    parts under a new generation and then names it, and only a single
+    element past a limit goes to Dagda by reference, as a string does.
+    Asked of Dagda: nothing new in the lifecycle; owners counted in
+    bulk for COPY; the store's ranged load; a fold rule in proportion
+    to the value. It goes to the maintainer inside Dagda's design as an
+    open decision (how "a larger value lives in Dagda by reference" is
+    read for a collection), Mimir's recommendation marked as such.
+    The coordinating session was also told of the 6c finding
     (it agrees with the fix) and of 6b's consequences for installs and
     deploys.
   - The coordinating session's review of revision 3: accepted
