@@ -46,11 +46,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   then tools/differential.sh, packaging/config.yaml, the manual page and
   docs on the new names. Then 6b (custody), then the many-key profile.
 - **New consumer (the maintainer, 2026-12-23: "It should be Mimir"):**
-  AthenaSIP's quickstart datastore moves from Redis to Mimir. AthenaSIP sends
-  the commands and data types it uses; answer it and the coordinating
-  session with the gaps (missing, differing from Valkey 8, a lower layer's
-  limit). Each gap is Mimir's under capability parity, placed by priority.
-  The order above is unchanged.
+  AthenaSIP's quickstart datastore moves from Redis to Mimir. Its blockers,
+  in 0.3.0's list as AthenaSIP's, each told to it as it lands: persistence
+  (6c), multi-key EVAL (transact()), the one-key write rate (bench-3b;
+  measured 8,242/s alone, 6,520/s from three, Valkey about 72k-77k on the
+  same cores; the profile adds a one-key EVAL write). Every command it sends
+  is answered today. Undeclared script keys: AthenaSIP was asked to declare
+  them; the coordinating session said keep refusing them, which conflicts
+  with M2 in 0.3.0 (the maintainer, 2026-12-13); raised with it, to go to the
+  maintainer if M2 is to be struck. A container image (amd64, arm64) for its
+  Compose quickstart: none exists; a gap for the coordinating session,
+  publishing is the maintainer's call.
 - **Queued, low priority (the maintainer, 2026-12-23, relayed by the
   coordinating session): third-party dependencies to their latest.** After
   6a, in gaps. Mimir's are Debian trixie packages (rebuild mimir-dev:trixie,
