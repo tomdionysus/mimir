@@ -808,6 +808,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Margins use eth0's loaded average (0.66 ms worst pair, a -c 50 -P 1 bound
   of about 75,700/s, Valkey's own figure, leaving no room for CPU), not its
   best case.
+  Runs: build/prof/prof1.sh (lone node, perf, and Valkey's three modes) on
+  one whole build server, queued; build/prof/prof3.sh (three nodes claimed
+  whole, perf on node-c with idle peers, eth0 round trips under load,
+  Valkey's three modes) in a window the coordinating session reserves by a
+  board note and announces; start it within minutes, about 25 min, release
+  all three at once. The board's all-of wait comes in its 0.8.0.
 
 - **The performance gate is a standard Redis server (the maintainer,
   2026-12-23, verbatim: "The performance needs to equal or exceed a standard
