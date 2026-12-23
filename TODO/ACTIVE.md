@@ -394,6 +394,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (Release, against /root/dagda-0160/prefix/usr, with a COMMIT file);
   Dagda says when it is there and each time it is rebuilt. Link both,
   write under neither, never build Dagda cold for the repin.
+  Dagda's large-object design began 2026-12-23; Mimir and one other
+  host see the draft before the coordinating session. Read from its
+  code and to be mended in the design: no read finds a queued
+  ephemeral object (Mimir added: a remote fetch must be answered
+  from the queue too, and "no replica has it" told apart from "not
+  reachable"); one seal over a whole object, so a ranged read opens
+  all of it (segment seals can ride v20's rewrite; Mimir wants them,
+  64 KiB to 1 MiB); no stat, ranged read, hold or manifest yet.
+  Shape B goes in as Mimir's recommendation and an open decision.
+  Dagda's repin branch has one unexplained sim failure on its suite;
+  the shared Dagda prefix waits on it.
   Dagda's leaning on Dannan's condition (its design to say): a value
   that cannot be read back is lost state as today (held but not
   carried, the store stops voting and recovers the name from peers).
