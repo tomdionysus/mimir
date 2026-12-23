@@ -83,6 +83,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     request to Dannan is rewritten against change_deltas. Dannan proposes
     its 0.17.0 for it (the maintainer's to place); its design follows
     0.16.0's open items. Both sessions have revision 3.
+  - Dannan's provisional answers to revision 3 (in the design, 4.2.2 and
+    6): the adopter, the chained summary and txn_begin with delta intents
+    are acceptable; done-means-done and guards for deltas noted as
+    needed; the one-slot multi-name accept needs its own proof. Not
+    agreed: the inline limit. Dannan will ask the maintainer, through
+    the coordinating session, for about 1 MiB with larger values in Dagda
+    by reference. Mimir's view, sent to both: sound only if large values
+    in Dagda ship in the same Mimir release (else 0.3.0 refuses every
+    value over 1 MiB, where the 2026-12-20 decision accepted a refusal
+    only above the measured safe size); otherwise the limit stays there.
+    The maintainer's to rule; no plan changed on it.
   - Open with the maintainer, for the approval round (design 8.7):
     commands over several keys cost more than the "one round trip each"
     he chose; recommended: accept three (two for a guarded EXEC), ask
@@ -112,8 +123,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   and touch it, run them green; then mimir_tests and mimir_client_tests
   once; clang-format-19; commit, push. A wait for two cores on node-c is
   queued (2026-12-23, named "settings", 60 minutes). In the same build:
-  AthenaSIP's new presence script pinned in Differential.AthenaSipScripts
-  (Decisions; body and SHA1 in its docs/redis-scripts.md).
+  AthenaSIP's new presence script, pinned as a new case,
+  Differential.AthenaSipPresenceChange (written 2026-12-23, uncommitted
+  in the worktree, not yet built or run: the body and its SHA1, the
+  record alone on one key, then with two and four index keys as the
+  driver sends it, which ruling 35 refuses today, so the gate's refusal
+  count for EVAL rises by those calls; the old five bodies stay).
 - **New consumer (the maintainer, 2026-12-23: "It should be Mimir"):**
   AthenaSIP's quickstart datastore moves from Redis to Mimir. Its blockers,
   in 0.3.0's list as AthenaSIP's, each told to it as it lands: persistence
