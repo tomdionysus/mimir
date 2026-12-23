@@ -338,6 +338,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop prefix for that pair is on every build server, read-only, at
   /root/dagda-0160/prefix (the coordinating session, 2026-12-23), so
   the repin build is not tied to one server.
+  DurableStore in Dagda 0.10.0, as Dagda intends it (told 2026-12-23,
+  not built; all of it reaches Mimir through Dannan's AcceptorStore):
+  a ranged fetch of a value with no deltas outstanding, whole
+  otherwise; load_page and load_prefix as a walk of names in memory;
+  the stamp and forget floors in the slot record (v20), so guarded
+  transactions are taken; keep() noting progress frame by frame.
+  Mimir's answer: it fits; parts of one collection will share a name
+  prefix so one prefix read lists them; asked for a fold rule in
+  proportion to the value and a much higher link bound, since a part
+  nearly always has deltas outstanding and is read rarely. Open, asked
+  of Dagda: whether keep() of a delta reads the base and summarises
+  the whole value (then every write to a part costs a disk read and a
+  hash of the part) or appends the delta and a chained summary; the
+  answer goes into Dagda's design and into what the redesign asks of
+  Dannan's Codec (6c of the design).
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
