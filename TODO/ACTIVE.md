@@ -73,6 +73,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      an image with b1507e1 too, and the coordinating session's window.
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
+  6. DurableStore v2 integration, started 2026-12-23: Dagda develop
+     (087326d6f) cloned to build/dagda-develop, to be built against Dannan
+     efd28c4f with only DAGDA_DANNAN_MINIMUM raised (an experiment, never
+     shipped; Dagda asked if it objects). Its guide (docs/guide/agreement.md)
+     gives the parts: FileSystem and a directory per space, the key from
+     StorageKey::require_node_local(identity), the domain, two executors
+     (disk on a thread of its own), a logger, the root's Suite; fresh only
+     when founding; recover() catches a store up.
 - **Owed:** 0.2.3's gate log recounted per block on node-a, a
   three-way comparison with 0.2.2 and cd5d06a, with the reason for any
   category that differs.
@@ -170,8 +178,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   64 MiB fix and the size-scaled deadline); Mimir 0.3.0 waits on it. On its
   develop: 8926159a (AppliedWindow release, note_all, format 3,
   retire_departed, the done guarantee), fc4f6da3 (fn lifetime; registers.h
-  ABI), 6af45fb7 (resolved_txn, resolved_count, orphan notices). Dagda 0.9.0
-  (DurableStore). Build servers: node-a is down.
+  ABI), 6af45fb7 (resolved_txn, resolved_count, orphan notices). Dagda's
+  DurableStore v2 is merged on its develop (991539310), but Dagda 0.9.0 is
+  built on Dannan 0.15.0 (SameMinorVersion, libdannan.so.0.15) and Mimir
+  0.3.0 needs 0.16.0: one process cannot load both, so 0.3.0 needs a Dagda
+  release on Dannan 0.16.0 carrying DurableStore v2. Asked Dagda and the
+  coordinating session 2026-12-23; no answer yet.
 
 - **0.2.3 is dropped and gone (the maintainer, 2026-12-13: "Drop is
   completely.").** Tag deleted on both remotes; the staged debs are in
