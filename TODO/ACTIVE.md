@@ -1019,8 +1019,32 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   handshake, and the config key names are Mimir's to choose;
   `<service>:admin` including the other scopes lands in the kit
   (fix/admin-scope-includes) after its gate of four: Mimir writes
-  none. Owed by Dannan with the review: what changed in
-  dannan/admin since efd28c4f that a host must adopt. Some CONFIG SET names are the cluster's
+  none.
+  **Dannan's review as the kit's owner (2026-12-23): agreed as a
+  design; listener, TLS config and stream code may start.** Its
+  changes are in build/designs/admin-api.md: the relaxation is a
+  crypto::Relaxation Mimir's root builds and hands to
+  ClassicalTls::certificate, `refuse` from
+  `tls.relaxations.<name>.refuse`, and nothing counts its
+  handshakes (none required); the packaged self-signed pair goes in
+  `chain` and `key` and WARNs every handshake, loopback or not,
+  which the packaging docs must call expected; `admin.step_up`
+  becomes the acr list the marked routes accept with a max_age
+  (empty is off), so a cluster with password sign-on and no Lugh
+  can still step up (default list asked of the coordinating
+  session; Mimir recommends Lugh's acr and
+  `urn:dannan:acr:password`, 300 s); the audit line logs the acr,
+  not a verifier; the stream route sets `stream` and `event_bytes`,
+  writes an SSE comment every 15 s when quiet so a dead reader is
+  found, and gives its count back on `ready(false)`. Since
+  efd28c4f the kit gained (f4550260) `transfer`, `stream_total`,
+  `stream_queue_bytes` and per-route bounds with counts at
+  /api/v1/dannan/bounds, all defaulted; the root reads
+  `admin.transfer`, `admin.stream_total`, `admin.stream_queue_bytes`
+  and `admin.page_default` into ApiOptions. Still to land before
+  0.16.0's tag: the `:admin` rule and admin::PasswordSignOn
+  (FirstOf, UserStore, `dannan-admin user`), which the root wires
+  and writes no route for. Some CONFIG SET names are the cluster's
   by agreement (Database::cluster_setting), so the config route's
   reach is per setting. Detail and the intended slow log shape: the
   note's last section. First code: the slow log, tests red first in
