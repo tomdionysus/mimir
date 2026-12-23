@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-22. Version steps (tags, bumps, packages, staging,
+State at 2026-12-23. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
@@ -32,7 +32,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   says when it lands.
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at 2c17fe5, toward
+  read 0.2.3). Current work is feature/durable-store at 0316fc5, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
@@ -65,17 +65,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      after 60 s), to reproduce in the sim; the baseline's logs were lost
      (rsync without -r, fixed). Asked for one more window: the baseline
      again and a 3b image (0316fc5). Then section 7's measurement.
-     The M4 rerun, which must show that 3,000 INCRs on one key never meet
-     the 1,024 refusal; then section 7's measurement as far as it can run
-     without DurableStore (MemoryStore until Dagda's lands). Set: node-a,
-     node-b, node-c (all 1 Gbit on the private switch). Images on all
-     three: mimir-dev:bench (cd5d06a, the baseline, run again on this set)
-     and mimir-dev:bench-33 (2c17fe5, build/m4/image33.sh). build/m4/m4.sh
-     takes the image and the output name, and controls the servers over
-     their main network (this machine is off the private switch since
-     2026-12-22). Needs
-     3 cores on each server at once: asked the coordinating session for a
-     window (2026-12-22 21:20Z), not queued meanwhile.
+     Set node-a, node-b, node-c; images mimir-dev:bench (cd5d06a) and
+     mimir-dev:bench-33 (2c17fe5) on all three; build/m4/m4.sh takes the
+     image and the output name. The 3b image (build/m4/image3b.sh, built
+     on node-c and copied to the others) waits on node-c's cores.
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
 - **Owed:** 0.2.3's gate log recounted per block on node-a, a
