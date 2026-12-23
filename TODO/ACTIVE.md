@@ -1010,8 +1010,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   apply (the committed value held nowhere), and offers, for the
   0.17.0 batched round, that the accept carry the summary and
   length the delta leaves so an acceptor checks its chain answer at
-  the keep. No reply is needed before the coordinating session has
-  read it; read it and answer after the slow log tests are written.
+  the keep. **The coordinating session has read it (2026-12-23):
+  accepted in its narrow shape for 0.16.0, with one hold from the
+  maintainer's ruling that night on Dagda's split ("accept the loss
+  - no"): no durable store ships keeping a delta without applying
+  it, on the codec's word alone, until either Dannan 0.17.0's
+  accept carries the proposer's summary and length for the acceptor
+  to check, or the owner's written argument that the case cannot
+  arise has been read by the coordinating session and put to the
+  maintainer** (what the summary is; that it is a function of the
+  value alone; that every merge write outside agreement changes
+  it; that apply is deterministic; the property test and fuzz
+  target). **Mimir owes now:** answers to Dannan's two questions,
+  and what 0.3.0 loses in time if chain-alone waits for 0.17.0, as
+  a figure marked measured or estimated. Do this next, before the
+  slow log code. The Valkey probe for step 0 is written
+  (build/slowlog-probe.sh), not yet run.
   **Step 0, where it stands (2026-12-23, nothing written yet):**
   read, and not to be read again: a command that runs whole in
   execute_one ends at LatencyRun's destructor (database.cpp about
