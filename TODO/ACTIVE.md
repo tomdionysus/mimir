@@ -37,9 +37,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **In progress 2026-12-23:** item 6a, mimir-node on Dannan's settings
   reader: tests written (mimir/test/client/node_settings_test.cpp, the
-  client cluster on the new flags), the reader change in
-  tools/mimir_node.cpp half made; next the red run (the unchanged source is
-  kept in build/settings-red/), then green, docs, packaging config.
+  client cluster on the new flags); tools/mimir_node.cpp now reads every
+  cluster.* setting but genesis and shards through dannan::config
+  (node_config, node_revocations), keeps 16379 as its cluster port, and
+  refuses the four retired names naming the new. Uncommitted in
+  build/wt-durable. Next: the red run (the unchanged source is kept in
+  build/settings-red/), then green and the format check, commit and push;
+  then tools/differential.sh, packaging/config.yaml, the manual page and
+  docs on the new names. Then 6b (custody), then the many-key profile.
 - **M4 rerun done 2026-12-23 (COMPLETED):** bench-3b lifts the 1,024
   refusal (one key: 8,242/s alone, 6,520/s from three nodes, every count
   exact) but many keys from three nodes fell a third against the baseline
