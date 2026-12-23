@@ -1098,20 +1098,47 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   speculation counts them twice; serve_ready (2926) runs a parked
   read's handler; cancel_wait (3066) is the timeout. Session has
   `address` and `name`. Only EXEC is flagged skip_slowlog.
-  **Written, 2026-12-23 23:50Z, uncompiled, in build/wt-admin
-  only (database.h, database.cpp; not synced to node-c, and not
-  to be before the red run):** the timing half of the mend below,
-  whole: LatencyRun, ran_locked, add_run_locked, the Waiter's
-  three fields, `_called`, forget_waiter's telling, `true` at the
-  two committed forgets, and the handler timed in speculate_keys,
-  speculate_acl, _functions, _config, _script, read_strictly and
-  serve_ready. Still to write: the slow log's half (a CommandLog
-  `_slow` member fed by ran_locked, the SLOWLOG and COMMANDLOG
-  handlers in server_commands.cpp, the table's mark for a command
-  that takes a secret), the command-level tests after the probe,
-  and the admin run script. To check at the first compile: that
-  LatencyRun may call ran_locked, add_run_locked and latency_now
-  (access), and that `<chrono>` is included in database.h.
+  **Written, 2026-12-24 00:20Z, uncompiled, in build/wt-admin
+  only:** the whole mend and the slow log. database.h and
+  database.cpp: LatencyRun, ran_locked (the histogram and the
+  slow log, after `redacted`), add_run_locked, the Waiter's
+  `timed`, `ran` and `called` (a `Called`: counts and the slow
+  entries of the last run), `_called`, `_slow`, forget_waiter's
+  telling, `true` at the two committed forgets, and the handler
+  timed in speculate_keys, speculate_acl, _functions, _config,
+  _script, read_strictly and serve_ready. server_commands.cpp:
+  SLOWLOG and COMMANDLOG's slow read, count and reset `_slow`.
+  CommandLog gained `add(Entry, max_len)` for an entry made
+  earlier (the stub in build/admin has it too). Two more tests in
+  command_server_test.cpp, from Valkey's documentation:
+  SlowLogKeepsRunsAtOrOverItsThreshold and
+  SlowLogTrimsToItsLengthAndCutsWhatItKeeps (a CONFIG SET goes by
+  agreement and is told after its setting is installed, so one
+  that lowers the threshold to its own 6 us is entry 0, as
+  Valkey logs it).
+  **Next, in order:** (1) write build/admin/run.sh for node-c:
+  one container with d16 at /t, adm/src over /t/src and
+  adm/build16 over /t/build16; format with clang-format-19 (the
+  mend files by `--style=file:/t/src/.clang-format`); RED with
+  the stub copied over command_log.cpp and the filter
+  `CommandLog.*:CommandServer.Latency*:CommandServer.SlowLog*`
+  through `sh /t/dev16-run.sh '<filter>'` (expected red: the five
+  CommandLog tests, LatencyHistogramAsValkeysTracking,
+  LatencyCountsAWritesRunInItsAgreement and the two SlowLog
+  tests); then the real command_log.cpp and the three mend files
+  copied in and touched, and the whole suite once (expected 589
+  run: 6a's 579 and ten new; 35 skipped, none failed). (2) Sync
+  to node-c: the test files, both CMakeLists and command_log.*
+  into adm/src; database.h, database.cpp, server_commands.cpp,
+  the real command_log.cpp and the stub into adm/mend, never into
+  adm/src by hand. (3) When cores come: the Valkey probe first
+  (d16/slowlog-probe.sh, one core), then from it the tests for
+  secrets (ACL SETUSER probably redacts from argument 2, CONFIG
+  SET of a secret, MIGRATE's AUTH), a transaction's and a
+  script's commands, rejected commands, and slowlog-max-len 0;
+  mend `redacted` and the table's mark to match; then the red and
+  green runs on their own claim, after 6b's. (4) Pull the
+  formatted files back, commit on feature/admin-api, push.
   **The mend's shape (settled by reading, 2026-12-23 night):** in database.h the Waiter gains `timed`,
   `ran` (nanoseconds) and `called` (what the commands its handler
   called cost in its last run by agreement: per name a
