@@ -1059,6 +1059,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **Build ahead of an upstream release, on a branch (the maintainer,
+  2026-12-23: "Ok, do this please", to the coordinating session's
+  proposal, relayed by it).** While Mimir waits on an upstream release it
+  builds and tests against that upstream's develop in a private prefix,
+  on a feature branch; it merges to its own develop only after the
+  upstream's tag; nothing is packaged, released or deployed on an
+  untagged pin; an integration fault goes to the upstream session and
+  the coordinating session at once; this runs behind Mimir's own
+  critical-path work, on ordinary claims. Mimir already works so:
+  feature/durable-store builds against Dannan develop (efd28c4f) and
+  Dagda develop (087326d6f) in node-c's d16 prefix. What it adds: move
+  the Dannan pin forward on the branch as 0.16.0's work lands (the
+  stamped change is on its develop at 9cfb925a, the custody ceiling mend
+  next), and Dagda's as 0.10.0's lands, before the tags, after 6b and 6c.
+
 - **Three rulings of 2026-12-23 (the maintainer, through the question
   tool to the coordinating session, relayed by it and by Dannan).**
   (1) "Both in 0.17.0": Dannan 0.17.0 carries the batched round (design
