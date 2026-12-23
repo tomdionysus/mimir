@@ -1098,7 +1098,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   speculation counts them twice; serve_ready (2926) runs a parked
   read's handler; cancel_wait (3066) is the timeout. Session has
   `address` and `name`. Only EXEC is flagged skip_slowlog.
-  **Written, 2026-12-24 00:20Z, uncompiled, in build/wt-admin
+  **Staged on node-c, 2026-12-23 23:58Z, nothing compiled:**
+  d16/adm/src has the tests, both CMakeLists and command_log.*
+  with the old database.h, database.cpp and server_commands.cpp
+  (the red state); d16/adm/mend has the mended three, the real
+  command_log.cpp and the stub; d16/adm/run.sh (from
+  build/admin/run.sh) is the whole run, `sh run.sh <cpus>`, its
+  log d16/Sadm.log and the suite's d16/Sadm-suite.log. Steps (1)
+  and (2) below are done.
+  **Written, 2026-12-23 23:55Z, uncompiled, in build/wt-admin
   only:** the whole mend and the slow log. database.h and
   database.cpp: LatencyRun, ran_locked (the histogram and the
   slow log, after `redacted`), add_run_locked, the Waiter's
