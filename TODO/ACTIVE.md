@@ -883,14 +883,34 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   second HTTPS listener, off unless configured, on dannan::admin (the
   kit is in the pinned Dannan develop, so the API builds ahead on
   feature/admin-api off feature/durable-store); scopes, routes,
-  redaction, tests and order are in it. It waits on the coordinating
-  session's reading (ruled: to it first), then Tir Admin and Dannan.
-  Asked: Tir Admin for the library tag, missing components and the
-  registry entry; the coordinating session for Lugh's verifier for
-  the kit's port (the console reaches Mimir only through it), whether
-  a node token may pass step-up routes, and three questions for the
-  maintainer (0.3.0 or after; a key browser; the listener off in a
-  packaged node until a browser certificate is given).
+  redaction, tests and order are in it.
+  The coordinating session read draft 1 and found it sound in shape,
+  with seven findings; draft 2 mends them and is with Tir Admin and
+  Dannan since 2026-12-23. **No admin code before both answer** (the
+  coordinating session). Decided in draft 2, with reasons:
+  one internal client that is no ACL user runs every change, the
+  route's scope the only gate (this API administers and repairs ACLs,
+  so the ACL cannot gate it); `mimir:read` shows no user data (slow
+  log arguments and ACL log key names need `mimir:data.read`; secret
+  arguments masked under every scope); each route states its reach,
+  node or cluster (ACL is the cluster's by agreement; CONFIG SET,
+  CLIENT KILL and the resets are this node's); lock-out as RESP has
+  it, the admin API the way back; the log resets under
+  `mimir:diagnostics.write` without step-up (evidence, not access or
+  data); the event stream is a reading, latest only for a slow
+  reader, bounded per subject and in all, configurable; INFO and the
+  lists split into a typed model and two renderers, so Mimir adds no
+  text reader. Open, asked: Tir Admin for the library tag, missing
+  components and the registry entry; Dannan for whether stream bounds
+  and the two-certificate listener are the kit's, and what changed in
+  the kit since the pin; both for whether a node token stays refused
+  on step-up routes (the coordinating session recommends it does);
+  the coordinating session for Lugh's release with the verifier for
+  the kit's port (the console reaches Mimir only through it; not
+  named yet). To the maintainer in the coordinating session's next
+  round: 0.3.0 or after; a key browser; the listener off in a
+  packaged node until a browser certificate is given. Until he says,
+  the plugin stays after 0.3.0 and the key browser stays out.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
@@ -1188,6 +1208,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-23, the admin plugin is worked on now, its release slot
+  unchanged.** The maintainer's "Your Tir Admin plugin should be higher
+  priority" (to every Tir stack session, relayed by the coordinating
+  session; a peer's relay) is read as moving the work, not the slot:
+  the design note and what needs no cores run beside the waits, behind
+  persistence and the write-path redesign on cores; the plugin stays
+  after 0.3.0 and the key browser stays out until he says otherwise
+  (the coordinating session agrees and asks him). Why: his 2026-12-13
+  ruling placed it after 0.3.0 and "All in 0.3.0" names the redesign,
+  not this. The note's own decisions are in "Resume here" (the plugin
+  entry) and build/designs/admin-api.md.
+- **2026-12-23, 6b and 6c's green run stay on one build server; after
+  the repin Mimir waits on any.** Why: the prefixes at Mimir's current
+  pins exist only there and a cold build of a pin about to be left is
+  waste (accepted by the coordinating session); the repin builds
+  against the shared Dannan and Dagda prefixes on every server.
+- **2026-12-23, the chained Codec call is asked of Dannan, not worked
+  around.** A delta keep on DurableStore reads and hashes the whole
+  value; the mend is Dannan's Codec call and Dagda's append-only keep.
+  Why: a cost from a lower layer is fixed there (the capability
+  principle); the coordinating session says not to design around it.
 
 - **Build ahead of an upstream release, on a branch (the maintainer,
   2026-12-23: "Ok, do this please", to the coordinating session's
