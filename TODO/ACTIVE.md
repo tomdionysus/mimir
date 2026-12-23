@@ -45,6 +45,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/settings-red/), then green and the format check, commit and push;
   then tools/differential.sh, packaging/config.yaml, the manual page and
   docs on the new names. Then 6b (custody), then the many-key profile.
+- **Queued, low priority (the maintainer, 2026-12-23, relayed by the
+  coordinating session): third-party dependencies to their latest.** After
+  6a, in gaps. Mimir's are Debian trixie packages (rebuild mimir-dev:trixie,
+  built 2026-12-11, on current trixie; record versions and the security
+  fixes taken) and deb.yml's actions/checkout and actions/upload-artifact,
+  v4 to v7. Our own stack stays at its pins; hands off the Pis' system
+  packages and the live hosts. Branch, build, whole suite, CI; report the
+  before and after to the coordinating session.
 - **M4 rerun done 2026-12-23 (COMPLETED):** bench-3b lifts the 1,024
   refusal (one key: 8,242/s alone, 6,520/s from three nodes, every count
   exact) but many keys from three nodes fell a third against the baseline
