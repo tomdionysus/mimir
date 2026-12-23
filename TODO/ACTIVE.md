@@ -48,7 +48,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   peers already gives only about 1,600/s, so the cost is CPU or a wait in
   the node, not the network), split by library, plus CPU use against wall
   time. Then three nodes. Then the design (build/designs/), to the
-  maintainer before any code.
+  maintainer before any code. The gate: equal or beat Valkey 8 on the
+  same hardware (Decisions, 2026-12-23).
 - **Parked: 6a, the settings reader,** uncommitted in build/wt-durable
   (tools/mimir_node.cpp on dannan::config::node_config, retired names
   refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
@@ -773,6 +774,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **The performance gate is a standard Redis server (the maintainer,
+  2026-12-23, verbatim: "The performance needs to equal or exceed a standard
+  Redis server.").** Reason: Mimir is a Redis-compatible server; a tenth of
+  Valkey is not acceptable. The rethought write path is gated on equalling
+  or beating Valkey 8 on the same hardware and client settings (M4's
+  shapes: one key and many keys, -c 50 -P 1 and pipelined). At -c 50 that
+  needs a commit under about 0.67 ms, round trip included; the durability
+  choice (flush per commit against majority-in-memory with group flushes)
+  goes to the maintainer with the design.
 
 - **The write path is rethought before anything else (the maintainer,
   2026-12-23, verbatim: "No, if it's that shit you need to rethink your
