@@ -403,19 +403,47 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   all of it (segment seals can ride v20's rewrite; Mimir wants them,
   64 KiB to 1 MiB); no stat, ranged read, hold or manifest yet.
   Shape B goes in as Mimir's recommendation and an open decision.
-  **Draft 1 is out for Mimir's correction (2026-12-23, not yet read):
-  ../dagda/build/wt-develop/TODO/2026-12-23-large-objects-design.md.**
-  Dagda asks three things: (1) "nowhere" holds only when every agreed
-  member of the id's set and every extra node Mimir names has answered
-  absent, so a silent, unretired accepting node leaves the key
-  unresolved: is that the rule, or is a bound needed; (2) the order
-  hold, write, retain(space, dot), commit, drop, the retain before the
-  accept: can every command keep it; (3) the kind goes in the v20 id,
-  so an id is not the plain SHA-384 of the bytes: confirm Mimir
-  computes no Dagda id itself. Answer it next, with
-  build/designs/large-objects-proposal.md beside it.
-  Dagda's repin branch has one unexplained sim failure on its suite;
-  the shared Dagda prefix waits on it.
+  **Draft 1 read and answered 2026-12-23**
+  (../dagda/build/wt-develop/TODO/2026-12-23-large-objects-design.md;
+  it replaces the lease of build/designs/large-objects-proposal.md,
+  marked superseded there, with a hold, a manifest, a ranged read and
+  stat, a streamed writer and segment seals). Mimir's answers:
+  (1) "nowhere" only on every member's and every named node's
+  "absent" is the rule, and Dagda takes no bound; the answer comes
+  inside the read's deadline as "unresolved" with each node's state; a
+  named node no longer a member counts as absent; a key whose only
+  copy was on a dead, unretired node answers an error on read until
+  the node is back or retired, which the maintainer should see said.
+  (2) Every command can keep hold, write, retain, commit, drop, since
+  Mimir has a command's effects before its accept. Conditions: the dot
+  is Mimir's to mint before the commit and rides in the effects; at
+  ephemeral the queue keeps the bytes until the retain has finished on
+  the holders and the queued retain counts at once on the accepting
+  node; a retain may go to a node holding the id only queued (COPY);
+  asked whether the put can carry the claim, to save a round trip.
+  (3) Confirmed: Mimir computes no Dagda id (the checkpoint store only
+  hands back ids from write evidence).
+  Corrections sent: the design must say it replaces the 2026-12-15
+  lease and with it rulings 1 and 3 on that proposal (the maintainer's
+  to see); a decline comes after the retain, so "freed at once" needs
+  a claim that stays provisional under its hold, or a stated audit
+  lag; the 64 MiB ephemeral queue must give backpressure and fall to
+  the node's own disk, never refuse; whether assemble flattens.
+  **Owed by Mimir, named in that answer:** how a node knows a claim's
+  dot is settled (the reader port: the author settles its own dots
+  and publishes a floor per origin; a dead origin's wait on Dannan's
+  per-slot stamp floor), until when Mimir's reader says "cannot say"
+  and nothing of its space is freed; and whether, at ephemeral, a
+  large value's reference stays out of the merge run until the object
+  is on a second holder (it needs the ephemeral ticket to complete on
+  the executor; asked).
+  Dagda's repin branch (2026-12-23): its suite against Dannan develop
+  ran 1650 of 1655, one steady red left, a node cut off during a
+  commit that never reads the new head after the heal; green on Dannan
+  0.15.0, cause not yet proved (Dagda suspects its own handling of
+  0.16.0's left-then-joined roster pair). The shared Dagda prefix
+  waits on it. At Mimir's repin, watch a register read on a node that
+  was briefly cut off.
   Dagda's leaning on Dannan's condition (its design to say): a value
   that cannot be read back is lost state as today (held but not
   carried, the store stops voting and recovers the name from peers).
