@@ -2,6 +2,24 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-23: M4 rerun, baseline against bench-3b
+
+Three founders (node-a, node-b, node-c), 3 cores each, MemoryStore,
+valkey-benchmark INCR -c 50 -P 1 on loopback beside each node; results in
+build/gate-results/2026-12-23-m4-base and -3b (scratch). Requests a second:
+
+| Case | Baseline (cd5d06a) | bench-3b (0316fc5 + b1507e1) |
+|---|---|---|
+| one node, many keys | 1,437 | 1,649 |
+| one node, one key, 3,000 | refused at 184 | 8,242, count 3,000 |
+| three nodes, many keys | 1,828 (345 + 718 + 765) | 1,227 (263 + 471 + 493) |
+| three nodes, one key, 12,000 | refused at 359 | 6,520 (740 + 1,561 + 4,219), count 12,000 on each |
+| Valkey 8, node-c alone | 72,464 / 76,923 | 76,628 / 71,429 |
+
+The 1,024-operation refusal is gone and every count is exact. Many keys
+from three nodes fell by a third: item 5, not yet explained. node-a is
+the slowest client in both runs.
+
 ## 2026-12-23: acceptors on Dagda's DurableStore, simulated (feature/durable-store)
 
 a458c35. Mimir finds Dagda, pinned to develop 087326d6f built against

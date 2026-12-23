@@ -35,10 +35,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   read 0.2.3). Current work is feature/durable-store at a458c35, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
-- **In progress 2026-12-23:** the M4 rerun on node-a, node-b and node-c,
-  3 cores each: the baseline (mimir-dev:bench), then bench-3b (0316fc5 with
-  b1507e1), results to build/gate-results/2026-12-23-m4-{base,3b}. Then
-  item 6a, mimir-node on Dannan's settings reader, tests first.
+- **In progress 2026-12-23:** item 6a, mimir-node on Dannan's settings
+  reader: tests written (mimir/test/client/node_settings_test.cpp, the
+  client cluster on the new flags), the reader change in
+  tools/mimir_node.cpp half made; next the red run (the unchanged source is
+  kept in build/settings-red/), then green, docs, packaging config.
+- **M4 rerun done 2026-12-23 (COMPLETED):** bench-3b lifts the 1,024
+  refusal (one key: 8,242/s alone, 6,520/s from three nodes, every count
+  exact) but many keys from three nodes fell a third against the baseline
+  (1,227/s against 1,828/s). That fall is item 5's to explain (the
+  many-key profile, report before fixing).
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
   34374de, the repin 377d706, the pin file a2d24e1, the guard and the
   Differential isolation cd5d06a, the M4 MemoryStore baseline.
