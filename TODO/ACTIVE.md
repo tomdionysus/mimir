@@ -121,8 +121,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   place, run `sh /t/dev16-client.sh 'NodeSettings*'` in the mimir-dev
   container (two cores), see the five tests fail; put the new file back
   and touch it, run them green; then mimir_tests and mimir_client_tests
-  once; clang-format-19; commit, push. A wait for two cores on node-c is
-  queued (2026-12-23, named "settings", 60 minutes). In the same build:
+  once; clang-format-19; commit, push. Running since 2026-12-23 20:20Z on
+  node-c's two claimed cores (build/settings/run.sh, there as
+  d16/r6a/run.sh; its log is d16/S6a.log: RED, GREEN, CLIENT, SUITE, an
+  exit line after each). Release the claim the moment it ends. In the
+  same build:
   AthenaSIP's new presence script, pinned as a new case,
   Differential.AthenaSipPresenceChange (written 2026-12-23, uncommitted
   in the worktree, not yet built or run: the body and its SHA1, the
