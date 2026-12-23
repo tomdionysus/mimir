@@ -178,7 +178,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   minority took and nobody committed), and today's fill is only ever
   run after catch_up read each name at a majority. So 6c is, tests
   first:
-  1. Red, in cluster_durable_test.cpp on the simulated cluster: after
+  1. (Two written 2026-12-23 in the worktree, uncommitted, unbuilt, in
+     no CMake change: ANodeThatRestartsWithItsStoreAnswersPlainReadsFromIt
+     and PlainReadsFindEveryKeyAfterARestartOfTheWholeCluster; they are
+     not in 6b's commit. The accept that never committed has no test
+     yet.) Red, in cluster_durable_test.cpp on the simulated cluster: after
      restart_all(), and after one node's restart, a plain GET on a
      restarted node answers the value, DBSIZE counts every key, a TTL
      is kept, and no accept that never committed is served by a plain
