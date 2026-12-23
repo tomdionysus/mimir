@@ -322,8 +322,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      fourth is a guard and may pass already.
   Dagda, 2026-12-23: Dannan 0.16.0's AcceptorStore gains load_page,
   which DurableStore does not yet override, so a page costs the whole
-  slot until Dagda 0.10.0 (the ranged load is its scope there); its
-  0.16.0 repin branch is feature/dannan-0160.
+  slot until Dagda 0.10.0 (the ranged load is its scope there). Its
+  0.16.0 repin branch is feature/dannan-0160 at e4aaea8bd, built
+  against Dannan develop 5ad4c7ea; it compiles, its suite had not yet
+  run when told, and it merges to Dagda's develop only after Dannan
+  tags 0.16.0. For Mimir's repin on the branch (Decisions, build
+  ahead): DurableStore there runs on Dannan's defaults, so it keeps no
+  stamp floor and a guarded transaction on its slots is refused
+  (matters to the guarded EXEC and transact() work, not to 6b or 6c),
+  load_page costs the whole slot and value() answers whole. Dagda's
+  message types became names (NodeOptions::exchange.types, wire 4);
+  Mimir links only DurableStore and StorageKey, so that does not touch
+  it. Repin after 6b and 6c, to the pair Dagda built (5ad4c7ea and
+  e4aaea8bd) or later, once Dagda says its suite is green.
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
