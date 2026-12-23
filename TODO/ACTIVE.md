@@ -334,7 +334,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   message types became names (NodeOptions::exchange.types, wire 4);
   Mimir links only DurableStore and StorageKey, so that does not touch
   it. Repin after 6b and 6c, to the pair Dagda built (5ad4c7ea and
-  e4aaea8bd) or later, once Dagda says its suite is green.
+  e4aaea8bd) or later, once Dagda says its suite is green. A Dannan
+  develop prefix for that pair is on every build server, read-only, at
+  /root/dagda-0160/prefix (the coordinating session, 2026-12-23), so
+  the repin build is not tied to one server.
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
