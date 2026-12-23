@@ -304,7 +304,26 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      after 6b is committed, since 6b's formatted copies come back from
      node-c): three nodes stopped and started, three killed and
      started, a lone node restarted; every key, a counter and a lock's
-     owner read back plainly and strictly from every node.
+     owner read back plainly and strictly from every node. The test
+     file is written (2026-12-23, uncommitted, not yet in the
+     CMakeLists, never compiled): four cases in suite NodeRestart
+     (stopped and started; killed and started; a lone node; a node
+     that was down while a key changed, one was deleted and one was
+     made). Each fills strings, a counter, a lock, a hash, a list, a
+     set, a sorted set, a key with an expiry and a deleted key through
+     one node, then reads them from every node plainly and strictly at
+     once, waits for DBSIZE to stop answering LOADING, checks the
+     count (the 28 keys and each node's readiness key) and reads
+     plainly again; the lock is still refused and INCR gives 8. It
+     calls Cluster::restart(i) (start made public under that name) and
+     a public wait_ready(i), both still to be made. Expected red on
+     the node as it is: the first two never take a write again (three
+     empty stores that all abstain), the lone node answers nil; the
+     fourth is a guard and may pass already.
+  Dagda, 2026-12-23: Dannan 0.16.0's AcceptorStore gains load_page,
+  which DurableStore does not yet override, so a page costs the whole
+  slot until Dagda 0.10.0 (the ranged load is its scope there); its
+  0.16.0 repin branch is feature/dannan-0160.
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
