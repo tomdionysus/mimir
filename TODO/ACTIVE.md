@@ -165,6 +165,55 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   version. Until that version is the pin, --init-state's carry and its
   test stay; when it is, the carry comes out of mimir-node (stack rule
   3) and the test stays as it is.
+  6c, a finding while 6b's runs wait (2026-12-23, proven by reading, not
+  yet by a red test; told to nobody yet): swapping the store is not the
+  whole of 6c. A node that restarts with its DurableStore whole is
+  ready() at once, so mimir-node never calls Agreements::recover, and
+  only recover fills the node's view (finish_recovery, a shard at a
+  time). Its view is then empty while Database::view_whole_locked() and
+  key_settled_locked() say it is whole: a plain GET answers nil for a
+  key that exists, and DBSIZE 0. cluster_durable_test.cpp did not see
+  it, because its reads are strict. Second, a ready store's accepted
+  value for a name is not always the committed one (an accept a
+  minority took and nobody committed), and today's fill is only ever
+  run after catch_up read each name at a majority. So 6c is, tests
+  first:
+  1. Red, in cluster_durable_test.cpp on the simulated cluster: after
+     restart_all(), and after one node's restart, a plain GET on a
+     restarted node answers the value, DBSIZE counts every key, a TTL
+     is kept, and no accept that never committed is served by a plain
+     read.
+  2. The fill at a ready start. The shape this session leans to: the
+     store the space serves is gated (a small AcceptorStore decorator,
+     ready() only once the view is filled and the inner store is
+     ready), the root always calls recover when the node is not new,
+     and recover goes straight to the fill when the inner store is
+     whole (no recovery_wait, no catch_up from peers). That keeps the
+     design's section 8 (a record that does not decode is repaired
+     before the node votes) and one start path. Open: how the fill
+     tells a committed value from an accept; read AcceptorState in
+     Dannan's agreement.h (on node-c,
+     d16/dannan-install/include/dannan/agree/) for what marks a
+     decided value, and if nothing does, each name with an accept
+     above its last decided ballot is held strict (Hook::hold) rather
+     than served. Ask Dannan if the header does not say.
+  3. The root (tools/mimir_node.cpp, about line 399), as item c of the
+     ordered list says, and the "restarted without its acceptor state"
+     log line said only when the store is not whole. max_value_bytes
+     stays Dagda's default (16 MiB) until the inline limit is ruled.
+  4. The client test: new mimir/test/client/node_restart_test.cpp on
+     real processes (Cluster gains a public restart(i) and
+     wait_ready(i); edit cluster.h and the client CMakeLists.txt only
+     after 6b is committed, since 6b's formatted copies come back from
+     node-c): three nodes stopped and started, three killed and
+     started, a lone node restarted; every key, a counter and a lock's
+     owner read back plainly and strictly from every node.
+  DurableStore's contract was read on node-c
+  (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
+  directory, key, domain, space, disk, completions, logger, suite},
+  Codec, DurableStoreOptions{fresh, max_value_bytes 16 MiB, ...};
+  ready() when its files are whole, or none and fresh; page() and
+  figures() beside the AcceptorStore interface.
   The design 6b follows (Decisions, 2026-12-23):
   - tools/mimir_node.cpp, the --init-state branch (about line 256) and
     the start (about line 288): --init-state makes what is missing, the
