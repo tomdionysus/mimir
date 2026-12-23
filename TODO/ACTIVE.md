@@ -45,6 +45,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/settings-red/), then green and the format check, commit and push;
   then tools/differential.sh, packaging/config.yaml, the manual page and
   docs on the new names. Then 6b (custody), then the many-key profile.
+- **New consumer (the maintainer, 2026-12-23: "It should be Mimir"):**
+  AthenaSIP's quickstart datastore moves from Redis to Mimir. AthenaSIP sends
+  the commands and data types it uses; answer it and the coordinating
+  session with the gaps (missing, differing from Valkey 8, a lower layer's
+  limit). Each gap is Mimir's under capability parity, placed by priority.
+  The order above is unchanged.
 - **Queued, low priority (the maintainer, 2026-12-23, relayed by the
   coordinating session): third-party dependencies to their latest.** After
   6a, in gaps. Mimir's are Debian trixie packages (rebuild mimir-dev:trixie,
