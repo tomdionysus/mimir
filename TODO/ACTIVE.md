@@ -403,6 +403,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   all of it (segment seals can ride v20's rewrite; Mimir wants them,
   64 KiB to 1 MiB); no stat, ranged read, hold or manifest yet.
   Shape B goes in as Mimir's recommendation and an open decision.
+  **Draft 1 is out for Mimir's correction (2026-12-23, not yet read):
+  ../dagda/build/wt-develop/TODO/2026-12-23-large-objects-design.md.**
+  Dagda asks three things: (1) "nowhere" holds only when every agreed
+  member of the id's set and every extra node Mimir names has answered
+  absent, so a silent, unretired accepting node leaves the key
+  unresolved: is that the rule, or is a bound needed; (2) the order
+  hold, write, retain(space, dot), commit, drop, the retain before the
+  accept: can every command keep it; (3) the kind goes in the v20 id,
+  so an id is not the plain SHA-384 of the bytes: confirm Mimir
+  computes no Dagda id itself. Answer it next, with
+  build/designs/large-objects-proposal.md beside it.
   Dagda's repin branch has one unexplained sim failure on its suite;
   the shared Dagda prefix waits on it.
   Dagda's leaning on Dannan's condition (its design to say): a value
@@ -933,6 +944,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the typed models (INFO, CLIENT LIST, SLOWLOG, ACL LIST, ACL LOG,
   CONFIG GET) with the text byte for byte, the redaction list, the
   handlers over them, red first, on feature/admin-api.** The
+  worktree is build/wt-admin (feature/admin-api at ef4954f, nothing
+  written or pushed yet; `basemind scan` was run in it). **Found
+  reading the code, told to nobody yet (tell the coordinating
+  session before mending): SLOWLOG is a stub** (GET empty, LEN 0;
+  nothing kept) **and INFO lacks commandstats,
+  total_commands_processed, ops a second and used_memory**; both are
+  Mimir's own gaps against Valkey and the routes need them. ACL and
+  CONFIG are typed already; INFO (connection.cpp `info`) and CLIENT
+  LIST (`client_line`) need a model and a renderer; a command's run
+  is timed at LatencyRun in Database::execute_one, where the slow
+  log and commandstats hang. Some CONFIG SET names are the cluster's
+  by agreement (Database::cluster_setting), so the config route's
+  reach is per setting. Detail and the intended slow log shape: the
+  note's last section. First code: the slow log, tests red first in
+  command_server_test.cpp (two existing SLOWLOG expectations there
+  assume the stub's empty list and stay true on a fresh node). The
   listener, TLS config and stream bounds wait for Dannan's answers;
   the console reaching Mimir waits on Lugh's release with the
   verifier for the kit's port (not named yet; it does not hold the
