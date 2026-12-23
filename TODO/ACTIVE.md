@@ -999,6 +999,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   command_server_test.cpp has a TickingTime clock (each reading a
   tick later) that the LATENCY HISTOGRAM test passes as
   settings.time, the way to give a command a known duration.
+  **Owed to Dannan, not yet read (2026-12-23):** its Codec chain
+  design note, draft 1, ../dannan/build/designs/codec-chain.md,
+  which the coordinating session reads before any code. Two
+  questions in it for Mimir: is Mimir's summary a function of the
+  value alone and advanceable by a delta without the value, for
+  each kind of delta Mimir sends (the default SHA-256 cannot be),
+  and for which deltas will chain answer nothing. It also states
+  what a quorum keeping on chain alone costs when a delta does not
+  apply (the committed value held nowhere), and offers, for the
+  0.17.0 batched round, that the accept carry the summary and
+  length the delta leaves so an acceptor checks its chain answer at
+  the keep. No reply is needed before the coordinating session has
+  read it; read it and answer after the slow log tests are written.
   **Step 0, where it stands (2026-12-23, nothing written yet):**
   read, and not to be read again: a command that runs whole in
   execute_one ends at LatencyRun's destructor (database.cpp about
