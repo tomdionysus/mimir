@@ -904,7 +904,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   components and the registry entry; Dannan for whether stream bounds
   and the two-certificate listener are the kit's, and what changed in
   the kit since the pin; both for whether a node token stays refused
-  on step-up routes (the coordinating session recommends it does);
+  on step-up routes (the coordinating session recommends it does;
+  Dannan agrees, 2026-12-23: a mark on a token would be a secret
+  asserting a sign-on that never happened, and a program that must
+  call such a route gets a credential from Lugh; Tir Admin's answer
+  is owed, then both go to the coordinating session; Dannan answers
+  the rest and reviews draft 2 after its gate of four is running);
   the coordinating session for Lugh's release with the verifier for
   the kit's port (the console reaches Mimir only through it; not
   named yet). To the maintainer in the coordinating session's next
