@@ -1055,38 +1055,58 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   order-free merge part of the summary; then the property test and
   the fuzz target on the delta decoder. The Valkey probe for step
   0 is written (build/slowlog-probe.sh), not yet run.
-  **Step 0, where it stands (2026-12-23, nothing written yet):**
-  read, and not to be read again: a command that runs whole in
-  execute_one ends at LatencyRun's destructor (database.cpp about
-  1010); one postponed (`timed.counted = false`) runs again later;
-  a write by agreement leaves execute_one with a Proposal and its
-  handler runs in speculate, speculate_keys (about 1462), _batch,
-  _acl, _functions, _script and _config, answered in
-  Database::decided, decided_keys or decided_batch; a strict read
-  runs its handler in read_strictly (about 2622); a transaction's
-  or script's own commands run in run_locked (2733), which records
-  each at once, so a retried speculation counts them twice; a
-  blocked pop is served in serve_ready (2926). Only EXEC is flagged
-  skip_slowlog. COMMANDLOG (Valkey 8.1: types slow, large-request,
-  large-reply) is a stub beside SLOWLOG in server_commands.cpp and
-  shares the mend; `slowlog-max-len` is a per-node setting. Bed
-  runs writes through LocalAgreements on its io context; TickingTime
-  in command_server_test.cpp gives each clock reading a tick. Plan:
-  a bounded log value (command/slowlog.h, no clock of its own) held
-  by Database; one hook told a finished run (name, spec, args,
-  client address and name, time) feeding the histogram, the slow
-  log and later commandstats; Proposal and Waiter carry the time
-  run so far; inner commands of a speculation are kept with the
-  try and told once when it is answered. The fault case uses two
-  scripts by agreement, one running one command and one fifty (a
-  script's inner commands read the clock; SUNIONSTORE's handler
-  does not, so stepped time cannot show it there: tell the
-  coordinating session). Exact Valkey answers still to probe
-  (build/slowlog-probe.sh, to write; one core, or first in the
-  custody claim): the entry for AUTH, HELLO AUTH, ACL SETUSER,
-  CONFIG SET requirepass and masterauth, MIGRATE AUTH; entries of a
-  script's and a transaction's commands and their client address;
-  the 32-argument and 128-byte cuts; COMMANDLOG's large types.
+  **Step 0, where it stands (2026-12-23 night):** on
+  feature/admin-api (build/wt-admin), uncommitted and never
+  compiled: mimir/command/command_log.h and .cpp, the CommandLog
+  value (one class for COMMANDLOG's three logs, SLOWLOG the first:
+  add with a max_len, reset keeps numbering, newest(count), and
+  kept(args) cutting at 32 arguments and 128 bytes with Valkey's
+  texts, from its source, to confirm by probe). Not yet done, in
+  order: (1) add command/command_log.cpp to mimir/CMakeLists.txt
+  and a new test/command_log_test.cpp to the test list; (2) run
+  the Valkey probe (the script is on node-c as
+  /root/mimir-work/d16/slowlog-probe.sh; run it in a debian:trixie
+  container on one core, first inside the custody grant) and take
+  every expectation from its output; (3) red tests in
+  command_server_test.cpp, the class's own tests red against a
+  stub .cpp (kept in build/admin/), then the code. What was read,
+  not to be read again: a command that runs whole in execute_one
+  ends at LatencyRun's destructor (database.cpp about 1010, which
+  dies before the lock and before AfterUnlock proposes); every
+  path that answers later has a Waiter (`_waiters[wait]`): ACL,
+  CONFIG and FUNCTION changes and SCRIPT LOAD (about 1042 to
+  1083), WATCH (1133), strict reads and a reading EXEC with
+  watches (1165 to 1194, answered in read_strictly about 2622),
+  and writes by agreement (1237 to 1280), whose handlers run in
+  speculate_keys (1533), speculate_acl, _functions, _script and
+  _config and are answered in decided (1861), decided_keys (2234)
+  or decided_batch; inner commands of a transaction or script run
+  in run_locked (2733), which records each at once, so a retried
+  speculation counts them twice; serve_ready (2926) runs a parked
+  read's handler; cancel_wait (3066) is the timeout. Session has
+  `address` and `name`. Only EXEC is flagged skip_slowlog.
+  **The mend's shape:** the time run so far lives on the Waiter;
+  LatencyRun is given the wait's id on every path that answers
+  later and adds its span there instead of recording; each
+  speculate adds its handler's time (two clock readings round the
+  handler) to the proposal's waiter and keeps the inner commands
+  of that try, replacing the last try's; one function, told
+  (session, spec, args, time run), feeds the histogram and the
+  slow log (not for skip_slowlog, threshold below zero logs
+  nothing, max-len zero keeps nothing) when the waiter is
+  answered, and tells the inner commands once if the write
+  committed; WATCH may stay recorded at its accept (no more of it
+  runs). Expected by the definition under the 3 us ticking clock
+  of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
+  step: one tick accepting, one in the handler); an EXEC or EVAL
+  by agreement running two commands 18 us (the 32 step: one tick
+  accepting, five round and inside the handler), each inner
+  command 3 us; the reading EXEC stays 15 us. The fault case: two
+  scripts by agreement, one running one command and one fifty,
+  with a slow log threshold between their times (a handler reads
+  no clock, so SUNIONSTORE cannot be stepped: tell the
+  coordinating session). COMMANDLOG's large-request and
+  large-reply follow the slow log's gate on the same class.
   ACL and
   CONFIG are typed already; INFO (connection.cpp `info`) and CLIENT
   LIST (`client_line`) need a model and a renderer; a command's run
