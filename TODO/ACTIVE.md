@@ -26,11 +26,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   to v2: a 0.8.x node cannot read what 0.9.0 wraps, so the move stops the
   whole cluster and cannot be undone); the v20 layout and the P0 collection
   fix (claims naming their space) are 0.10.0, a second one-way move. 0.3.0's
-  upgrading notes must say so. The ruling says 0.3.0 ships on Dagda 0.9.0,
-  but Mimir is on Dannan 0.16.0 and 0.9.0 is on 0.15.0: the first Dagda on
-  0.16.0 is 0.10.0 (Dagda, 2026-12-23). Which way to go is the coordinating
-  session's (asked; item 6). DurableStore's constructor is known (item 6) and
-  its develop builds clean against Mimir's pin, for throwaway stores only.
+  upgrading notes must say so. Mimir 0.3.0 ships on Dagda 0.10.0, which
+  follows Dannan 0.16.0's tag and carries DurableStore (the coordinating
+  session, 2026-12-23, Decisions); until then Mimir builds against Dagda
+  develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
   read 0.2.3). Current work is feature/durable-store at b1507e1, toward
@@ -74,28 +73,36 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      an image with b1507e1 too, and the coordinating session's window.
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
-  6. DurableStore v2 integration, started 2026-12-23: Dagda develop
-     (087326d6f) cloned to build/dagda-develop, to be built against Dannan
-     efd28c4f with only DAGDA_DANNAN_MINIMUM raised (an experiment, never
-     shipped; Dagda has no objection). It does not persist the two floors
-     on 0.16.0, so its stores are for integration only: thrown away, never
-     relied on across a restart, never holding kept data. Its guide (docs/guide/agreement.md)
-     gives the parts: FileSystem and a directory per space, the key from
-     StorageKey::require_node_local(identity), the domain, two executors
-     (disk on a thread of its own), a logger, the root's Suite; fresh only
-     when founding; recover() catches a store up. The probe built clean and
-     is installed on node-c at /root/mimir-work/d16/dagda-install (source
-     d16/dagda, build d16/dagda-build). Steps, in tools/mimir_node.cpp (the
-     root) where MemoryStore is made: an asio::thread_pool disk{1} declared
-     before the store and joined after it; the directory
-     state_path/"agree"/<space>; the key make_shared<const StorageKey>(
-     StorageKey::require_node_local(node->context().identity())); domain
-     dagda::domain::domain_v1 (Dagda's example); options.fresh = fresh;
-     completions on node->context().time().executor(). CMake: find_package
-     (dagda) and link, dev16-run.sh's prefix gains /t/dagda-install. Tests
-     first: the whole-cluster restart tests in the main tree's uncommitted
-     mimir/test/cluster_persistence_test.cpp, brought over and seen red on
-     MemoryStore.
+  6. DurableStore integration (feature/durable-store). Done: a458c35,
+     Mimir finds Dagda (MIMIR_DAGDA_VERSION 0.8.6, MIMIR_DAGDA_COMMIT
+     087326d6f, built on node-c against Dannan efd28c4f with only
+     DAGDA_DANNAN_MINIMUM raised; it does not keep 0.16.0's slot floors, so
+     its stores are thrown away); the simulated cluster's root gives a node
+     a DurableStore on its own sim::Disk (Acceptors::durable); two tests in
+     cluster_durable_test.cpp, red on MemoryStore (COMPLETED). Next, in
+     order, per the maintainer's two rulings of 2026-12-23 (Decisions):
+     a. mimir-node reads its cluster settings through Dannan's
+        add_node_settings and config::node_config (cluster.listen and
+        cluster.port become cluster.listen.address and cluster.listen.port;
+        the old names refused, naming the new); packaging/config.yaml, the
+        manual page, docs and the upgrading notes follow. Tests first.
+     b. Custody: --init-state creates it (KeyCustody::create, from
+        cluster.custody.*); a node with cluster.state and no custody refuses
+        to start, naming the setting; one without cluster.state keeps
+        MemoryStore.
+     c. The root makes the DurableStore where MemoryStore is made
+        (tools/mimir_node.cpp): asio::thread_pool disk{1} before it, joined
+        after; directory state_path/"acceptors"; key
+        StorageKey::require_node_local(node->context().identity()); domain
+        dagda::domain::domain_v1; options.fresh = fresh; completions on the
+        node's time executor; mimir-node links dagda::dagda. A client test
+        restarts real mimir-node processes and reads every key back.
+     Dagda's interim rule (the coordinating session, 2026-12-23, until
+     Dagda 0.10.0): a Dagda object named from an agreement register must
+     also be named from a Dagda register or head space, or stay claimed
+     while named. Mimir's values live in the acceptor store itself, never
+     as Dagda objects, so nothing is affected; a future spill of large
+     values to Dagda objects must follow it.
 - **Owed:** 0.2.3's gate log recounted per block on node-a, a
   three-way comparison with 0.2.2 and cd5d06a, with the reason for any
   category that differs.
@@ -713,6 +720,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **2026-12-23, the maintainer: a node that keeps state needs key custody.**
+  DurableStore seals only under the node-local key (Dagda's one rule), from
+  Dannan's key custody. --init-state makes custody; a node with
+  cluster.state and none refuses to start; a node without cluster.state
+  keeps MemoryStore. Reason: nothing persists unsealed; the upgrading notes
+  tell operators to add custody first.
+- **2026-12-23, the maintainer: mimir-node adopts Dannan's node settings
+  reader** (add_node_settings, config::node_config), renaming cluster.listen
+  and cluster.port to Dannan's cluster.listen.address and
+  cluster.listen.port; the old names are refused with the new. Reason:
+  stack rule 3, no copy of Dannan's reader; it brings custody.
+- **2026-12-23, the coordinating session: Mimir 0.3.0 ships on Dagda
+  0.10.0**, which follows Dannan 0.16.0's tag and carries DurableStore
+  (Dagda 0.9.0 stays on Dannan 0.15.0). Supersedes "0.3.0 ships on Dagda
+  0.9.0". The integration against Dagda develop is accepted as an
+  experiment.
 
 - **2026-12-23, a batched write is finished at its batch's outcome (the
   maintainer).** The batch is emptied then, so a later try applies nothing;

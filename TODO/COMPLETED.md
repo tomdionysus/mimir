@@ -2,6 +2,18 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-23: acceptors on Dagda's DurableStore, simulated (feature/durable-store)
+
+a458c35. Mimir finds Dagda, pinned to develop 087326d6f built against
+Mimir's Dannan pin (until Dagda 0.10.0); only the tests link it. The
+simulated cluster's root gives each node a MemoryStore or a DurableStore on
+a sim::Disk of its own, kept across restarts, and can restart the whole
+cluster. Tests: ClusterDurable.ANodeThatRestartsWithItsStoreVotesAtOnce and
+EveryKeySurvivesARestartOfTheWholeCluster, both red on MemoryStore (ready
+false; the cluster never voted again), green on DurableStore. Gate on
+node-c: format-ok, 578 run (591 listed, 13 disabled), 0 failed; the
+summary lines were cut by a tail, the count taken from --gtest_list_tests.
+
 ## 2026-12-23: 3b, one hot key under load (feature/durable-store)
 
 - e97cf9d moves the simulated cluster into mimir/test/sim_cluster.h.
