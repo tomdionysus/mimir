@@ -50,6 +50,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   time. Then three nodes. Then the design (build/designs/), to the
   maintainer before any code. The gate: equal or beat Valkey 8 on the
   same hardware (Decisions, 2026-12-23).
+  The gate by mode (Decisions): ephemeral equals or beats Valkey's
+  defaults; durable is compared with Valkey's appendfsync always.
   The physics, measured 2026-12-23 (build/gate-results/2026-12-23-physics):
   -c 50 -P 1 at 75,000/s means a reply within about 0.67 ms. The main
   (wifi) network's round trip is 1.3 ms at best, 2 to 13 ms on average, so
@@ -787,6 +789,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **The gate by durability (the maintainer, 2026-12-23, verbatim: "Yes -
+  fair - onviously in high durability the writes must be slower, there's no
+  other way. But for ephemeral mode, it needs to be as fast as redis").**
+  Ephemeral mode (no durable store) must equal or beat Valkey 8 as configured
+  by default (no AOF, no wait for replicas), same hardware and client
+  settings. Durable mode is compared with Valkey under appendfsync always
+  and may be slower by what the flush costs, no more. Reason: a flush per
+  commit has a physical cost (0.7 to 1.9 ms on the build servers' NVMe);
+  ephemeral mode has none, so anything slower there is Mimir's or Dannan's
+  overhead. Still to settle with numbers: whether ephemeral mode's reply
+  waits for a majority holding the write in memory (one eth0 round trip,
+  about 0.25 ms) or not.
 
 - **The performance gate is a standard Redis server (the maintainer,
   2026-12-23, verbatim: "The performance needs to equal or exceed a standard
