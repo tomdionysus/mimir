@@ -190,13 +190,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      and recover goes straight to the fill when the inner store is
      whole (no recovery_wait, no catch_up from peers). That keeps the
      design's section 8 (a record that does not decode is repaired
-     before the node votes) and one start path. Open: how the fill
-     tells a committed value from an accept; read AcceptorState in
-     Dannan's agreement.h (on node-c,
-     d16/dannan-install/include/dannan/agree/) for what marks a
-     decided value, and if nothing does, each name with an accept
-     above its last decided ballot is held strict (Hook::hold) rather
-     than served. Ask Dannan if the header does not say.
+     before the node votes) and one start path. But read since:
+     AcceptorState (Dannan's caspaxos.h) carries promised, accepted,
+     changed_at, ancestry and set_version, and nothing that says an
+     accepted value was decided. So a fill from a ready store cannot
+     tell a committed value from an accept, and the gate as drawn is
+     wrong for a whole-cluster restart: confirming a name needs a
+     majority voting, so the stores must vote while the view is
+     unconfirmed. The shape that is sound with today's Dannan: the
+     store votes at once; the view is not whole and no key is settled
+     (reads go to a majority, whole-view reads say LOADING) until each
+     slot's names have been read strictly at a majority (catch_up's
+     batches, with no recovery_wait, since no promise was forgotten)
+     and filled. It costs a strict read of every key at every restart,
+     as recovery does today. Asked of Dannan (2026-12-23): whether a
+     decided mark can be kept with the state, so a ready store fills
+     its view with no round trip. Decide the shape when it answers;
+     write the red tests first either way.
   3. The root (tools/mimir_node.cpp, about line 399), as item c of the
      ordered list says, and the "restarted without its acceptor state"
      log line said only when the store is not whole. max_value_bytes
