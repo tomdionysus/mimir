@@ -887,11 +887,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   much he did not say; the coordinating session reads it as ahead of
   work off the critical path, after the run in hand. Mimir's reading:
   the design note and what needs no cores start now, beside the waits;
-  6b, 6c and the redesign keep their place; whether it ships in 0.3.0
-  or after stays as ruled (after 0.3.0) until he says otherwise. The
-  coordinating session and Tir Admin are told where it stands. The
-  design note, draft 1, is build/designs/admin-api.md (scratch): a
-  second HTTPS listener, off unless configured, on dannan::admin (the
+  6b, 6c and the redesign keep their place. **Ruled since (Decisions):
+  it ships in 0.3.0, the key browser after the first cut, the packaged
+  listener on at loopback.** The design note, now draft 3 with a
+  "Ruled" section, is build/designs/admin-api.md (scratch): a
+  second HTTPS listener on dannan::admin (the
   kit is in the pinned Dannan develop, so the API builds ahead on
   feature/admin-api off feature/durable-store); scopes, routes,
   redaction, tests and order are in it.
@@ -929,14 +929,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   tir-admin-ui 0.1.7 (it has Overview and the Dannan screens), one
   DetailPanel an INFO section, the rate tile written in the plugin
   and offered to the library, the registry entry's form (in the
-  note), and that the key browser is the maintainer's to say. Code
-  still waits on Dannan's review and the coordinating session's word;
-  the coordinating session for Lugh's release with the verifier for
-  the kit's port (the console reaches Mimir only through it; not
-  named yet). To the maintainer in the coordinating session's next
-  round: 0.3.0 or after; a key browser; the listener off in a
-  packaged node until a browser certificate is given. Until he says,
-  the plugin stays after 0.3.0 and the key browser stays out.
+  note). **Next, behind 6b and 6c (the coordinating session's yes):
+  the typed models (INFO, CLIENT LIST, SLOWLOG, ACL LIST, ACL LOG,
+  CONFIG GET) with the text byte for byte, the redaction list, the
+  handlers over them, red first, on feature/admin-api.** The
+  listener, TLS config and stream bounds wait for Dannan's answers;
+  the console reaching Mimir waits on Lugh's release with the
+  verifier for the kit's port (not named yet; it does not hold the
+  tag); the package's self-signed pair goes in debian/mimir.postinst.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
@@ -1257,12 +1257,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   priority" (to every Tir stack session, relayed by the coordinating
   session; a peer's relay) is read as moving the work, not the slot:
   the design note and what needs no cores run beside the waits, behind
-  persistence and the write-path redesign on cores; the plugin stays
-  after 0.3.0 and the key browser stays out until he says otherwise
-  (the coordinating session agrees and asks him). Why: his 2026-12-13
-  ruling placed it after 0.3.0 and "All in 0.3.0" names the redesign,
-  not this. The note's own decisions are in "Resume here" (the plugin
-  entry) and build/designs/admin-api.md.
+  persistence and the write-path redesign on cores. The slot itself he
+  has since ruled (the entry above: in 0.3.0). The note's own decisions
+  are in "Resume here" (the plugin entry) and build/designs/admin-api.md.
 - **2026-12-23, 6b and 6c's green run stay on one build server; after
   the repin Mimir waits on any.** Why: the prefixes at Mimir's current
   pins exist only there and a cold build of a pin about to be left is
@@ -1986,7 +1983,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   complete. Why: no pointless releases.
 
 - **Tir Admin plugin (the maintainer, 2026-12-13)**: it comes after 0.3.0,
-  because persistent storage for the hosted site is ASAP. Its HTTP comes
+  because persistent storage for the hosted site is ASAP (superseded
+  2026-12-23: it ships in 0.3.0; the rest of this entry stands). Its HTTP comes
   from Dannan's HTTP server, under the stack's no-duplication rule. The
   admin API's auth is a port: Dannan's minimal token adapter by default,
   Lugh's in the optional Lugh plugin, so the core stays Lugh-free (refined
