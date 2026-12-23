@@ -1126,8 +1126,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   CommandLog tests, LatencyHistogramAsValkeysTracking,
   LatencyCountsAWritesRunInItsAgreement and the two SlowLog
   tests); then the real command_log.cpp and the three mend files
-  copied in and touched, and the whole suite once (expected 589
-  run: 6a's 579 and ten new; 35 skipped, none failed). (2) Sync
+  copied in and touched, and the whole suite once (expected 587
+  run: 6a's 579 and eight new, five CommandLog and three
+  CommandServer; 35 skipped, none failed). (2) Sync
   to node-c: the test files, both CMakeLists and command_log.*
   into adm/src; database.h, database.cpp, server_commands.cpp,
   the real command_log.cpp and the stub into adm/mend, never into
