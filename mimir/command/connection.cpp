@@ -731,6 +731,12 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
          << "mimir_store_repair_failed:" << failed << "\r\n"
          << "mimir_store_damaged_records_not_kept:" << health.damaged_not_kept << "\r\n";
   }
+  if (wanted("stats")) {
+    section("Stats");
+    const auto batched = call.database.batched();
+    text << "mimir_batched_changes:" << batched.changes << "\r\n"
+         << "mimir_batched_writes:" << batched.writes << "\r\n";
+  }
   if (wanted("replication")) {
     section("Replication");
     text << "role:master\r\n"

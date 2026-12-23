@@ -1702,6 +1702,8 @@ void Database::enqueue(std::shared_ptr<Proposal> proposal) {
 
 void Database::propose_batch(std::shared_ptr<Batch> batch) {
   for (auto& member : batch->members) member->tried = true;
+  _batched_changes.fetch_add(1);
+  _batched_writes.fetch_add(batch->members.size());
   _settings.agreements->change(
       batch->db, batch->key, [this, batch](const cluster::Record& base) { return speculate_batch(*batch, base); },
       [this, batch](Agreements::Outcome outcome) { decided_batch(batch, std::move(outcome)); });
@@ -1757,6 +1759,10 @@ void Database::decided_batch(const std::shared_ptr<Batch>& batch, Agreements::Ou
     if (results) each.result = (*results)[i];
     decided(batch->members[i], std::move(each), true);
   }
+  // Dannan may keep the change's closures, and so this batch, until its
+  // deadline: let go of the members now, so their ids are finished as they
+  // end. A try run after this one applies nothing.
+  batch->members.clear();
   next_batch(batch->db, batch->key);
 }
 

@@ -149,6 +149,15 @@ class Database {
   // A fresh connection's id: unique and increasing on this node. Thread-safe.
   int64_t next_client_id() noexcept { return _next_client.fetch_add(1); }
 
+  // Since start, the changes batched writes went in (each try counted) and
+  // the writes they carried (INFO's Stats). A rate and a mean come from two
+  // readings. Thread-safe.
+  struct Batched {
+    uint64_t changes = 0;
+    uint64_t writes = 0;
+  };
+  Batched batched() const noexcept { return {_batched_changes.load(), _batched_writes.load()}; }
+
   // Runs one command and appends its reply to `out`, in the session's protocol
   // (HELLO's reply in the protocol it chooses). A command that cannot run
   // (unknown, wrong arity, a refused argument) writes its error and changes
@@ -653,6 +662,8 @@ class Database {
   dannan::crypto::Entropy& _entropy;
   PubSub _pubsub;
   std::atomic<int64_t> _next_client{1};
+  std::atomic<uint64_t> _batched_changes{0};
+  std::atomic<uint64_t> _batched_writes{0};
   dannan::contract::Mutex _mutex;
   // Shared with the proposals, which may outlive this database in Dannan's
   // hands.

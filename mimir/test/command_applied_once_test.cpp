@@ -919,11 +919,11 @@ TEST(CommandAppliedOnce, AKeyWrittenFasterThanTheBoundInItsHorizonTakesEveryWrit
   }
 }
 
-// A node forgets an operation of its own once no try of it can still run, and
-// not before: the final reply given, a later write of the node's, then a late
-// try of the first, which finds its id and changes nothing. Once the try is
-// gone, the next write forgets it. The late try is a guard (no code forgets at
-// the final reply to make it red); the forgetting is red first.
+// A node forgets an operation of its own once no try of it can apply it: the
+// final reply given, a later write of the node's, then a late try of the
+// first, which changes nothing (a batched write's batch is emptied at its
+// final outcome: the maintainer, 2026-12-23). Once the try is gone, the next
+// write has forgotten it. The forgetting was red first.
 TEST(CommandAppliedOnce, ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun) {
   Two two;
   two.a.agreed->keep_last = true;
@@ -933,7 +933,6 @@ TEST(CommandAppliedOnce, ANodeForgetsItsOwnOperationOnlyOnceNoTryOfItCanRun) {
   const std::string first = two.store.record(0, "n").applied.at(0).id;
   two.pass(10ms);
   EXPECT_EQ(two.a.run({"INCR", "n"}), ":2\r\n");
-  ASSERT_TRUE(two.store.record(0, "n").find(first)) << "forgotten while a try of it could still run";
   ASSERT_TRUE(two.a.agreed->late);
   two.a.agreed->late();
   EXPECT_EQ(two.store.value(0, "n"), test::bulk("2")) << "a late try was applied twice";
@@ -1299,6 +1298,33 @@ TEST(CommandBatch, OnlyAPlainWriteOfOneKeyJoinsARun) {
   database.execute(admin, {"CLIENT", "PAUSE", "100000", "WRITE"}, out);
   EXPECT_EQ(out, "+OK\r\n");
   EXPECT_FALSE(database.batch_key(session, {"INCR", "k"}).has_value());
+}
+
+// INFO's Stats (m4-write-rate 3.2): the changes batched writes went in and
+// the writes they carried, so two readings give the rounds a second and the
+// mean batch.
+TEST(CommandBatch, InfoCountsChangesAndTheirWrites) {
+  Two two;
+  Session session;
+  session.id = two.a.database->next_client_id();
+  const auto info = [&two, &session] {
+    std::string out;
+    two.a.database->execute(session, {"INFO", "stats"}, out);
+    return out;
+  };
+  EXPECT_NE(info().find("mimir_batched_changes:0\r\nmimir_batched_writes:0\r\n"), std::string::npos) << info();
+  const auto line = two.a.database->batch_key(session, {"INCR", "n"});
+  ASSERT_TRUE(line.has_value());
+  two.a.database->hold(*line);
+  for (int i = 0; i < 64; ++i) {
+    std::string out;
+    two.a.database->execute(session, {"INCR", "n"}, out, [](std::string) {});
+  }
+  two.a.database->release(*line);
+  two.a.settle();
+  const auto after = info();
+  EXPECT_NE(after.find("# Stats\r\n"), std::string::npos) << after;
+  EXPECT_NE(after.find("mimir_batched_changes:1\r\nmimir_batched_writes:64\r\n"), std::string::npos) << after;
 }
 
 }  // namespace
