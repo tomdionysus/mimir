@@ -808,6 +808,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Margins use eth0's loaded average (0.66 ms worst pair, a -c 50 -P 1 bound
   of about 75,700/s, Valkey's own figure, leaving no room for CPU), not its
   best case.
+  Step 1 done 2026-12-23 (build/gate-results/2026-12-23-prof1/SUMMARY.md):
+  a lone node with no peers does 5,726/s (many keys) and 9,815/s (one key)
+  against Valkey's 69,711 and 80,451 (everysec 64,185 and 61,463; always
+  27,663 and 20,762); CPU-bound at 130 to 267 us of CPU a write against
+  Valkey's 14; malloc/free/memcpy 25 to 43% of samples, Dannan 12% (many
+  keys), Mimir 10 to 11%. The first wall is CPU per write, before the
+  network.
   Runs: build/prof/prof1.sh (lone node, perf, and Valkey's three modes) on
   one whole build server, queued; build/prof/prof3.sh (three nodes claimed
   whole, perf on node-c with idle peers, eth0 round trips under load,
