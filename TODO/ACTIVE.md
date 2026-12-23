@@ -121,7 +121,50 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   without cluster.state keeps MemoryStore. Tests first (client tests,
   red on f7a7347), built on node-c's d16 (the only server with the Dannan
   and Dagda installs; dev16-client.sh, dev16-run.sh and dev16-diff.sh are
-  there). Then 6c. The differential gate's count is now 185 (117 ruling
+  there). Then 6c.
+  6b's design is settled (Decisions, 2026-12-23), nothing written yet:
+  - tools/mimir_node.cpp, the --init-state branch (about line 256) and
+    the start (about line 288): --init-state makes what is missing, the
+    id with its never-started marker and the custody
+    (dannan::identity::KeyCustody::create(files, state,
+    *node_config.custody, suite); exists() says whether it is there); it
+    refuses with no source (naming cluster.custody.passphrase_env and
+    cluster.custody.credential) and when nothing is missing; a state that
+    has an id and no custody (every 0.2.x node) gains custody only, and
+    no marker. A credential's new root is alone on stdout (hex, for
+    systemd-creds encrypt) and the initialised event then goes to stderr.
+    At the start, a node with cluster.state refuses without a source,
+    naming the settings, and without custody made, naming --init-state.
+  - Tests, a new mimir/test/client/node_custody_test.cpp in the shape of
+    node_settings_test.cpp: init-state makes custody; refused with no
+    source and nothing made; a state with an id gains custody only and
+    keeps its id; refused when already initialised; a credential's root
+    alone on stdout, and the node starts on it from a credentials
+    directory; a stateful node with no source refuses; one whose custody
+    was never made refuses naming --init-state; a wrong passphrase
+    refuses; a node without cluster.state starts with none.
+  - Every stateful node in the tests and scripts then needs a source:
+    the passphrase variable (--cluster-custody-passphrase-env NAME with
+    NAME in the environment; Argon2id at 64 MiB and 3 passes for each
+    open) in node_settings_test.cpp's fixture (init-state first),
+    mimir/test/client/cluster.h (common() and the child's environment),
+    tools/differential.sh (lines 73 and 83), and later build/m4.sh and
+    build/prof/prof3.sh.
+  - The package, as Lir's (its debian/lir.postinst and lir-node.1, KEY
+    CUSTODY): packaging/config.yaml gains cluster.custody.credential:
+    mimir-custody; packaging/mimir.service loads that credential
+    (LoadCredentialEncrypted; read Lir's unit for the exact line) and its
+    header comment stops saying the data is in memory at 6c; the postinst
+    (in tools/build-deb.sh) makes /etc/credstore.encrypted and says to
+    run `runuser -u mimir -- mimir-node --config /etc/mimir/config.yaml
+    --init-state | systemd-creds encrypt --name=mimir-custody -
+    /etc/credstore.encrypted/mimir-custody` before enabling. tools/deploy
+    holds a second config.yaml and unit: read them. The manual page gains
+    KEY CUSTODY; docs/packaging.md's upgrade section gains the custody
+    step; README's cluster walk-through gains the source.
+  - To tell the maintainer when 6b lands: a fresh package install no
+    longer starts until the operator has made custody (one command), as
+    Lir's does not; 0.2.x's install started as installed. The differential gate's count is now 185 (117 ruling
   35 refusals, 29 events of a refused command, 32 checks of a refused
   write, 5 undeclared script keys, 2 anything else), on one node and three.
   For any deploy of 0.3.0: each node's config.yaml takes the new cluster
@@ -913,6 +956,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   breakdown (the coordinating session's condition) and goes to the
   maintainer before code. 6a to 6c wait behind it.
 
+- **2026-12-23, how custody is made and packaged (this session's
+  choices, following Lir and Dannan, stack rule 4).** --init-state makes
+  whatever a state lacks (the id, the custody) and refuses when it lacks
+  nothing, so a 0.2.x state gains custody without becoming new. A
+  credential's new root is the only thing on stdout, as dannan-node and
+  lir-node print it, because the operator pipes it to systemd-creds and
+  an event line beside it would be sealed into the credential; the event
+  goes to stderr then. The package does not make custody in its
+  postinst: sealing needs the host's systemd credential key, which a
+  container or a chroot build has not, and Lir and Lugh leave it to the
+  operator. Tests and scripts use the passphrase variable.
+- **2026-12-23, the differential gate's base is 185** (117, 29, 32, 5,
+  2), since AthenaSIP's presence script was pinned (04327f9); 174 before.
 - **2026-12-23, the maintainer: a node that keeps state needs key custody.**
   DurableStore seals only under the node-local key (Dagda's one rule), from
   Dannan's key custody. --init-state makes custody; a node with
