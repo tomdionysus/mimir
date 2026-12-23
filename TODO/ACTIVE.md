@@ -1785,7 +1785,14 @@ The full table is in the audits; the corrections it makes:
 - The dashboard: now the Tir Admin plugin (see the plugin split above).
 - AthenaSIP's redis:// driver: `lease` and `counter_add` run today; the
   call index and the presence scripts wait on the atomic commit
-  (`Differential.AthenaSipScripts`).
+  (`Differential.AthenaSipScripts`). Re-pin, with the next build of
+  feature/durable-store: AthenaSIP (01dea4c, 2026-12-23) replaced
+  presence_put and presence_delete with one compare-and-set, presence_change
+  (SHA1 3064af74483b92d5325cb75bd9d0b0d80d1cf7c1, 301 bytes, every key in
+  KEYS, 1 to 5 of them; its docs/redis-scripts.md). Add it with its cases
+  (a put, a move between indexes, a stale expected value returning what is
+  held, a delete); the two old bodies stay as coverage (a test is never
+  deleted), described as AthenaSIP's former scripts.
 - Until replica sets ship, Dannan's operator rule holds: never retire a
   genesis member while slots are still on genesis.
 
