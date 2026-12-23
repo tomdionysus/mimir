@@ -1061,15 +1061,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   value (one class for COMMANDLOG's three logs, SLOWLOG the first:
   add with a max_len, reset keeps numbering, newest(count), and
   kept(args) cutting at 32 arguments and 128 bytes with Valkey's
-  texts, from its source, to confirm by probe). Not yet done, in
-  order: (1) add command/command_log.cpp to mimir/CMakeLists.txt
-  and a new test/command_log_test.cpp to the test list; (2) run
-  the Valkey probe (the script is on node-c as
-  /root/mimir-work/d16/slowlog-probe.sh; run it in a debian:trixie
-  container on one core, first inside the custody grant) and take
-  every expectation from its output; (3) red tests in
-  command_server_test.cpp, the class's own tests red against a
-  stub .cpp (kept in build/admin/), then the code. What was read,
+  texts, from its source, to confirm by probe); both in the CMake
+  lists; mimir/test/command_log_test.cpp (suite CommandLog, five
+  tests); in command_server_test.cpp the corrected expectations of
+  LatencyHistogramAsValkeysTracking with their reason, and the
+  fault case LatencyCountsAWritesRunInItsAgreement (two scripts by
+  agreement: 16 us step for one call, 512 for fifty; both read the
+  4 step today). build/admin/command_log_stub.cpp is the red run's
+  stand-in for command_log.cpp (copy it over on the build server
+  for the red run only, touch the real one after). The
+  coordinating session is told of the COMMANDLOG gap and why
+  scripts stand in for SUNIONSTORE. Not yet done, in order: (1)
+  run the Valkey probe (the script is on node-c as
+  /root/mimir-work/d16/slowlog-probe.sh; a debian:trixie container
+  on one core, first inside the custody grant) and take every
+  SLOWLOG expectation from its output; (2) the SLOWLOG and
+  COMMANDLOG slow tests in command_server_test.cpp; (3) one red
+  run (the new suite, the two latency tests, the slow log tests
+  fail; nothing else); (4) the mend in database.cpp and the
+  handlers; (5) the gate once. Not yet covered by a test: a
+  retried speculation counting a script's inner commands twice
+  (needs two proposers on one key; look in
+  command_agreement_test.cpp for a fixture). What was read,
   not to be read again: a command that runs whole in execute_one
   ends at LatencyRun's destructor (database.cpp about 1010, which
   dies before the lock and before AfterUnlock proposes); every
