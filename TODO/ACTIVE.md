@@ -790,6 +790,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **Design first, then code (the maintainer, 2026-12-23, chose "Design
+  first" over fixing Mimir's copies at once).** The coordinating session
+  asked for Mimir's copy removals now, each measured; the maintainer chose
+  to have the redesign (Mimir's share, the batched round asked of Dannan,
+  ephemeral and durable paths, the -c 50 -P 1 bound) written and brought to
+  him before any code. Reason: a rethink, not tuning; copy removals in code
+  the redesign replaces would be wasted. Each change after approval still
+  gets a measured before and after in per-write CPU on one claimed node.
+
 - **The gate by durability (the maintainer, 2026-12-23, verbatim: "Yes -
   fair - onviously in high durability the writes must be slower, there's no
   other way. But for ephemeral mode, it needs to be as fast as redis").**
