@@ -16,8 +16,12 @@
 //
 // It runs for --seconds (0: until SIGTERM or SIGINT).
 //
-// The cluster: `cluster: {key: FILE, state: DIR, port: 16379, bootstrap:
-// [HOST:PORT...], genesis: [NODE-ID...], shards: 256}`. Without a state
+// The cluster: `cluster: {key: FILE, state: DIR, listen: {address: ADDR,
+// port: 16379, advertise: HOST}, bootstrap: [HOST:PORT...], genesis:
+// [NODE-ID...], shards: 256}`. Every cluster.* setting but genesis and shards
+// is Dannan's (dannan/config/node_settings.h), its flags and variables made
+// from the key: cluster.listen.port is --cluster-listen-port and
+// MIMIR_CLUSTER_LISTEN_PORT. Without a state
 // directory the node is a throwaway cluster of one: a fresh key and a
 // temporary state directory, its cluster port on loopback, removed at exit.
 // Without `genesis`, a node with no bootstrap peers founds the cluster alone.
@@ -71,6 +75,7 @@
 #include "dannan/agree/registers.h"
 #include "dannan/config/config.h"
 #include "dannan/config/environment.h"
+#include "dannan/config/node_settings.h"
 #include "dannan/contract/time_source.h"
 #include "dannan/crypto/algorithm.h"
 #include "dannan/crypto/openssl/adapters.h"
@@ -97,6 +102,26 @@ namespace {
 namespace asio = boost::asio;
 using namespace std::chrono_literals;
 
+// Every cluster setting whose name changed when mimir-node took Dannan's
+// (0.3.0), refused naming its replacement: an old configuration must not
+// start a node that listens where it was not told to. The old file key
+// cluster.listen is a section now, refused by the reader (read_settings()).
+struct Retired {
+  const char* key;
+  const char* name;
+  const char* flag;
+  const char* variable;
+  const char* replacement;
+};
+inline constexpr std::array<Retired, 4> retired_settings{{
+    {"retired.cluster_listen", "cluster.listen", "--cluster-listen", "MIMIR_CLUSTER_LISTEN",
+     "cluster.listen.address (--cluster-listen-address, MIMIR_CLUSTER_LISTEN_ADDRESS)"},
+    {"cluster.port", "cluster.port", "--cluster-port", "MIMIR_CLUSTER_PORT", "cluster.listen.port (--cluster-listen-port, MIMIR_CLUSTER_LISTEN_PORT)"},
+    {"cluster.advertise", "cluster.advertise", "--cluster-advertise", "MIMIR_CLUSTER_ADVERTISE",
+     "cluster.listen.advertise (--cluster-listen-advertise, MIMIR_CLUSTER_LISTEN_ADVERTISE)"},
+    {"retired.bootstrap", "--bootstrap", "--bootstrap", "", "cluster.bootstrap (--cluster-bootstrap, MIMIR_CLUSTER_BOOTSTRAP)"},
+}};
+
 dannan::config::Reader reader(const dannan::config::Environment& environment) {
   using dannan::config::Setting;
   dannan::config::Reader r;
@@ -117,23 +142,40 @@ dannan::config::Reader reader(const dannan::config::Environment& environment) {
               "Valkey's notify-keyspace-events letters, as \"Khgx\""},
       // On by default, as Valkey's: a flag could only turn it on, so it has none.
       Setting{"latency.tracking", Setting::Kind::toggle, "", "MIMIR_LATENCY_TRACKING", "whether each command's latency is tracked"},
-      Setting{"cluster.key", Setting::Kind::value, "--cluster-key", "MIMIR_CLUSTER_KEY", "the cluster key file"},
-      Setting{"cluster.state", Setting::Kind::value, "--cluster-state", "MIMIR_CLUSTER_STATE", "the node's state directory"},
-      Setting{"cluster.listen", Setting::Kind::value, "--cluster-listen", "MIMIR_CLUSTER_LISTEN", "an address for the cluster port"},
-      Setting{"cluster.port", Setting::Kind::value, "--cluster-port", "MIMIR_CLUSTER_PORT", "the cluster port, 0 to 65535"},
-      Setting{"cluster.advertise", Setting::Kind::value, "--cluster-advertise", "MIMIR_CLUSTER_ADVERTISE", "the host peers dial"},
-      Setting{"cluster.bootstrap", Setting::Kind::list, "--bootstrap", "", "a peer's cluster port, HOST:PORT"},
       Setting{"cluster.genesis", Setting::Kind::list, "--genesis", "", "a founding node's id, 32 hex digits"},
       Setting{"cluster.shards", Setting::Kind::value, "--shards", "MIMIR_SHARDS", "the shard count, 1 to 8192, fixed for the cluster's life"},
-      Setting{"cluster.name", Setting::Kind::value, "--cluster-name", "MIMIR_CLUSTER_NAME", "this node's name"},
-      Setting{"cluster.domain", Setting::Kind::value, "--cluster-domain", "MIMIR_CLUSTER_DOMAIN", "this node's failure domain"},
       Setting{"seconds", Setting::Kind::value, "--seconds", "", "seconds to run, 0 for ever"},
       Setting{"log.level", Setting::Kind::value, "--log-level", "MIMIR_LOG_LEVEL", "ALL, DEBUG, INFO, WARN or ERROR"},
       Setting{"log.format", Setting::Kind::value, "--log-format", "MIMIR_LOG_FORMAT", "text or json"},
       Setting{"init_state", Setting::Kind::toggle, "--init-state", "", "make cluster.state and the node's id, print the id, and exit"},
       Setting{"version", Setting::Kind::toggle, "--version", "", "print the version and exit"},
   };
+  // Every node setting under cluster.* is Dannan's, its keys, flags and
+  // variables (stack rule 3; the maintainer, 2026-12-23).
+  dannan::config::add_node_settings(r, "MIMIR");
+  // The names they replaced are declared only to be refused (retired_settings).
+  for (const auto& retired : retired_settings) r.settings.push_back(Setting{retired.key, Setting::Kind::value, retired.flag, retired.variable, ""});
   return r;
+}
+
+dannan::config::Settings read_settings(const dannan::config::Environment& environment, const std::vector<std::string>& arguments) {
+  dannan::config::Settings settings;
+  try {
+    settings = reader(environment).read(arguments);
+  } catch (const dannan::config::ConfigError& e) {
+    const std::string what = e.what();
+    const std::string scalar = ": cluster.listen must be a map";
+    if (what.size() >= scalar.size() && what.compare(what.size() - scalar.size(), scalar.size(), scalar) == 0)
+      throw dannan::config::ConfigError(what +
+                                        ": cluster.listen as an address is no longer read (0.3.0); use cluster.listen.address, and cluster.listen.port for "
+                                        "what was cluster.port");
+    throw;
+  }
+  for (const auto& retired : retired_settings)
+    if (const auto* given = settings.find(retired.key))
+      throw dannan::config::ConfigError(given->source + ": " + retired.name + " is no longer read (0.3.0 takes Dannan's cluster settings); use " +
+                                        retired.replacement);
+  return settings;
 }
 
 // Beside the node id of a state made by --init-state and never started: the
@@ -169,14 +211,6 @@ class IoThreads {
   asio::executor_work_guard<asio::io_context::executor_type> _work;
   std::vector<std::thread> _threads;
 };
-
-dannan::net::Endpoint endpoint(const std::string& text) {
-  const auto colon = text.rfind(':');
-  if (colon == std::string::npos || colon == 0 || colon + 1 == text.size()) throw dannan::config::ConfigError("expected HOST:PORT, got " + text);
-  const auto port = std::stoul(text.substr(colon + 1));
-  if (port > 65535) throw dannan::config::ConfigError("a port is 0 to 65535: " + text);
-  return {text.substr(0, colon), static_cast<uint16_t>(port)};
-}
 
 // A throwaway node's state directory, removed when it goes.
 class TemporaryState {
@@ -214,7 +248,7 @@ int main(int argc, char** argv) {
     dannan::storage::PosixFileSystem files;
     const dannan::contract::SteadyTimeSource steady;
     const dannan::contract::SystemWallClock wall;
-    const auto settings = reader(environment).read(std::vector<std::string>(argv + 1, argv + argc));
+    const auto settings = read_settings(environment, std::vector<std::string>(argv + 1, argv + argc));
     if (settings.toggle("version").value_or(false)) {
       std::cout << "mimir-node " << mimir::version << std::endl;
       return 0;
@@ -245,26 +279,26 @@ int main(int argc, char** argv) {
     // The cluster (stage 3). Its shard count is the agreement table's slot
     // count, the same on every node for the cluster's life (ruling 26).
     const auto shards = static_cast<uint32_t>(settings.number("cluster.shards", 1, dannan::agree::max_slots).value_or(256));
-    std::vector<dannan::net::Endpoint> bootstrap;
-    for (const auto& text : settings.list("cluster.bootstrap")) bootstrap.push_back(endpoint(text));
     std::vector<dannan::identity::NodeId> genesis;
     for (const auto& text : settings.list("cluster.genesis")) {
       const auto id = dannan::identity::NodeId::parse(text);
       if (!id) throw settings.refuse("cluster.genesis", "a node id, 32 hex digits");
       genesis.push_back(*id);
     }
-    dannan::NodeConfig node_config;
+    const bool stateful = settings.path_of("cluster.state").has_value();
+    if (stateful && !settings.find("cluster.key")) throw dannan::config::ConfigError("cluster.state needs cluster.key");
+    // Dannan's reading of every cluster.* setting; what none gave keeps
+    // NodeConfig's default, except the cluster port, Mimir's 16379.
+    const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
+    auto node_config = dannan::config::node_config(settings, environment, [&](const std::filesystem::path& path) {
+      return dannan::identity::load_cluster_key(files, path, hash, cluster_kdf(), dannan::identity::cluster_key_v2);
+    });
+    if (!settings.find("cluster.listen.port")) node_config.port = 16379;
+    // Read before the node starts, so a bad file refuses the start.
+    const auto revocations = dannan::config::node_revocations(settings);
     std::optional<TemporaryState> temporary;
-    if (const auto state = settings.path_of("cluster.state")) {
-      const auto key = settings.path_of("cluster.key");
-      if (!key) throw dannan::config::ConfigError("cluster.state needs cluster.key");
-      node_config.state_path = *state;
-      const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
-      node_config.key = dannan::identity::load_cluster_key(files, *key, hash, cluster_kdf(), dannan::identity::cluster_key_v2);
-      node_config.listen_host = settings.text("cluster.listen").value_or("0.0.0.0");
-      node_config.port = static_cast<uint16_t>(settings.number("cluster.port", 0, 65535).value_or(16379));
-    } else {
-      if (!bootstrap.empty() || !genesis.empty() || settings.text("cluster.key"))
+    if (!stateful) {
+      if (!node_config.bootstrap.empty() || !genesis.empty() || settings.find("cluster.key"))
         throw dannan::config::ConfigError("a node that joins or founds a cluster with others needs cluster.state");
       // A throwaway cluster of one: nothing outside this host can reach it.
       temporary.emplace();
@@ -287,12 +321,8 @@ int main(int argc, char** argv) {
       if (!files.remove(unstarted)) throw std::runtime_error("cannot remove " + unstarted.string() + ": the node would vote as new at its next start");
       dannan::identity::durable_sync_directory(node_config.state_path, files);
     }
-    if (genesis.empty() && bootstrap.empty()) genesis.push_back(self);
+    if (genesis.empty() && node_config.bootstrap.empty()) genesis.push_back(self);
     const bool founder = std::find(genesis.begin(), genesis.end(), self) != genesis.end();
-    node_config.advertise_host = settings.text("cluster.advertise").value_or("");
-    node_config.bootstrap = bootstrap;
-    node_config.node_name = settings.text("cluster.name").value_or("");
-    node_config.failure_domain = settings.text("cluster.domain").value_or("");
     node_config.version = "mimir-node " + std::string(mimir::version);
     node_config.agreement_slots = shards;
     node_config.agreement_genesis = genesis;
@@ -311,6 +341,7 @@ int main(int argc, char** argv) {
     node.emplace(io, ports, node_config);
     mimir::cluster::Agreements::register_types(node->context());
     node->start();
+    for (const auto& revocation : revocations) node->context().identity().revoke(revocation);
     // The acceptors' store, held in memory until 0.3.0's DurableStore; the
     // space serves whichever store it is given.
     auto store = std::make_shared<dannan::agree::MemoryStore>(node->context().time().executor(), fresh);

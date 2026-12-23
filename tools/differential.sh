@@ -77,12 +77,12 @@ start_cluster() {
   for i in $(seq 0 $((nodes - 1))); do
     others=""
     for j in $(seq 0 $((nodes - 1))); do
-      [ "$j" -ne "$i" ] && others="$others --bootstrap 127.0.0.1:$((mimir_port + 100 + j))"
+      [ "$j" -ne "$i" ] && others="$others --cluster-bootstrap 127.0.0.1:$((mimir_port + 100 + j))"
     done
     # shellcheck disable=SC2086
     "$node_bin" --config "$work/c/config.yaml" --cluster-state "$work/c/node-$i" --listen 127.0.0.1 --port $((mimir_port + i)) --databases 16 \
-      --auth-plaintext --cluster-key "$work/c/cluster.key" --cluster-listen 127.0.0.1 --cluster-advertise 127.0.0.1 \
-      --cluster-port $((mimir_port + 100 + i)) --cluster-name "node-$i" $ids $others >"$work/c/node-$i.log" 2>&1 &
+      --auth-plaintext --cluster-key "$work/c/cluster.key" --cluster-listen-address 127.0.0.1 --cluster-listen-advertise 127.0.0.1 \
+      --cluster-listen-port $((mimir_port + 100 + i)) --cluster-name "node-$i" $ids $others >"$work/c/node-$i.log" 2>&1 &
     pids="$pids $!"
   done
   for i in $(seq 0 $((nodes - 1))); do

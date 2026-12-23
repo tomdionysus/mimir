@@ -14,7 +14,7 @@
 # cluster key, list the founders' ids under cluster.genesis (each made first
 # with mimir-node --config /etc/mimir/config.yaml --init-state, run as the
 # mimir user before the service's first start), name the other nodes under
-# cluster.bootstrap, and listen on an address the other nodes can reach.
+# cluster.bootstrap, and listen (cluster.listen.address) on an address the other nodes can reach.
 
 listen:
   host: 127.0.0.1
@@ -23,8 +23,9 @@ databases: 16
 cluster:
   key: /etc/mimir/cluster.key
   state: /var/lib/mimir
-  listen: 127.0.0.1
-  port: 16379
+  listen:
+    address: 127.0.0.1
+    port: 16379
 log:
   level: INFO
   format: json

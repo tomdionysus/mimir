@@ -84,15 +84,17 @@ while the node runs.
 .BR \-\-cluster\-key " \fIfile\fR, " \-\-cluster\-state " \fIdir\fR (cluster.key, cluster.state)"
 The cluster's shared key file and this node's state directory.
 .TP
-.BR \-\-cluster\-listen " \fIaddr\fR, " \-\-cluster\-port " \fIn\fR, " \-\-cluster\-advertise " \fIhost\fR"
+.BR \-\-cluster\-listen\-address " \fIaddr\fR, " \-\-cluster\-listen\-port " \fIn\fR, " \-\-cluster\-listen\-advertise " \fIhost\fR"
+(cluster.listen.address, cluster.listen.port, cluster.listen.advertise)
 Where the node listens for other nodes (0.0.0.0:16379 by default) and the
-host they dial.
+host they dial. Before 0.3.0 these were \-\-cluster\-listen, \-\-cluster\-port
+and \-\-cluster\-advertise; the old names are refused, naming the new.
 .TP
 .BR \-\-genesis " \fIid\fR (cluster.genesis, a list)"
 The founding nodes' ids. Without it, a node with no bootstrap peers founds a
 cluster alone.
 .TP
-.BR \-\-bootstrap " \fIhost:port\fR (cluster.bootstrap, a list)"
+.BR \-\-cluster\-bootstrap " \fIhost:port\fR (cluster.bootstrap, a list)"
 Other nodes' cluster ports, to join through.
 .TP
 .BR \-\-shards " \fIn\fR (cluster.shards)"
@@ -100,6 +102,12 @@ The shard count, 1 to 8192, the same on every node; 256 by default.
 .TP
 .BR \-\-cluster\-name " \fIname\fR, " \-\-cluster\-domain " \fIdomain\fR"
 This node's name and failure domain.
+.TP
+.B The other cluster.* settings
+Every other cluster.* setting is Dannan's (its TLS, custody, identity and
+timing settings); each has a flag made from its key, as
+\-\-cluster\-heartbeat\-ms for cluster.heartbeat_ms, and a variable, as
+MIMIR_CLUSTER_HEARTBEAT_MS.
 .TP
 .BR \-\-log\-level " \fIlevel\fR, " \-\-log\-format " text|json"
 ALL, DEBUG, INFO, WARN or ERROR; text or JSON lines.

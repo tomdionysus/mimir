@@ -98,9 +98,10 @@ listen:
 cluster:
   key: /etc/mimir/cluster.key
   state: /var/lib/mimir
-  listen: 0.0.0.0
-  port: 16379
-  advertise: node-a.example.com
+  listen:
+    address: 0.0.0.0
+    port: 16379
+    advertise: node-a.example.com
   genesis:
     - 0123456789abcdef0123456789abcdef
     - 123456789abcdef0123456789abcdef0
