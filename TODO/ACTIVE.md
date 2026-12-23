@@ -383,8 +383,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   prefixes at its current pins (Dannan efd28c4f, Dagda 087326d6f) and
   the build tree against them exist only there, and a cold build of a
   pin about to be left would be wasted. After the repin Mimir builds
-  against the shared prefix and waits on any machine; Dagda is asked
-  whether its branch's install is shareable read-only.
+  against the shared prefix and waits on any machine. The coordinating
+  session accepted the reason. Dagda's branch will be a shared
+  read-only prefix on every build server, /root/dagda-0160/dagda-prefix/usr
+  (Release, against /root/dagda-0160/prefix/usr, with a COMMIT file);
+  Dagda says when it is there and each time it is rebuilt. Link both,
+  write under neither, never build Dagda cold for the repin.
+  Dagda's leaning on Dannan's condition (its design to say): a value
+  that cannot be read back is lost state as today (held but not
+  carried, the store stops voting and recovers the name from peers).
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
@@ -858,6 +865,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (`../dagda/build/durable-contract.md`). After 0.3.0, on Dannan 0.16.0:
   TellingTime onto SteppedTime's waits, and named orders 2, 3, 5, 6, 7 and 8
   on `SimNetwork::hold` (the seeds loop stays until then).
+- **The Tir Admin plugin is raised in priority (the maintainer,
+  2026-12-23, to every Tir stack session, relayed by the coordinating
+  session: "Your Tir Admin plugin should be higher priority.").** How
+  much he did not say; the coordinating session reads it as ahead of
+  work off the critical path, after the run in hand. Mimir's reading:
+  the design note and what needs no cores start now, beside the waits;
+  6b, 6c and the redesign keep their place; whether it ships in 0.3.0
+  or after stays as ruled (after 0.3.0) until he says otherwise. The
+  coordinating session and Tir Admin are told where it stands.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
