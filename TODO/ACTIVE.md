@@ -76,7 +76,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   6. DurableStore v2 integration, started 2026-12-23: Dagda develop
      (087326d6f) cloned to build/dagda-develop, to be built against Dannan
      efd28c4f with only DAGDA_DANNAN_MINIMUM raised (an experiment, never
-     shipped; Dagda asked if it objects). Its guide (docs/guide/agreement.md)
+     shipped; Dagda has no objection). It does not persist the two floors
+     on 0.16.0, so its stores are for integration only: thrown away, never
+     relied on across a restart, never holding kept data. Its guide (docs/guide/agreement.md)
      gives the parts: FileSystem and a directory per space, the key from
      StorageKey::require_node_local(identity), the domain, two executors
      (disk on a thread of its own), a logger, the root's Suite; fresh only
@@ -182,8 +184,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   DurableStore v2 is merged on its develop (991539310), but Dagda 0.9.0 is
   built on Dannan 0.15.0 (SameMinorVersion, libdannan.so.0.15) and Mimir
   0.3.0 needs 0.16.0: one process cannot load both, so 0.3.0 needs a Dagda
-  release on Dannan 0.16.0 carrying DurableStore v2. Asked Dagda and the
-  coordinating session 2026-12-23; no answer yet.
+  release on Dannan 0.16.0 carrying DurableStore v2. Dagda, 2026-12-23: the
+  first is 0.10.0 (it repins only at a minor; 0.9.x stays on 0.15.0), with
+  DurableStore's contract unchanged but its records gaining SlotState's
+  stamp_floor and forget_floor, a 0.9.0 store upgraded in place. Whether to
+  pull that forward is the maintainer's and the coordinating session's
+  (Dagda raised it with the latter). Mimir 0.3.0 cannot ship on DurableStore
+  before it.
 
 - **0.2.3 is dropped and gone (the maintainer, 2026-12-13: "Drop is
   completely.").** Tag deleted on both remotes; the staged debs are in
