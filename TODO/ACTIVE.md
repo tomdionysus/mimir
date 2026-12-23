@@ -226,16 +226,49 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      tell a committed value from an accept, and the gate as drawn is
      wrong for a whole-cluster restart: confirming a name needs a
      majority voting, so the stores must vote while the view is
-     unconfirmed. The shape that is sound with today's Dannan: the
-     store votes at once; the view is not whole and no key is settled
-     (reads go to a majority, whole-view reads say LOADING) until each
-     slot's names have been read strictly at a majority (catch_up's
-     batches, with no recovery_wait, since no promise was forgotten)
-     and filled. It costs a strict read of every key at every restart,
-     as recovery does today. Asked of Dannan (2026-12-23): whether a
-     decided mark can be kept with the state, so a ready store fills
-     its view with no round trip. Decide the shape when it answers;
-     write the red tests first either way.
+     unconfirmed. The shape, worked out 2026-12-23 from Dannan's code
+     (its tree, agree/agreement.cpp, catch_up_on; no fix code written):
+     - Not catch_up: it installs each name at the read's ballot over
+       whatever the store holds (accepted = the read's ballot), which
+       is right for a store that abstains and wrong for one that
+       votes, where an accept taken between the read and the install
+       would be lost. Tell Dannan (it answers question 2 of the
+       decided-mark message; this is the answer as Mimir reads it).
+     - Agreements::recover picks its path by _space.store().ready().
+       Not ready: as today. Ready (the new path): every shard into
+       _unsure at once, synchronously, so view_whole and key_settled
+       are false and reads go to a majority; then, a shard at a time:
+       names = this store's own (load(shard, {}, true, false)) and
+       those of enough peers (gather_names, as today, but enough is
+       n - n/2 - 1 of the others, clamped: a commit this node is not
+       in is on a majority of the others, and that many meet every
+       such majority; today's n - n/2 is for a store that lost its
+       own); then Agreement::read(space, shard, names in batches of
+       256, _registers.serving(shard), ...), a strict read of several
+       names whose Outcome gives one decided value a name and the
+       ballot; each value goes to the view through fill() (made to
+       take the ballot and the bytes, not an AcceptorState), never
+       from the store; the shard leaves _unsure when its last batch
+       is filled. A read that does not commit is tried again
+       (retry_shard). No recovery_wait: no promise was forgotten.
+       store().caught_up() is not called (the store never stopped
+       being ready). A decided record that does not decode leaves its
+       shard unsure and is logged; there is no majority to repair it
+       from.
+     - Who calls it: the root calls recover unless the node is new
+       (`fresh`, the same flag DurableStoreOptions takes: no id yet,
+       or made by --init-state and never started); the sim's Host
+       takes the same flag (sim_cluster.h line 87 has it as
+       !_started[i]). A new node has nothing to fill, as today.
+     - To check before writing: that Database's on_committed keeps
+       the newer version when a commit notice and the fill cross
+       (mimir/command/database.cpp), what Reduce Agreement::read
+       wants (see how Registers calls it), and what the view says for
+       KEYS and DBSIZE while not whole (LOADING).
+     It costs a strict read of every key at every restart (design
+     section 9). Asked of Dannan (2026-12-23): whether a decided mark
+     can be kept with the state, so a ready store fills its view with
+     no round trip; it answers after its 0.16.0 gate.
   3. The root (tools/mimir_node.cpp, about line 399), as item c of the
      ordered list says, and the "restarted without its acceptor state"
      log line said only when the store is not whole. max_value_bytes
@@ -1051,6 +1084,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (this session, 2026-12-23; Dannan agrees it is the safe shape).** A
   ready store votes at once; the view is not whole and no key settled
   until each slot's names are read strictly at a majority and filled.
+  By Agreement::read, not catch_up, which writes over what a voting
+  store accepted since (In hand, 6c item 2).
   Reason: AcceptorState has no mark of a decided value, so a fill from
   disk could serve an accept that never committed. Dannan answers, after
   its 0.16.0 gate, whether a decided mark can be kept and whether the
