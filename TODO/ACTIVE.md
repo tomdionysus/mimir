@@ -104,8 +104,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (tools/mimir_node.cpp on dannan::config::node_config, retired names
   refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
   config, README and the manual page on the new names). Red run not yet
-  done (unchanged source kept in build/settings-red/, with
-  dev16-client.sh, copied to node-c's d16).
+  done (unchanged source kept in build/settings-red/; dev16-client.sh is
+  in node-c's d16, the only server with the Dannan and Dagda installs).
+  How: sync the worktree to d16/src with the unchanged mimir_node.cpp in
+  place, run `sh /t/dev16-client.sh 'NodeSettings*'` in the mimir-dev
+  container (two cores), see the five tests fail; put the new file back
+  and touch it, run them green; then mimir_tests and mimir_client_tests
+  once; clang-format-19; commit, push. A wait for two cores on node-c is
+  queued (2026-12-23, named "settings", 60 minutes). In the same build:
+  AthenaSIP's new presence script pinned in Differential.AthenaSipScripts
+  (Decisions; body and SHA1 in its docs/redis-scripts.md).
 - **New consumer (the maintainer, 2026-12-23: "It should be Mimir"):**
   AthenaSIP's quickstart datastore moves from Redis to Mimir. Its blockers,
   in 0.3.0's list as AthenaSIP's, each told to it as it lands: persistence
