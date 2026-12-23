@@ -1023,9 +1023,40 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   it; that apply is deterministic; the property test and fuzz
   target). **Mimir owes now:** answers to Dannan's two questions,
   and what 0.3.0 loses in time if chain-alone waits for 0.17.0, as
-  a figure marked measured or estimated. Do this next, before the
-  slow log code. The Valkey probe for step 0 is written
-  (build/slowlog-probe.sh), not yet run.
+  a figure marked measured or estimated. **Answered 2026-12-23, to
+  both (no ruling back yet):** Mimir's shipped code sets no codec
+  and sends whole values, so nothing built depends on chain; the
+  answers are the redesign's 4.2.2. (1) As 4.2.2 was worded (a
+  hash of the summary before and the effects) the summary is not a
+  function of the value alone; mended in the design: the record
+  carries its summary in a fixed field and summary(value) reads it
+  out. (2) Every agreement delta advances it without the value: a
+  delta is the command's settled effects, which state the length
+  they leave; chain answers nothing only for a delta its decoder
+  refuses. So the proposer's summary and length already ride in
+  Mimir's delta, and 0.17.0's check in the accept adds a second
+  decoder, not a new fact: Mimir's way out of the hold is the
+  written argument. (3) A gap the note found, Mimir's to design:
+  merge writes outside agreement must change the summary but reach
+  replicas in different orders, so that part must be order-free
+  (from the merge stamps the record carries), not chained. Until
+  it is designed the written argument is not offered. (4) The
+  figure, ESTIMATED: only agreement writes to values over 4 KiB on
+  a durable node pay; each accept reads, applies and hashes the
+  whole value, about 0.1 ms at 64 KiB, 0.4 ms at 256 KiB, 1.5 to
+  2 ms at 1 MiB on a build server, against the design's 3 us a
+  name; ephemeral writes, locks and counters lose nothing. Dagda's
+  measurement of its keep would replace the estimate.
+  **Recommended to the coordinating session, awaiting its word:**
+  0.3.0 ships applying at every keep on a durable store, its docs
+  state the cost as the store's with its fix, and chain-alone
+  follows once the argument has been read and put to the
+  maintainer. Mimir told Dannan that count-and-go-on-by-apply
+  suits it (a chain_faults() count that fails Mimir's suite).
+  **Owed by Mimir, with the redesign's design text:** the
+  order-free merge part of the summary; then the property test and
+  the fuzz target on the delta decoder. The Valkey probe for step
+  0 is written (build/slowlog-probe.sh), not yet run.
   **Step 0, where it stands (2026-12-23, nothing written yet):**
   read, and not to be read again: a command that runs whole in
   execute_one ends at LatencyRun's destructor (database.cpp about
@@ -1411,6 +1442,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-23, a key's summary is carried in the record, in a fixed
+  field, and read out by summary(value); it is no longer defined only
+  as a chain over history (Mimir, on the finding in Dannan's chain
+  note).** Reason: a store fills a whole value's summary itself and
+  acceptors compare summaries, so a replica that took a name whole
+  must hold the same summary as one that took the deltas, or every
+  later delta is asked for whole at one of them. Agreement deltas
+  still advance it at the cost of the delta. Open: merge writes
+  outside agreement need an order-free part, not yet designed.
 - **2026-12-23, `admin.step_up` is the acr list the marked routes accept
   plus a max_age, and its default is Lugh's step-up acr and
   `urn:dannan:acr:password`, max_age 300 s (the coordinating session,
