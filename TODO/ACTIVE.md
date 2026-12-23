@@ -50,6 +50,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   time. Then three nodes. Then the design (build/designs/), to the
   maintainer before any code. The gate: equal or beat Valkey 8 on the
   same hardware (Decisions, 2026-12-23).
+  The physics, measured 2026-12-23 (build/gate-results/2026-12-23-physics):
+  -c 50 -P 1 at 75,000/s means a reply within about 0.67 ms. The main
+  (wifi) network's round trip is 1.3 ms at best, 2 to 13 ms on average, so
+  the cluster's own traffic must run on eth0 (0.2 to 0.3 ms idle, 1.7 to
+  3.2 ms spikes under load). A synchronous 4 KiB flush on the NVMe disks
+  costs 0.7 to 1.9 ms, so a flush per commit cannot meet the gate either.
+  The coordinating session's three conditions: show with numbers whether
+  throughput comes from many clients' writes sharing one round or from
+  pipelined rounds; if no design meets the gate with a durable majority
+  acknowledgement per write, the weaker acknowledgement is the maintainer's
+  decision, brought to him with the numbers, never chosen here; the firm
+  ask to Dannan (a batched, log-shaped change for 0.17.0, already flagged)
+  comes with the measurement.
 - **Parked: 6a, the settings reader,** uncommitted in build/wt-durable
   (tools/mimir_node.cpp on dannan::config::node_config, retired names
   refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
