@@ -2289,3 +2289,18 @@ ran, 491 passed, 34 skipped (Differential, no Valkey), 0 failed.
 - GitHub CI (b571f47 on develop): check and the release suite on Debian 13
   arm64. First run green: check passed; 524 ran, 490 passed, 34
   Differential skipped, 0 failed.
+
+## 2026-12-23: a notice too large for its record no longer strands a replica
+
+M4's three-at-once run left node-b and node-c at 8203 and node-a at 9002 on
+one counter, for good. A commit notice carries the record only up to 64 KiB;
+one without it changed nothing on the receiver, so its view stayed old until
+a later notice carried a record. The counter's applied ledger (about 60 bytes
+an operation, held to Dannan's deadline before 0316fc5) is the likely way a
+small value passed 64 KiB: arithmetic, not measured. b1507e1 (feature/
+durable-store): such a notice holds the key strict on the replica until a
+value at least as new is seen. Test ClusterDatabase.
+ARecordTooLargeForItsNoticeIsStillReadOnEveryNode: red on node-c (neither
+replica reached the value in 5 s each; a first version with a value of one
+repeated byte passed, being compressed under the limit by DUMP), then the
+whole suite green: format-ok, 576 run, 542 passed, 0 failed, 13 disabled.

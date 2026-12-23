@@ -32,7 +32,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   says when it lands.
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at 0316fc5, toward
+  read 0.2.3). Current work is feature/durable-store at b1507e1, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
@@ -62,13 +62,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      three at once many keys 436/467/527, one key 83/93 (node-b starved: 4
      writes, then the deadline; Dannan's fairness, 0.16.0). Findings: the
      views disagreed after the load (node-a 9002, node-b and node-c 8203,
-     after 60 s), to reproduce in the sim; the baseline's logs were lost
+     after 60 s): a notice over 64 KiB carried no record and left its
+     replicas stale for good; fixed in b1507e1 (below). The baseline's logs were lost
      (rsync without -r, fixed). Asked for one more window: the baseline
      again and a 3b image (0316fc5). Then section 7's measurement.
      Set node-a, node-b, node-c; images mimir-dev:bench (cd5d06a) and
      mimir-dev:bench-33 (2c17fe5) on all three; build/m4/m4.sh takes the
      image and the output name. The 3b image (build/m4/image3b.sh, built
-     on node-c and copied to the others) waits on node-c's cores.
+     on node-c and copied to the others) is on all three; the rerun wants
+     an image with b1507e1 too, and the coordinating session's window.
   5. The many-keys rate profiled with perf on a Pi, once; where the time
      goes is reported, not fixed.
 - **Owed:** 0.2.3's gate log recounted per block on node-a, a
