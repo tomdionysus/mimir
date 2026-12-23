@@ -360,7 +360,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   base whole, applies the delta and summarises the whole result, for
   every value over 4 KiB.** So on a durable node an accept of a delta
   costs a disk read and a hash of the value. The fix is in two layers,
-  agreed with Dagda and sent to Dannan for its 0.17.0 design and to
+  agreed with Dagda and ruled into Dannan 0.16.0, design first
+  (Decisions, 2026-12-23), told to
   the coordinating session (the capability principle): Dannan's Codec
   gains an optional chain(summary, length, delta) giving the new
   summary and length or nothing, whose answer must be exactly what
@@ -973,16 +974,53 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   CONFIG GET) with the text byte for byte, the redaction list, the
   handlers over them, red first, on feature/admin-api.** The
   worktree is build/wt-admin (feature/admin-api at ef4954f, nothing
-  written or pushed yet; `basemind scan` was run in it). **Found
-  reading the code, told to nobody yet (tell the coordinating
-  session before mending): SLOWLOG is a stub** (GET empty, LEN 0;
-  nothing kept) **and INFO lacks commandstats,
-  total_commands_processed, ops a second and used_memory**; both are
-  Mimir's own gaps against Valkey and the routes need them. ACL and
+  written or pushed yet; `basemind scan` was run in it). **Step 0
+  cleared 2026-12-23 (the coordinating session, told the findings):
+  SLOWLOG is a stub** (GET empty, LEN 0; nothing kept) **and INFO
+  lacks commandstats, total_commands_processed, ops a second,
+  total_connections_received and used_memory**; both Mimir's own
+  gaps against Valkey, both mended as step 0, red first. Its three
+  conditions: (1) the slow log and the counters are per node, in
+  memory and bounded, and the API and the docs say so in those
+  words (SLOWLOG GET on a node is that node's commands, as in
+  Valkey Cluster; no figure pretends to be the cluster's);
+  (2) redaction is tested from the command table, not a hand list:
+  a test that fails when a command marked as taking a secret is
+  added without its redaction, covering CONFIG SET of the
+  requirepass and masterauth forms and whatever carries Dannan's
+  `admin.users` forms; (3) time only from the injected time source
+  and wall clock, instantaneous_ops_per_sec tested by stepping;
+  used_memory says exactly what it measures, no invented number.
+  Read so far for it: MONITOR already redacts through
+  `redacted(args, i)` in database.cpp (just above
+  Database::feed_monitors at about line 756), a function over the
+  arguments, so the slow log shares it and condition 2 becomes a
+  mark in the command table that it is checked against;
+  command_server_test.cpp has a TickingTime clock (each reading a
+  tick later) that the LATENCY HISTOGRAM test passes as
+  settings.time, the way to give a command a known duration.
+  ACL and
   CONFIG are typed already; INFO (connection.cpp `info`) and CLIENT
   LIST (`client_line`) need a model and a renderer; a command's run
   is timed at LatencyRun in Database::execute_one, where the slow
-  log and commandstats hang. Some CONFIG SET names are the cluster's
+  log and commandstats hang.
+  **Dannan, ahead of its full review (2026-12-23, at its develop
+  eb23c577):** the kit's password sign-on reads `admin.users` from
+  the node's config, each an Argon2id PHC string, a secret for the
+  redaction walk and CONFIG GET, and `admin.verifier` gains a third
+  kind (its note: ../dannan/build/designs/admin-password-sign-on.md);
+  ApiOptions has stream_idle, stream_total and stream_queue_bytes
+  and no count of streams, so `admin.streams_per_subject` and
+  `admin.streams` are Mimir's own options until the kit has them
+  (Dannan will say); the two-certificate listener is
+  listen::CertificatePaths chain and key (ML-DSA or SLH-DSA) with
+  classical_chain and classical_key (the ECDSA pair) under
+  ClassicalTls::certificate, a named Relaxation that warns each
+  handshake, and the config key names are Mimir's to choose;
+  `<service>:admin` including the other scopes lands in the kit
+  (fix/admin-scope-includes) after its gate of four: Mimir writes
+  none. Owed by Dannan with the review: what changed in
+  dannan/admin since efd28c4f that a host must adopt. Some CONFIG SET names are the cluster's
   by agreement (Database::cluster_setting), so the config route's
   reach is per setting. Detail and the intended slow log shape: the
   note's last section. First code: the slow log, tests red first in
@@ -1290,6 +1328,33 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-23, the Codec chain call is Dannan 0.16.0's, design first
+  (the maintainer, "0.16.0, but design first", relayed by Dannan).** It
+  lands in 0.16.0 on its own, after a design note the coordinating
+  session has read, answering what a store that has not applied answers
+  to prepare and adoption, and need_whole when chain refuses. Dannan
+  sends the note to Mimir and Dagda once its gate of four is running.
+  It replaces "asked of Dannan for 0.17.0". Mimir's property test and
+  fuzz target for the chained summary follow that note.
+- **2026-12-23, the slow log and INFO's counters are built now, as
+  admin step 0 (the coordinating session's yes, with three conditions:
+  per node and said so, redaction checked against the command table,
+  injected time only).** Reason: both are Mimir's own gaps against
+  Valkey 8 (the capability principle), and the admin API ruled into
+  0.3.0 would show empty figures without them. The slow log's duration
+  is the time the command's code ran on this node (what LATENCY
+  HISTOGRAM times); time waiting on agreement is not counted, as Valkey
+  leaves out blocked time, and is a separate measure for the API.
+- **2026-12-23, Mimir's answers to Dagda's large-object draft 1** (in
+  "Resume here"): no bound in Dagda on "nowhere"; every command keeps
+  hold, write, retain, commit, drop; Mimir computes no Dagda id. The
+  coordinating session holds draft 2 to saying that it replaces the
+  maintainer's rulings 1 and 3 of 2026-12-15 on Mimir's lease proposal
+  (his to confirm) and to the ephemeral queue giving backpressure and
+  falling to disk; the error-on-read consequence goes in its question
+  to him. Reason for agreeing to the replacement: a hold frees only a
+  copy nothing ever named, and a Mimir upload cannot outlive its
+  connection.
 - **2026-12-23, the admin API and plugin ship in 0.3.0 (the maintainer,
   "In 0.3.0", in the coordinating session's question round, relayed by
   it; it supersedes "after 0.3.0" of 2026-12-13 and the entry below).**
