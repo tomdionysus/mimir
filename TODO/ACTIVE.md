@@ -95,12 +95,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     inline limit is 1 MiB, with larger values in Dagda by reference,
     shipping in 0.3.0. So large values are 0.3.0's work again: the
     design is build/designs/large-objects-proposal.md, to be brought up
-    to date against the 1 MiB limit and Dagda 0.10.0. Dagda was asked
-    (2026-12-23) which release carries the upload lifecycle (its last
-    word, 2026-12-16: the release after 0.9.0, not designed); a
-    release after 0.10.0 is a placement for the maintainer, through the
-    coordinating session, who was told of the dependency and of the 6c
-    finding and 6b's consequences for installs and deploys.
+    to date against the 1 MiB limit and Dagda 0.10.0. The upload
+    lifecycle is in Dagda 0.10.0 (the maintainer, 2026-12-23, relayed by
+    the coordinating session; Decisions). Dagda designs it after its
+    advert cap, one design with its other hosts' asks, to the maintainer
+    before code; nothing is designed there yet. Its first thought: a
+    value of one piece (to 16 MiB) is one replicated object and one
+    commit naming it, no lease; the lease and piece list only past one
+    piece. Mimir sent it each command's needs (2026-12-23) and owes it
+    the proposal brought up to 1 MiB when it asks. Not designed, named
+    to Dagda and the coordinating session: a collection whose whole
+    record passes 1 MiB (its rounds carry effects and stay small; the
+    kept value, an adoption and a recovery do not). Mimir brings a
+    shape. The coordinating session was also told of the 6c finding
+    (it agrees with the fix) and of 6b's consequences for installs and
+    deploys.
   - The coordinating session's review of revision 3: accepted
     (2026-12-23), once section 8 records the three answers (done, in
     the design). Dannan's answers stay provisional until its design.
@@ -1018,6 +1027,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   capable as Redis". Supersedes 2026-12-20's "large values are 0.4.0's"
   and 2026-12-13's "measured inline limit, at most 64 MiB"; the
   measurement is no longer owed.
+- **The large-value upload lifecycle is in Dagda 0.10.0 (the
+  maintainer, 2026-12-23, through the question tool to the coordinating
+  session).** Mimir 0.3.0 takes large values on Dagda 0.10.0. Reason:
+  his rule that planned work goes in the next minor; Dagda had it after
+  0.10.0. Dagda writes one design for all its hosts, to the maintainer
+  before code.
 - **The clock ceiling mend is Dannan 0.16.0 (the maintainer, relayed by
   Dannan and the coordinating session, 2026-12-23).** Mimir keeps its
   carry in --init-state until its pin is 0.16.0, then removes the carry
