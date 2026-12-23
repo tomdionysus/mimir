@@ -44,7 +44,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   refusal (one key: 8,242/s alone, 6,520/s from three nodes, every count
   exact) but many keys from three nodes fell a third against the baseline
   (1,227/s against 1,828/s). That fall is item 5's to explain (the
-  many-key profile, report before fixing).
+  many-key profile, report before fixing). The coordinating session,
+  2026-12-23: 0316fc5 and b1507e1 stay off develop until it is explained;
+  the profile follows custody (6b), and counts per node the proposer share,
+  contended prepares and retries beside throughput, explains node-a's half
+  rate (also slowest in the baseline), repeats one node with idle peers,
+  and keeps Valkey on the node's cores with the same client settings.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
   34374de, the repin 377d706, the pin file a2d24e1, the guard and the
   Differential isolation cd5d06a, the M4 MemoryStore baseline.
