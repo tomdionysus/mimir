@@ -35,16 +35,26 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   read 0.2.3). Current work is feature/durable-store at a458c35, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
-- **In progress 2026-12-23:** item 6a, mimir-node on Dannan's settings
-  reader: tests written (mimir/test/client/node_settings_test.cpp, the
-  client cluster on the new flags); tools/mimir_node.cpp now reads every
-  cluster.* setting but genesis and shards through dannan::config
-  (node_config, node_revocations), keeps 16379 as its cluster port, and
-  refuses the four retired names naming the new. Uncommitted in
-  build/wt-durable. Next: the red run (the unchanged source is kept in
-  build/settings-red/), then green and the format check, commit and push;
-  then tools/differential.sh, packaging/config.yaml, the manual page and
-  docs on the new names. Then 6b (custody), then the many-key profile.
+- **In progress 2026-12-23: the write-path rethink, first.** The
+  maintainer, asked about the one-key rate and the order (verbatim): "No, if
+  it's that shit you need to rethink your architecture." Ahead of 6a, 6b
+  and 6c. The coordinating session's condition: start from measurement.
+  Break one write's time down (proposer, round trips, acceptor keep, Dannan's
+  register, apply) on one node with idle peers, then three, against Valkey's
+  about 75,000/s, saying which share is Mimir's and which Dannan's or
+  Dagda's. A cost in Dannan's per-name round changes Dannan's 0.17.0 plan:
+  tell the coordinating session early. Step 1: perf on a lone node
+  (bench-3b image, MemoryStore, INCR -c 50 -P 1 -r 100000; one node and no
+  peers already gives only about 1,600/s, so the cost is CPU or a wait in
+  the node, not the network), split by library, plus CPU use against wall
+  time. Then three nodes. Then the design (build/designs/), to the
+  maintainer before any code.
+- **Parked: 6a, the settings reader,** uncommitted in build/wt-durable
+  (tools/mimir_node.cpp on dannan::config::node_config, retired names
+  refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
+  config, README and the manual page on the new names). Red run not yet
+  done (unchanged source kept in build/settings-red/, with
+  dev16-client.sh, copied to node-c's d16).
 - **New consumer (the maintainer, 2026-12-23: "It should be Mimir"):**
   AthenaSIP's quickstart datastore moves from Redis to Mimir. Its blockers,
   in 0.3.0's list as AthenaSIP's, each told to it as it lands: persistence
@@ -763,6 +773,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **The write path is rethought before anything else (the maintainer,
+  2026-12-23, verbatim: "No, if it's that shit you need to rethink your
+  architecture").** Reason: one key at about 8,000/s (a tenth of Valkey) and
+  1,600/s over many keys on one node is not a database; tuning the
+  register-per-key path is not enough. The design starts from a measured
+  breakdown (the coordinating session's condition) and goes to the
+  maintainer before code. 6a to 6c wait behind it.
 
 - **2026-12-23, the maintainer: a node that keeps state needs key custody.**
   DurableStore seals only under the node-local key (Dagda's one rule), from
