@@ -32,9 +32,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at b1507e1, toward
+  read 0.2.3). Current work is feature/durable-store at a458c35, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
+- **In progress 2026-12-23:** the M4 rerun on node-a, node-b and node-c,
+  3 cores each: the baseline (mimir-dev:bench), then bench-3b (0316fc5 with
+  b1507e1), results to build/gate-results/2026-12-23-m4-{base,3b}. Then
+  item 6a, mimir-node on Dannan's settings reader, tests first.
 - **Landed (COMPLETED):** onto Registers 2b2cd42, the read-only EXEC fix
   34374de, the repin 377d706, the pin file a2d24e1, the guard and the
   Differential isolation cd5d06a, the M4 MemoryStore baseline.
@@ -155,7 +159,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     otherwise.
 - **M3 above 256 shards (Decisions, 2026-12-16):** FLUSHALL, FLUSHDB and
   SWAPDB are refused there in 0.3.0 with a clear error, and the docs say so.
-  Dannan is asked to raise its part count in a later release.
+  Dannan lifts its 256-part cap per transaction in 0.17.0 (piece registers,
+  record format 2 behind an advert; a shared ask with Kvasir, the
+  coordinating session, 2026-12-23); the refusal stands until then, and its
+  text names Dannan 0.17.0 as the fix.
 - **With M2, not before:** when scripts widen onto undeclared keys, the docs
   state in the same change, as a known gap against Redis, that such a script
   can starve under contention until Dannan 0.17.0 widens in place. Today's
