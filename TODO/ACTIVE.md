@@ -260,11 +260,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
        or made by --init-state and never started); the sim's Host
        takes the same flag (sim_cluster.h line 87 has it as
        !_started[i]). A new node has nothing to fill, as today.
-     - To check before writing: that Database's on_committed keeps
-       the newer version when a commit notice and the fill cross
-       (mimir/command/database.cpp), what Reduce Agreement::read
-       wants (see how Registers calls it), and what the view says for
-       KEYS and DBSIZE while not whole (LOADING).
+     - Checked, 2026-12-23: a fill that crosses a commit notice is
+       safe, Database::install_locked keeps the newer version
+       (version <= known is dropped). Reduce is
+       function<Reduced(const NameState& base, span<const NameState>
+       answers)>, and its default is the base's value, which is what
+       a read wants.
+     - To check before writing: how Registers passes Reduce and
+       version to Agreement::read for one name (copy it for several),
+       and what the view says for KEYS and DBSIZE while not whole
+       (LOADING, by Database::view_whole_locked).
+     - Tests that call recover: cluster_sim_test.cpp 118,
+       sim_cluster.h 65, cluster_space_test.cpp (eight); all on a
+       store that is not ready, so the old path keeps its tests.
      It costs a strict read of every key at every restart (design
      section 9). Asked of Dannan (2026-12-23): whether a decided mark
      can be kept with the state, so a ready store fills its view with
