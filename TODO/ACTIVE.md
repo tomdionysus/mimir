@@ -252,7 +252,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      - Not catch_up, because it writes accepted = the read's ballot
        over whatever the store holds: right for a store that abstains,
        wrong for one that votes (an accept taken between the read and
-       the install would be lost). Dannan told 2026-12-23, with two
+       the install would be lost). Dannan confirmed the reading
+       against its develop (2026-12-23): the install runs outside the
+       queue its acceptor's prepare and accept go through, and is
+       sound only because the store abstains; it adds that line to
+       catch_up's contract with 0.16.0's docs, and calls
+       Agreement::read the right choice meanwhile. Told with two
        questions: what a read of many names does when their values
        pass what a round carries, and whether an identity change over
        an absent name leaves state at the acceptors.
