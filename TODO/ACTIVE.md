@@ -82,7 +82,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      gives the parts: FileSystem and a directory per space, the key from
      StorageKey::require_node_local(identity), the domain, two executors
      (disk on a thread of its own), a logger, the root's Suite; fresh only
-     when founding; recover() catches a store up.
+     when founding; recover() catches a store up. The probe built clean and
+     is installed on node-c at /root/mimir-work/d16/dagda-install (source
+     d16/dagda, build d16/dagda-build). Steps, in tools/mimir_node.cpp (the
+     root) where MemoryStore is made: an asio::thread_pool disk{1} declared
+     before the store and joined after it; the directory
+     state_path/"agree"/<space>; the key make_shared<const StorageKey>(
+     StorageKey::require_node_local(node->context().identity())); domain
+     dagda::domain::domain_v1 (Dagda's example); options.fresh = fresh;
+     completions on node->context().time().executor(). CMake: find_package
+     (dagda) and link, dev16-run.sh's prefix gains /t/dagda-install. Tests
+     first: the whole-cluster restart tests in the main tree's uncommitted
+     mimir/test/cluster_persistence_test.cpp, brought over and seen red on
+     MemoryStore.
 - **Owed:** 0.2.3's gate log recounted per block on node-a, a
   three-way comparison with 0.2.2 and cd5d06a, with the reason for any
   category that differs.
