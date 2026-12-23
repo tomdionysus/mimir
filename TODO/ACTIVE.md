@@ -1047,11 +1047,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   2 ms at 1 MiB on a build server, against the design's 3 us a
   name; ephemeral writes, locks and counters lose nothing. Dagda's
   measurement of its keep would replace the estimate.
-  **Recommended to the coordinating session, awaiting its word:**
-  0.3.0 ships applying at every keep on a durable store, its docs
-  state the cost as the store's with its fix, and chain-alone
-  follows once the argument has been read and put to the
-  maintainer. Mimir told Dannan that count-and-go-on-by-apply
+  **Ruled by the coordinating session the same night (see
+  Decisions):** 0.3.0 applies at every keep on a durable store, no
+  chain-alone; chain-alone follows the written argument. Mimir told Dannan that count-and-go-on-by-apply
   suits it (a chain_faults() count that fails Mimir's suite).
   **Owed by Mimir, with the redesign's design text:** the
   order-free merge part of the summary; then the property test and
@@ -1442,6 +1440,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-23, Mimir 0.3.0 applies at every keep on a durable store; no
+  delta is kept on the codec's chain answer alone (the coordinating
+  session, on Mimir's recommendation; it tells the maintainer the
+  outline).** Reason: the maintainer's ruling on Dagda's split
+  ("accept the loss - no"): a quorum that kept a delta on chain alone
+  and cannot make the value holds the committed value nowhere. The
+  docs state the cost as the store's, with Mimir's figures marked
+  estimated until Dagda's measurement replaces them, and name the
+  fix. Chain-alone follows only when the argument (the summary carried
+  in the record, the order-free part for merge writes, the property
+  test, the fuzz target) has been read by the coordinating session and
+  put to the maintainer; Dannan 0.17.0's check in the accept is not
+  Mimir's route out. Against the capability rule: hundreds of
+  agreement writes a second to one large durable key is a limit the
+  maintainer must see, so it goes to him with the 4.2.2 redesign when
+  that is brought for approval, in a line of its own with the numbers.
 - **2026-12-23, a key's summary is carried in the record, in a fixed
   field, and read out by summary(value); it is no longer defined only
   as a chain over history (Mimir, on the finding in Dannan's chain
