@@ -35,6 +35,14 @@ set(MIMIR_DANNAN_VERSION "0.16.0" CACHE STRING "The Dannan release Mimir is buil
 # other. Empty once Mimir builds against a released Dannan.
 set(MIMIR_DANNAN_COMMIT "efd28c4f4f295a4c103c04b775402a45914468a6" CACHE STRING "The unreleased Dannan commit Mimir is built against, if any")
 find_package(dannan ${MIMIR_DANNAN_VERSION} CONFIG REQUIRED)
+# Dagda, the store: its DurableStore keeps the acceptors' state on disk, made
+# in mimir-node's composition root alone. The first Dagda on Dannan 0.16.0 is
+# 0.10.0, unreleased; until then, Dagda's develop at the commit below, built
+# against the Dannan above, for integration with stores that are thrown away
+# (it does not yet keep 0.16.0's slot floors across a restart).
+set(MIMIR_DAGDA_VERSION "0.8.6" CACHE STRING "The Dagda release Mimir is built against")
+set(MIMIR_DAGDA_COMMIT "087326d6f76d0816b0ed9e7571de0cb1d3651181" CACHE STRING "The unreleased Dagda commit Mimir is built against, if any")
+find_package(dagda ${MIMIR_DAGDA_VERSION} CONFIG REQUIRED)
 # Boost is the one Dannan was built with, exactly (1.92.0, from
 # dannan-boost1.92-dev): its types cross Dannan's interface. Dannan's config
 # has found it already; this names it for Mimir's own use of Asio.
