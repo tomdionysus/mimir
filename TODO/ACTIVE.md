@@ -26,10 +26,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   to v2: a 0.8.x node cannot read what 0.9.0 wraps, so the move stops the
   whole cluster and cannot be undone); the v20 layout and the P0 collection
   fix (claims naming their space) are 0.10.0, a second one-way move. 0.3.0's
-  upgrading notes must say so. Mimir 0.3.0 still ships on Dagda 0.9.0.
-  Dagda sends DurableStore's constructor and options after its rebase; its
-  durable AcceptorStore is brought ahead of v20, and the coordinating session
-  says when it lands.
+  upgrading notes must say so. The ruling says 0.3.0 ships on Dagda 0.9.0,
+  but Mimir is on Dannan 0.16.0 and 0.9.0 is on 0.15.0: the first Dagda on
+  0.16.0 is 0.10.0 (Dagda, 2026-12-23). Which way to go is the coordinating
+  session's (asked; item 6). DurableStore's constructor is known (item 6) and
+  its develop builds clean against Mimir's pin, for throwaway stores only.
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
   read 0.2.3). Current work is feature/durable-store at b1507e1, toward
