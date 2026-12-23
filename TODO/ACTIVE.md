@@ -35,36 +35,45 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   read 0.2.3). Current work is feature/durable-store at a458c35, toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
-- **In progress 2026-12-23: the write-path rethink, first.** The
-  maintainer, asked about the one-key rate and the order (verbatim): "No, if
-  it's that shit you need to rethink your architecture." Ahead of 6a, 6b
-  and 6c. The coordinating session's condition: start from measurement.
-  Break one write's time down (proposer, round trips, acceptor keep, Dannan's
-  register, apply) on one node with idle peers, then three, against Valkey's
-  about 75,000/s, saying which share is Mimir's and which Dannan's or
-  Dagda's. A cost in Dannan's per-name round changes Dannan's 0.17.0 plan:
-  tell the coordinating session early. Step 1: perf on a lone node
-  (bench-3b image, MemoryStore, INCR -c 50 -P 1 -r 100000; one node and no
-  peers already gives only about 1,600/s, so the cost is CPU or a wait in
-  the node, not the network), split by library, plus CPU use against wall
-  time. Then three nodes. Then the design (build/designs/), to the
-  maintainer before any code. The gate: equal or beat Valkey 8 on the
-  same hardware (Decisions, 2026-12-23).
-  The gate by mode (Decisions): ephemeral equals or beats Valkey's
-  defaults; durable is compared with Valkey's appendfsync always.
-  The physics, measured 2026-12-23 (build/gate-results/2026-12-23-physics):
-  -c 50 -P 1 at 75,000/s means a reply within about 0.67 ms. The main
-  (wifi) network's round trip is 1.3 ms at best, 2 to 13 ms on average, so
-  the cluster's own traffic must run on eth0 (0.2 to 0.3 ms idle, 1.7 to
-  3.2 ms spikes under load). A synchronous 4 KiB flush on the NVMe disks
-  costs 0.7 to 1.9 ms, so a flush per commit cannot meet the gate either.
-  The coordinating session's three conditions: show with numbers whether
-  throughput comes from many clients' writes sharing one round or from
-  pipelined rounds; if no design meets the gate with a durable majority
-  acknowledgement per write, the weaker acknowledgement is the maintainer's
-  decision, brought to him with the numbers, never chosen here; the firm
-  ask to Dannan (a batched, log-shaped change for 0.17.0, already flagged)
-  comes with the measurement.
+- **In progress 2026-12-23: the write-path rethink, first** (the
+  maintainer: "No, if it's that shit you need to rethink your
+  architecture."), ahead of 6a to 6c. Design first, then code (Decisions).
+  - Gate (Decisions): ephemeral equals or beats Valkey 8's defaults on the
+    same hardware and client settings; durable is compared with Valkey's
+    appendfsync always, slower only by the flush.
+  - Measured (build/gate-results/2026-12-23-physics and -prof1/SUMMARY.md):
+    eth0 round trip 0.2 to 0.3 ms idle, 0.25 to 0.66 ms average under
+    others' load, wifi 1.3 ms at best (cluster traffic goes on eth0); a
+    synchronous 4 KiB flush 0.7 to 1.9 ms. A lone node, no peers: 5,726/s
+    many keys, 9,815/s one key, against Valkey's 69,711 and 80,451
+    (everysec 64,185 and 61,463; always 27,663 and 20,762). CPU a write:
+    130 to 267 us against Valkey's 14; malloc/free/memcpy 25 to 43% of
+    samples, Dannan 12%, Mimir 10 to 11%. The code trace is
+    build/prof/trace-2026-12-23.md.
+  - Found while starting the design: the maintainer's rulings already
+    hold the fast path. Rulings 2, 7 and 24: a merging write (plain SET,
+    HSET, SADD, pushes; INCR where configured, ruling 3) at `ephemeral` is
+    "written to memory, acknowledged at once" and sent to peers in batches;
+    `decided` is a majority in memory; an agreement command (SET NX, pops,
+    scripts, INCR by default) always takes its majority round (ruling 23).
+    The merge class is stage 4 and is not built: today every write goes
+    through agreement, which is why even SET costs a round. So the
+    coordinating session's default (an ephemeral reply waits for a majority
+    in memory) is ruling 24's `decided`, not `ephemeral`: the rulings
+    stand, and it is told.
+  - Next, in order: (1) write build/designs/write-path-rethink.md: the
+    merge class brought forward as the Redis-speed path (apply on one
+    keyspace thread, answer, batch to peers), the agreement path made lean
+    (operations not whole values, one round carrying many keys, no
+    per-write strand, timer or copies; the ask to Dannan), threads, and the
+    -c 50 -P 1 bound for agreement commands (50 / round trip); (2) to the
+    coordinating session and Dannan for review; (3) to the maintainer
+    through the question tool, with the open choices: whether the gate
+    covers agreement commands at -P 1, and INCR's default class; (4) step
+    2, build/prof/prof3.sh on three build servers claimed whole, in the
+    window the coordinating session reserves by board note (start within
+    minutes, about 25 min, release at once); (5) code, each change with a
+    measured before and after in CPU per write on one claimed node.
 - **Parked: 6a, the settings reader,** uncommitted in build/wt-durable
   (tools/mimir_node.cpp on dannan::config::node_config, retired names
   refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
@@ -809,27 +818,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   commit has a physical cost (0.7 to 1.9 ms on the build servers' NVMe);
   ephemeral mode has none, so anything slower there is Mimir's or Dannan's
   overhead. Still to settle with numbers: whether ephemeral mode's reply
-  waits for a majority holding the write in memory (one eth0 round trip,
-  about 0.25 ms) or not. The coordinating session's default, adopted: it
-  waits (without it, losing one node loses acknowledged writes, against "any
-  node may disappear"); only if the profile shows that round cannot reach
-  the gate at its real cost does it go to the maintainer, with the numbers.
-  Margins use eth0's loaded average (0.66 ms worst pair, a -c 50 -P 1 bound
-  of about 75,700/s, Valkey's own figure, leaving no room for CPU), not its
-  best case.
-  Step 1 done 2026-12-23 (build/gate-results/2026-12-23-prof1/SUMMARY.md):
-  a lone node with no peers does 5,726/s (many keys) and 9,815/s (one key)
-  against Valkey's 69,711 and 80,451 (everysec 64,185 and 61,463; always
-  27,663 and 20,762); CPU-bound at 130 to 267 us of CPU a write against
-  Valkey's 14; malloc/free/memcpy 25 to 43% of samples, Dannan 12% (many
-  keys), Mimir 10 to 11%. The first wall is CPU per write, before the
-  network.
-  Runs: build/prof/prof1.sh (lone node, perf, and Valkey's three modes) on
-  one whole build server, queued; build/prof/prof3.sh (three nodes claimed
-  whole, perf on node-c with idle peers, eth0 round trips under load,
-  Valkey's three modes) in a window the coordinating session reserves by a
-  board note and announces; start it within minutes, about 25 min, release
-  all three at once. The board's all-of wait comes in its 0.8.0.
+  waits for a majority holding the write in memory: settled by the
+  existing rulings, not by a new default. Ruling 24 names the levels:
+  `ephemeral` answers at once, `decided` waits for a majority in memory.
+  (The coordinating session's default, first adopted here, was `decided`
+  under another name; corrected the same day.) Margins use eth0's loaded
+  average (0.66 ms worst pair), not its best case.
 
 - **The performance gate is a standard Redis server (the maintainer,
   2026-12-23, verbatim: "The performance needs to equal or exceed a standard
