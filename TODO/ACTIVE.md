@@ -56,12 +56,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      thousands-a-second test is DISABLED_ until Dannan's fair contended
      rounds (placed in Dannan 0.16.0 by the coordinating session); enable
      it on that pin.
-  4. In progress (2026-12-23): the window is open; node-b (saturn) held,
-     3 cores, name m4-b; node-a queued (m4-a), then node-c (m4-c). The
-     board keeps one wait per session, so queue one machine at a time.
-     build/m4/m4.sh fixed (its image references had lost their space).
-     Run `m4.sh mimir-dev:bench 2026-12-23-m4-base`, then
-     `m4.sh mimir-dev:bench-33 2026-12-23-m4-33`, release all three.
+  4. Ran 2026-12-23 (build/gate-results/2026-12-23-m4-33): the 1,024
+     refusal is gone (3.3: 3,000 of 3,000 on one key, 368/s; the baseline
+     194). 3.3, requests a second: one node many keys 1,815, one key 368;
+     three at once many keys 436/467/527, one key 83/93 (node-b starved: 4
+     writes, then the deadline; Dannan's fairness, 0.16.0). Findings: the
+     views disagreed after the load (node-a 9002, node-b and node-c 8203,
+     after 60 s), to reproduce in the sim; the baseline's logs were lost
+     (rsync without -r, fixed). Asked for one more window: the baseline
+     again and a 3b image (0316fc5). Then section 7's measurement.
      The M4 rerun, which must show that 3,000 INCRs on one key never meet
      the 1,024 refusal; then section 7's measurement as far as it can run
      without DurableStore (MemoryStore until Dagda's lands). Set: node-a,
