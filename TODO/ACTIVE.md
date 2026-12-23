@@ -67,13 +67,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   - Reviews: the coordinating session has reviewed it (shape agreed; its
     three changes are in revision 2: the release, the unsent run with no
     peer reachable, the operation's non-deterministic inputs with a red
-    test). Dannan's session reads sections 4.2 and 6 after its 0.16.0 is
-    out (the maintainer's standing order there) and will answer (a) to
-    (e), with a per-write CPU budget measured as ours was.
-  - Open with the maintainer: what a node does when no peer replica is
-    reachable and `ephemeral` writes pile up on it alone (design 8.5;
-    recommended: keep answering, as Valkey's default, with an optional
-    bound that refuses).
+    test). Dannan's session is to answer (a) to (e) of sections 4.2 and 6,
+    with a per-write CPU budget measured as ours was.
+  - Also answered 2026-12-23 (Decisions): a node cut off from every peer
+    replica keeps answering `ephemeral` writes, with the exposure in INFO
+    and an optional bound that refuses; and Dannan's session reviews the
+    design now, as the maintainer's exception to its 0.16.0-only order,
+    passed on through the coordinating session.
   - Next, in order: (1) step 2, build/prof/prof3.sh on three build
     servers claimed whole, in the window the coordinating session
     reserves by board note (start within minutes, about 25 min, release
@@ -805,6 +805,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **A cut-off node keeps answering; Dannan reviews now (the maintainer,
+  2026-12-23, through the question tool).** (1) "Keep answering": a node
+  that can reach no other replica goes on taking `ephemeral` writes, on
+  both sides of a split, merged when it heals; what is on that node only
+  (bytes and age) is reported in INFO, and an operator may set a bound,
+  off by default, past which such writes are refused with a named error.
+  Reason: Redis's own default (min-replicas-to-write 0) and the one rule.
+  (2) "Dannan reviews now": Dannan's session reads and answers the design
+  request now, an exception to its 0.16.0-only order, since 0.3.0 waits
+  on Dannan's batched round. Passed on through the coordinating session.
 
 - **The write-path design: the maintainer's four answers (2026-12-23,
   through the question tool).** (1) "Wait for reviews": no code until the
