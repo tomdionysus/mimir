@@ -219,7 +219,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the coordinating session for the maintainer's yes and will say the
   version. Until that version is the pin, --init-state's carry and its
   test stay; when it is, the carry comes out of mimir-node (stack rule
-  3) and the test stays as it is.
+  3) and the test stays as it is. **Landed on Dannan develop
+  2026-12-23 at 43958c3e** (load() and `dannan-custody ceiling` take
+  the larger): the carry comes out at the repin, whose pin must hold
+  43958c3e or later (the shared prefix is at 5ad4c7ea, before it;
+  Dagda rebuilds its prefix after each Dannan landing). Before
+  0.16.0's tag Dannan still has one gate of four landings.
   6c, the finding (2026-12-23, by reading; told to the coordinating
   session and to Dannan): swapping the store is not the whole of 6c. A
   node that restarts with its DurableStore whole is ready() at once, so
@@ -873,7 +878,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the design note and what needs no cores start now, beside the waits;
   6b, 6c and the redesign keep their place; whether it ships in 0.3.0
   or after stays as ruled (after 0.3.0) until he says otherwise. The
-  coordinating session and Tir Admin are told where it stands.
+  coordinating session and Tir Admin are told where it stands. The
+  design note, draft 1, is build/designs/admin-api.md (scratch): a
+  second HTTPS listener, off unless configured, on dannan::admin (the
+  kit is in the pinned Dannan develop, so the API builds ahead on
+  feature/admin-api off feature/durable-store); scopes, routes,
+  redaction, tests and order are in it. It waits on the coordinating
+  session's reading (ruled: to it first), then Tir Admin and Dannan.
+  Asked: Tir Admin for the library tag, missing components and the
+  registry entry; the coordinating session for Lugh's verifier for
+  the kit's port (the console reaches Mimir only through it), whether
+  a node token may pass step-up routes, and three questions for the
+  maintainer (0.3.0 or after; a key browser; the listener off in a
+  packaged node until a browser certificate is given).
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
