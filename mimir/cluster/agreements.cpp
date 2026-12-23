@@ -73,7 +73,10 @@ Agreements::Agreements(Space& served, agree::Registers& registers, std::chrono::
                                      if (carried && in.remaining()) bytes = in.bytes(notice_record_limit);
                                      in.finish();
                                      if (version.size() != version_size) return dannan::net::Handled::failed(400, "bad_notice", "a version is 40 bytes");
-                                     if (!carried) return dannan::net::Handled::processed();
+                                     if (!carried) {
+                                       hook->behind(db, key, version);
+                                       return dannan::net::Handled::processed();
+                                     }
                                      // A transaction's intent, readable here or not: the view
                                      // keeps what it holds and the key is read strictly.
                                      if (bytes && agree::is_intent(*bytes)) {
@@ -388,6 +391,20 @@ void Agreements::Hook::hold(size_t db, const std::string& key, const std::string
   dannan::contract::Lock lock(mutex);
   auto& held = strict[{key, db}];
   held = std::max(held, version);
+}
+
+void Agreements::Hook::behind(size_t db, const std::string& key, const std::string& version) {
+  // Versions are fixed-length bytes that order as ballots: held one below,
+  // the commit announced itself settles the key.
+  std::string below = version;
+  for (auto at = below.rbegin(); at != below.rend(); ++at) {
+    const bool borrow = *at == '\0';
+    *at = static_cast<char>(static_cast<unsigned char>(*at) - 1);
+    if (!borrow) break;
+  }
+  // No version is below the least: hold at it.
+  if (below > version) below = version;
+  hold(db, key, below);
 }
 
 void Agreements::Hook::settle(size_t db, const std::string& key, const std::string& version) {

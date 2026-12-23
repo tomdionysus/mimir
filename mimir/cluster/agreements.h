@@ -36,7 +36,9 @@
 // ruling 5 allows; the version keeps a late one from undoing a newer commit.
 // A notice or a stored register holding a transaction's intent leaves the
 // key's view as it was (or, from the store, the value the intent kept) and
-// the key is read strictly until a newer value is seen.
+// the key is read strictly until a newer value is seen. A notice too large to
+// carry its record makes the key read strictly there until a value as new is
+// seen, so a healthy replica is never left behind for good.
 namespace mimir::cluster {
 
 // The commit notice's wire type (Dannan's user types start at 512).
@@ -53,8 +55,8 @@ inline constexpr std::chrono::milliseconds recovery_wait = std::chrono::seconds(
 // abstaining before it is said to have failed, and how often it is tried
 // again after that (0.3.0's design, section 8).
 inline constexpr std::chrono::milliseconds store_repair_wait = std::chrono::seconds(60);
-// A record larger than this is not carried by a notice: its replicas stay
-// stale until a later commit's notice is small enough, or a read is strict.
+// A record larger than this is not carried by a notice: its replicas read the
+// key strictly until they have seen a value as new as the notice's.
 inline constexpr size_t notice_record_limit = 64 * 1024;
 
 class Agreements final : public command::Agreements {
@@ -132,11 +134,14 @@ class Agreements final : public command::Agreements {
   struct Hook {
     dannan::contract::Mutex mutex;
     Committed committed DANNAN_GUARDED_BY(mutex);
-    // The keys found holding a transaction's intent, by key then database,
-    // with the intent's version: each read strictly until a value newer than
-    // it is seen (the transactions addendum, section 6).
+    // The keys read strictly, by key then database, until a value newer than
+    // the version kept is seen: those found holding a transaction's intent
+    // (the transactions addendum, section 6), and those told of a commit
+    // whose record its notice did not carry.
     std::map<std::pair<std::string, size_t>, std::string> strict DANNAN_GUARDED_BY(mutex);
     void hold(size_t db, const std::string& key, const std::string& version);
+    // Until a value at least as new as `version` is seen.
+    void behind(size_t db, const std::string& key, const std::string& version);
     void settle(size_t db, const std::string& key, const std::string& version);
   };
   std::shared_ptr<Hook> _hook = std::make_shared<Hook>();

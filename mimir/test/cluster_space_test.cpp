@@ -1377,7 +1377,8 @@ TEST(ClusterDatabase, NoticesAndNameRequestsThatCannotBeReadAreRefused) {
   EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, {1, 2})), "400 bad_notice the notice cannot be read");
   EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(3, std::nullopt))), "400 bad_notice a version is 40 bytes");
   EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, agree::Bytes{'z', 'z'}))), "400 bad_notice the record cannot be read");
-  // A notice that carries no record is taken, and changes nothing.
+  // A notice that carries no record is taken: the key is read strictly, and
+  // holds nothing.
   EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, std::nullopt))), "");
   EXPECT_EQ(cluster.run(1, {"EXISTS", "k"}), ":0\r\n");
   EXPECT_EQ(refusal(cluster.ask(0, 1, shard_names, {1, 2})), "400 bad_request the request cannot be read");
@@ -1408,6 +1409,31 @@ TEST(ClusterDatabase, ANoticeOfAnIntentKeepsTheViewAndReadsTheKeyStrictly) {
   EXPECT_FALSE(cluster.agreements[1]->key_settled("k"));
   EXPECT_EQ(refusal(cluster.ask(0, 1, commit_notice, notice(40, encode(resolved), 0x70))), "");
   EXPECT_TRUE(cluster.agreements[1]->key_settled("k"));
+}
+
+// A commit whose record is too large for its notice still reaches every
+// node's plain reads: a replica told of a newer commit than its view holds
+// does not keep serving the older value (ruling 32; Valkey's replicas
+// converge). The M4 run left two of three healthy nodes 799 writes behind for
+// good when a counter's applied operations took its record past the limit.
+TEST(ClusterDatabase, ARecordTooLargeForItsNoticeIsStillReadOnEveryNode) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  ASSERT_EQ(cluster.run(0, {"SET", "k", "v"}), "+OK\r\n");
+  ASSERT_TRUE(cluster.eventually(1, {"GET", "k"}, "$1\r\nv\r\n"));
+  ASSERT_TRUE(cluster.eventually(2, {"GET", "k"}, "$1\r\nv\r\n"));
+  // Bytes DUMP's compression cannot shrink below the limit.
+  std::string big(notice_record_limit + 1024, '\0');
+  uint32_t state = 12345;
+  for (auto& byte : big) {
+    state = state * 1103515245u + 12345u;
+    byte = static_cast<char>(state >> 24);
+  }
+  ASSERT_EQ(cluster.run(0, {"SET", "k", big}), "+OK\r\n");
+  const std::string length = ":" + std::to_string(big.size()) + "\r\n";
+  EXPECT_TRUE(cluster.eventually(1, {"STRLEN", "k"}, length));
+  EXPECT_TRUE(cluster.eventually(2, {"STRLEN", "k"}, length));
 }
 
 // A change of several keys waits for Dannan's atomic commit across replica
