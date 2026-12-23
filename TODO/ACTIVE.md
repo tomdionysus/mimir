@@ -1553,6 +1553,18 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, Dagda 0.9.0 is held for keep-both (the maintainer, about
+  00:40Z, relayed by the coordinating session: "Hold 0.9.0 for it").**
+  It is not tagged until no acknowledged register write is dropped when
+  a split heals, gated; about one P0 stage of Dagda's work longer, no
+  date. Reason: his "accept the loss - no". Nothing changes in Mimir's
+  design (agreement over DurableStore is not that fault); only the tag
+  Mimir's pin waits on moves, and the coordinating session says when it
+  lands. The chain note's hold was tightened: every durable store
+  applies at every keep until a delta is known applied by someone
+  before a quorum can commit it; Mimir 0.3.0 already does. The two step
+  0 notes (COMMANDLOG mended with SLOWLOG; the two-script fault case)
+  are accepted as written.
 - **2026-12-23, Mimir 0.3.0 applies at every keep on a durable store; no
   delta is kept on the codec's chain answer alone (the coordinating
   session, on Mimir's recommendation; it tells the maintainer the
