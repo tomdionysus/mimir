@@ -122,7 +122,44 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   red on f7a7347), built on node-c's d16 (the only server with the Dannan
   and Dagda installs; dev16-client.sh, dev16-run.sh and dev16-diff.sh are
   there). Then 6c.
-  6b's design is settled (Decisions, 2026-12-23), nothing written yet:
+  6b as it stands (2026-12-23, late): the code and its tests are written
+  in the worktree, uncommitted and not yet built. Changed there:
+  tools/mimir_node.cpp (the --init-state branch and the start's checks),
+  tools/differential.sh (passphrase variable DIFFERENTIAL_CUSTODY),
+  mimir/test/client/cluster.h (custody_variable NODE_TEST_CUSTODY,
+  child_environment()), node_run.h (new: the NodeRun fixture both node
+  test files share), node_custody_test.cpp (new: 12 NodeCustody tests),
+  node_settings_test.cpp (onto NodeRun, custody made in SetUp), and the
+  client CMakeLists.txt. The tree is synced to node-c's d16/src; d16/r6b
+  holds old.cpp (the committed node, blob 705ae151, for the red run) and
+  run.sh (a copy is build/custody/run.sh): format with clang-format-19,
+  red, green, the client tests, the suite and the differential gate,
+  once each, into d16/S6b.log and DIFF6b.log. A wait named "custody" is
+  queued for two cores on node-c; when it is granted: `ssh node-c sh
+  /root/mimir-work/d16/r6b/run.sh <cpus>` in the background, release the
+  claim when it ends, copy the formatted sources back (rsync the five
+  files from d16/src), then commit. Expected: red fails 10 of the 12
+  (ANodeThatKeepsNoStateNeedsNoCustody and nothing else passes on the
+  old node; InitStateOnAnInitialisedState fails on its custody
+  assertions); the differential count stays 185.
+  Still to write for 6b, none of it needing a build: packaging/config.yaml
+  (cluster.custody.credential: mimir-custody, and the comment's
+  --init-state line), packaging/mimir.service (ImportCredential=
+  mimir-custody, as Lir's deploy/lir.service.in), the postinst's
+  instruction (find where the package's maintainer scripts are made:
+  tools/build-deb.sh is 68 lines and has none, so CMake's CPack settings
+  or packaging/), docs/man/mimir-node.1 (KEY CUSTODY, after Lir's
+  lir-node.1), docs/packaging.md's upgrade section (custody before the
+  upgrade's restart), README's cluster walk-through. tools/deploy (the
+  build cluster's registrar) keeps no state and needs nothing.
+  A finding, told to nobody yet: Dannan keeps a node's hybrid clock
+  ceiling in a plain file (clock/hlc-ceiling) without custody and in the
+  sealed counters with it, and carries nothing across when a state gains
+  custody, so the clock would begin again at the wall. --init-state
+  carries it (a test pins it); tell Dannan and the coordinating session,
+  and ask Dannan whether its node should take the larger of the two
+  itself, so the carry lives once in the lowest layer (stack rule 3).
+  The design 6b follows (Decisions, 2026-12-23):
   - tools/mimir_node.cpp, the --init-state branch (about line 256) and
     the start (about line 288): --init-state makes what is missing, the
     id with its never-started marker and the custody
@@ -967,6 +1004,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   postinst: sealing needs the host's systemd credential key, which a
   container or a chroot build has not, and Lir and Lugh leave it to the
   operator. Tests and scripts use the passphrase variable.
+- **2026-12-23, --init-state carries the clock ceiling into custody.**
+  A state that gains custody (every 0.2.x node) would otherwise lose its
+  hybrid clock's ceiling, kept by Dannan in a plain file without custody
+  and in the sealed counters with it; its clock could then issue a stamp
+  it issued before. Done in mimir-node with Dannan's public calls until
+  Dannan says whether its node should do it.
+- **2026-12-23, a custody source with no cluster.state is refused**,
+  naming cluster.state: a node that keeps nothing has nothing to seal,
+  and the node would otherwise fail on a custody missing from its
+  throwaway directory. The tests' passphrase variable has no MIMIR_
+  prefix, so the settings reader never takes it for a setting.
 - **2026-12-23, the differential gate's base is 185** (117, 29, 32, 5,
   2), since AthenaSIP's presence script was pinned (04327f9); 174 before.
 - **2026-12-23, the maintainer: a node that keeps state needs key custody.**
