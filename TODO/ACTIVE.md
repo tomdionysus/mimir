@@ -801,7 +801,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   ephemeral mode has none, so anything slower there is Mimir's or Dannan's
   overhead. Still to settle with numbers: whether ephemeral mode's reply
   waits for a majority holding the write in memory (one eth0 round trip,
-  about 0.25 ms) or not.
+  about 0.25 ms) or not. The coordinating session's default, adopted: it
+  waits (without it, losing one node loses acknowledged writes, against "any
+  node may disappear"); only if the profile shows that round cannot reach
+  the gate at its real cost does it go to the maintainer, with the numbers.
+  Margins use eth0's loaded average (0.66 ms worst pair, a -c 50 -P 1 bound
+  of about 75,700/s, Valkey's own figure, leaving no room for CPU), not its
+  best case.
 
 - **The performance gate is a standard Redis server (the maintainer,
   2026-12-23, verbatim: "The performance needs to equal or exceed a standard
