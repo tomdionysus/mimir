@@ -64,11 +64,29 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     reviews and the three-node run are in ("Wait for reviews"); agreement
     commands are gated at one round trip each; INCR stays agreement by
     default; all of the redesign is 0.3.0.
-  - Reviews: the coordinating session has reviewed it (shape agreed; its
-    three changes are in revision 2: the release, the unsent run with no
-    peer reachable, the operation's non-deterministic inputs with a red
-    test). Dannan's session is to answer (a) to (e) of sections 4.2 and 6,
-    with a per-write CPU budget measured as ours was.
+  - Reviews: both read revision 2 on 2026-12-23. Dannan's found a hole
+    (an acceptor holds accepted, not chosen, state, so a keyspace that is
+    the acceptor's store lets a local read see a write that never
+    commits) and set conditions; the coordinating session withdrew its
+    "done" until the read rule is settled. Revision 3 answers them: a
+    read returns committed state always (accepted effects kept beside the
+    key at an acceptor, folded at commit; the proposer keeps the
+    committed string, or the inverse for a collection, whose read waits
+    for the round in flight); the round carries the command's effects,
+    not the command, so acceptors need no clock, random source or Lua; a
+    batch is transport only (per-name answers, per-set majorities, chains
+    for one key); a command over several keys is a Dannan transaction
+    (about three round trips), two for a guarded EXEC, one for keys in one
+    slot if Dannan gives a multi-name accept; Dannan's part of the CPU
+    budget is 5 us at the proposer and 3 us a name at an acceptor; a
+    chained summary; the largest merge-run value is the inline limit. The
+    request to Dannan is rewritten against change_deltas. Dannan proposes
+    its 0.17.0 for it (the maintainer's to place); its design follows
+    0.16.0's open items. Both sessions have revision 3.
+  - Open with the maintainer, for the approval round (design 8.7):
+    commands over several keys cost more than the "one round trip each"
+    he chose; recommended: accept three (two for a guarded EXEC), ask
+    Dannan for the one-slot accept, tell AthenaSIP what hash tags buy.
   - Also answered 2026-12-23 (Decisions): a node cut off from every peer
     replica keeps answering `ephemeral` writes, with the exposure in INFO
     and an optional bound that refuses; and Dannan's session reviews the
@@ -77,7 +95,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   - Next, in order: (1) step 2, build/prof/prof3.sh on three build
     servers claimed whole, in the window the coordinating session
     reserves by board note (start within minutes, about 25 min, release
-    at once); (2) Dannan's review; (3) the design back to the maintainer
+    at once); (2) the reviewers' word on revision 3; (3) the design back
+    to the maintainer
     for approval with both; (4) code in the design's section 7 order,
     each change with a measured before and after in CPU per write on one
     claimed node. Meanwhile 6a to 6c go on: 0.3.0 needs them either way.
