@@ -142,23 +142,29 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (ANodeThatKeepsNoStateNeedsNoCustody and nothing else passes on the
   old node; InitStateOnAnInitialisedState fails on its custody
   assertions); the differential count stays 185.
-  Still to write for 6b, none of it needing a build: packaging/config.yaml
-  (cluster.custody.credential: mimir-custody, and the comment's
-  --init-state line), packaging/mimir.service (ImportCredential=
-  mimir-custody, as Lir's deploy/lir.service.in), the postinst's
-  instruction (find where the package's maintainer scripts are made:
-  tools/build-deb.sh is 68 lines and has none, so CMake's CPack settings
-  or packaging/), docs/man/mimir-node.1 (KEY CUSTODY, after Lir's
-  lir-node.1), docs/packaging.md's upgrade section (custody before the
-  upgrade's restart), README's cluster walk-through. tools/deploy (the
-  build cluster's registrar) keeps no state and needs nothing.
-  A finding, told to nobody yet: Dannan keeps a node's hybrid clock
-  ceiling in a plain file (clock/hlc-ceiling) without custody and in the
-  sealed counters with it, and carries nothing across when a state gains
-  custody, so the clock would begin again at the wall. --init-state
-  carries it (a test pins it); tell Dannan and the coordinating session,
-  and ask Dannan whether its node should take the larger of the two
-  itself, so the carry lives once in the lowest layer (stack rule 3).
+  Written since, in the worktree and uncommitted, none of it needing a
+  build: packaging/config.yaml (cluster.custody.credential:
+  mimir-custody), packaging/mimir.service (ImportCredential=
+  mimir-custody), debian/mimir.postinst (makes /etc/credstore.encrypted
+  if the host has none; tells a fresh install to make custody, and an
+  upgrade from before 0.3.0 to read the upgrade notes),
+  debian/mimir.postrm (purge removes the sealed credential),
+  docs/man/mimir-node.1 (KEY CUSTODY, the two custody flags, the new
+  --init-state), docs/packaging.md (what the package does; "Upgrading to
+  0.3.0" now has the settings, custody, and the order on each node),
+  README (custody before the first start; the cluster walk-through).
+  tools/deploy (the build cluster's registrar) keeps no state and needs
+  nothing. Not yet checked: that tools/ci.sh package still passes with
+  the new postinst (it checks owners and modes, not that the service
+  starts); it runs at the release, with lintian.
+  The clock ceiling: Dannan confirmed the hole on its develop
+  (NodeCeiling::load() returns the sealed counter whenever counters
+  exist and never reads the plain file) and will mend it there, load()
+  taking the larger of the two, red test first; it recommends 0.16.0 to
+  the coordinating session for the maintainer's yes and will say the
+  version. Until that version is the pin, --init-state's carry and its
+  test stay; when it is, the carry comes out of mimir-node (stack rule
+  3) and the test stays as it is.
   The design 6b follows (Decisions, 2026-12-23):
   - tools/mimir_node.cpp, the --init-state branch (about line 256) and
     the start (about line 288): --init-state makes what is missing, the
