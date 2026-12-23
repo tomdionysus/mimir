@@ -86,18 +86,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   - Dannan's provisional answers to revision 3 (in the design, 4.2.2 and
     6): the adopter, the chained summary and txn_begin with delta intents
     are acceptable; done-means-done and guards for deltas noted as
-    needed; the one-slot multi-name accept needs its own proof. Not
-    agreed: the inline limit. Dannan will ask the maintainer, through
-    the coordinating session, for about 1 MiB with larger values in Dagda
-    by reference. Mimir's view, sent to both: sound only if large values
-    in Dagda ship in the same Mimir release (else 0.3.0 refuses every
-    value over 1 MiB, where the 2026-12-20 decision accepted a refusal
-    only above the measured safe size); otherwise the limit stays there.
-    The maintainer's to rule; no plan changed on it.
-  - Open with the maintainer, for the approval round (design 8.7):
-    commands over several keys cost more than the "one round trip each"
-    he chose; recommended: accept three (two for a guarded EXEC), ask
-    Dannan for the one-slot accept, tell AthenaSIP what hash tags buy.
+    needed; the one-slot multi-name accept needs its own proof.
+  - Ruled 2026-12-23, relayed by the coordinating session and by Dannan
+    (Decisions): the batched round (a) to (d) and the one-slot accept
+    (6f) are both Dannan 0.17.0; design 8.7 is accepted (about three
+    round trips across slots, two for a guarded EXEC, one where the keys
+    share a hash tag; the coordinating session tells AthenaSIP); the
+    inline limit is 1 MiB, with larger values in Dagda by reference,
+    shipping in 0.3.0. So large values are 0.3.0's work again: the
+    design is build/designs/large-objects-proposal.md, to be brought up
+    to date against the 1 MiB limit and Dagda 0.10.0, and Dagda asked
+    what of its upload lifecycle 0.10.0 carries (not yet asked).
+  - The coordinating session's review of revision 3: accepted
+    (2026-12-23), once section 8 records the three answers (done, in
+    the design). Dannan's answers stay provisional until its design.
   - Also answered 2026-12-23 (Decisions): a node cut off from every peer
     replica keeps answering `ephemeral` writes, with the exposure in INFO
     and an optional bound that refuses; and Dannan's session reviews the
@@ -214,7 +216,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   3. The root (tools/mimir_node.cpp, about line 399), as item c of the
      ordered list says, and the "restarted without its acceptor state"
      log line said only when the store is not whole. max_value_bytes
-     stays Dagda's default (16 MiB) until the inline limit is ruled.
+     follows the 1 MiB inline limit (Decisions, 2026-12-23): set it
+     with the large-value work, Dagda's default (16 MiB) until then.
   4. The client test: new mimir/test/client/node_restart_test.cpp on
      real processes (Cluster gains a public restart(i) and
      wait_ready(i); edit cluster.h and the client CMakeLists.txt only
@@ -400,9 +403,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   mended for 0.16.0) needs nothing here:** read in 0.2.1 and 0.2.2, Mimir
   never calls partition(), and its uses of the active list cost delay only
   (MIMIR NODES can list a dead node). Told to the coordinating session.
-- **Large values: design settled, in 0.4.0, not to be built yet.** 0.3.0
-  ships on Dagda 0.9.0 with the inline limit documented; large values follow
-  in 0.4.0 (Decisions, 2026-12-20). They go in Dagda, committed by
+- **Large values: in 0.3.0 again (Decisions, 2026-12-23), over a 1 MiB
+  inline limit; the design is to be brought up to date.** What follows
+  is the state before that ruling. They go in Dagda, committed by
   reference; build/designs/large-objects-proposal.md has the design, what it
   waits on and what is still undesigned. Dagda, 2026-12-16: the maintainer
   confirmed to it that the upload lifecycle is in the release after 0.9.0,
@@ -677,8 +680,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   3. Restart with a ready store; then with a lost store, on
      `Agreement::recover`; then the whole-cluster restart on SimNetwork with
      the fake FileSystem.
-  4. Measure the inline limit once (8 to 64 MiB), then redo the memory sum
-     for the coordinating session.
+  4. The inline limit is ruled at 1 MiB (Decisions, 2026-12-23), so no
+     measurement between 8 and 64 MiB is owed; redo the memory sum for
+     the coordinating session at 1 MiB.
   5. The restore tool and its digest command, against a fake.
   Dagda 0.9.0 is not out: write against MemoryStore behind the interface
   until DurableStore can be linked (the build servers have Dagda 0.8.2).
@@ -688,8 +692,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   a fake, the clock-sync unit (`Wants=`/`After=time-sync.target`, read back
   with `systemctl show` in the package step), `ServerBed::wait_until`
   replaced by a closed-connections signal, the one-Dannan check moved into
-  `tools/ci.sh package`. The store's `max_value_bytes` is the measured
-  inline limit, at most 64 MiB (the maintainer, 2026-12-13); `fresh` only
+  `tools/ci.sh package`. The store's `max_value_bytes` follows the 1 MiB
+  inline limit (the maintainer, 2026-12-23, in place of 2026-12-13's); `fresh` only
   from Mimir's own record of founding or a new node id
   (`../dagda/build/durable-contract.md`). After 0.3.0, on Dannan 0.16.0:
   TellingTime onto SteppedTime's waits, and named orders 2, 3, 5, 6, 7 and 8
@@ -820,8 +824,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      then values stay inline, and the record's format leaves room for a list
      of references. To do: a safe inline size, measured between 8 and 64
      MiB, and why 64 fails. No document promises 512 MiB until it works.
-     Large values are 0.4.0's (Decisions, 2026-12-20), so this stands for
-     0.3.0: a value over the
+     Superseded 2026-12-23 (Decisions): the limit is 1 MiB and large
+     values ship in 0.3.0. As it stood: a value over the
      safe limit is refused at once, before anything is proposed, with an
      error naming the limit; so is whatever grows one past it (APPEND,
      SETRANGE, and the rest); say what a large set or sorted set does. The
@@ -992,6 +996,40 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **Three rulings of 2026-12-23 (the maintainer, through the question
+  tool to the coordinating session, relayed by it and by Dannan).**
+  (1) "Both in 0.17.0": Dannan 0.17.0 carries the batched round (design
+  6, a to d) and the one-slot multi-name accept (6f, with its own
+  proof). Mimir 0.3.0 waits for it, as "All in 0.3.0" already says.
+  (2) "Accept, add one-slot write": design 8.7 as recommended. A command
+  over keys in different slots is a Dannan transaction, about three
+  round trips; a guarded EXEC is two; keys that share a hash tag cost
+  one. Reason: one round trip each holds for one key; several keys in
+  several slots cannot be agreed in one. The coordinating session tells
+  AthenaSIP what hash tags buy. (3) "1 MiB, large in 0.3.0": a round or
+  a merge run carries a value of about 1 MiB at most; a larger value
+  lives in Dagda by reference, and that ships in 0.3.0. Reason: values
+  of tens of MiB through agreement are the large data Dannan is not to
+  carry, and a 1 MiB refusal with nothing behind it would break "as
+  capable as Redis". Supersedes 2026-12-20's "large values are 0.4.0's"
+  and 2026-12-13's "measured inline limit, at most 64 MiB"; the
+  measurement is no longer owed.
+- **The clock ceiling mend is Dannan 0.16.0 (the maintainer, relayed by
+  Dannan and the coordinating session, 2026-12-23).** Mimir keeps its
+  carry in --init-state until its pin is 0.16.0, then removes the carry
+  and keeps the test. Dannan's tests include a state Mimir carried.
+- **6c fills the view by a majority read, not from the store alone
+  (this session, 2026-12-23; Dannan agrees it is the safe shape).** A
+  ready store votes at once; the view is not whole and no key settled
+  until each slot's names are read strictly at a majority and filled.
+  Reason: AcceptorState has no mark of a decided value, so a fill from
+  disk could serve an accept that never committed. Dannan answers, after
+  its 0.16.0 gate, whether a decided mark can be kept and whether the
+  read needs no recovery_wait; the shape is revisited then.
+- **The coordinating session accepted design revision 3 (2026-12-23).**
+  Its review, not the maintainer's approval: code still waits for the
+  three-node run and his yes.
+
 - **A cut-off node keeps answering; Dannan reviews now (the maintainer,
   2026-12-23, through the question tool).** (1) "Keep answering": a node
   that can reach no other replica goes on taking `ephemeral` writes, on
@@ -1132,7 +1170,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   would have moved them to 800 and 801. Mimir uses no MemoryOwner number.
 
 - **2026-12-20, 0.3.0 ships on Dagda 0.9.0; large values are 0.4.0's (the
-  maintainer, directly).** 0.3.0 runs on DurableStore with values over the
+  maintainer, directly; superseded 2026-12-23, above).** 0.3.0 runs on DurableStore with values over the
   measured safe inline size refused, documented as a temporary difference
   from Redis; large values in Dagda follow in 0.4.0. Why: Dagda placed the
   upload lifecycle in the release after 0.9.0, with no number or date, and
