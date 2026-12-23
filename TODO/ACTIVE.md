@@ -111,27 +111,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     for approval with both; (4) code in the design's section 7 order,
     each change with a measured before and after in CPU per write on one
     claimed node. Meanwhile 6a to 6c go on: 0.3.0 needs them either way.
-- **In hand while the design waits: 6a, the settings reader,** uncommitted in build/wt-durable
-  (tools/mimir_node.cpp on dannan::config::node_config, retired names
-  refused; node_settings_test.cpp; cluster.h, differential.sh, packaging
-  config, README and the manual page on the new names). Red run not yet
-  done (unchanged source kept in build/settings-red/; dev16-client.sh is
-  in node-c's d16, the only server with the Dannan and Dagda installs).
-  How: sync the worktree to d16/src with the unchanged mimir_node.cpp in
-  place, run `sh /t/dev16-client.sh 'NodeSettings*'` in the mimir-dev
-  container (two cores), see the five tests fail; put the new file back
-  and touch it, run them green; then mimir_tests and mimir_client_tests
-  once; clang-format-19; commit, push. Running since 2026-12-23 20:20Z on
-  node-c's two claimed cores (build/settings/run.sh, there as
-  d16/r6a/run.sh; its log is d16/S6a.log: RED, GREEN, CLIENT, SUITE, an
-  exit line after each). Release the claim the moment it ends. In the
-  same build:
-  AthenaSIP's new presence script, pinned as a new case,
-  Differential.AthenaSipPresenceChange (written 2026-12-23, uncommitted
-  in the worktree, not yet built or run: the body and its SHA1, the
-  record alone on one key, then with two and four index keys as the
-  driver sends it, which ruling 35 refuses today, so the gate's refusal
-  count for EVAL rises by those calls; the old five bodies stay).
+- **In hand while the design waits: 6b, custody,** on feature/durable-store
+  (head ef4954f). 6a, the settings reader, landed 2026-12-23 (f7a7347,
+  COMPLETED), with AthenaSIP's new presence script pinned in the
+  differential gate (04327f9) and the 0.3.0 upgrade note in
+  docs/packaging.md (ef4954f). 6b as the ordered list below says:
+  --init-state creates custody from cluster.custody.*; a node with
+  cluster.state and no custody refuses to start, naming the setting; one
+  without cluster.state keeps MemoryStore. Tests first (client tests,
+  red on f7a7347), built on node-c's d16 (the only server with the Dannan
+  and Dagda installs; dev16-client.sh, dev16-run.sh and dev16-diff.sh are
+  there). Then 6c. The differential gate's count is now 185 (117 ruling
+  35 refusals, 29 events of a refused command, 32 checks of a refused
+  write, 5 undeclared script keys, 2 anything else), on one node and three.
+  For any deploy of 0.3.0: each node's config.yaml takes the new cluster
+  names before its upgrade (docs/packaging.md), or its service fails at
+  the restart; the live nodes' files use the old names.
 - **New consumer (the maintainer, 2026-12-23: "It should be Mimir"):**
   AthenaSIP's quickstart datastore moves from Redis to Mimir. Its blockers,
   in 0.3.0's list as AthenaSIP's, each told to it as it lands: persistence
@@ -208,11 +203,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      a DurableStore on its own sim::Disk (Acceptors::durable); two tests in
      cluster_durable_test.cpp, red on MemoryStore (COMPLETED). Next, in
      order, per the maintainer's two rulings of 2026-12-23 (Decisions):
-     a. mimir-node reads its cluster settings through Dannan's
-        add_node_settings and config::node_config (cluster.listen and
-        cluster.port become cluster.listen.address and cluster.listen.port;
-        the old names refused, naming the new); packaging/config.yaml, the
-        manual page, docs and the upgrading notes follow. Tests first.
+     a. Done, f7a7347 (COMPLETED): mimir-node reads its cluster settings
+        through Dannan's reader; the old names are refused, naming the new.
      b. Custody: --init-state creates it (KeyCustody::create, from
         cluster.custody.*); a node with cluster.state and no custody refuses
         to start, naming the setting; one without cluster.state keeps

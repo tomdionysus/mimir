@@ -2,6 +2,38 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-23: the node's cluster settings through Dannan's reader (6a)
+
+feature/durable-store, f7a7347, 04327f9, ef4954f.
+
+- mimir-node takes every cluster.* setting through Dannan's node
+  configuration reader: cluster.listen.address, cluster.listen.port,
+  cluster.listen.advertise, --cluster-bootstrap, a flag and a
+  MIMIR_CLUSTER_ variable for each key. The names before 0.3.0 are
+  refused, each naming its replacement. The test cluster, the
+  differential gate's script, the packaged configuration, the README, the
+  manual page and the packaging notes (an "Upgrading to 0.3.0" table)
+  follow.
+- Red, node-c, once: the five NodeSettings client tests against the
+  unchanged tools/mimir_node.cpp, 5 failed. Green, once: 5 passed.
+- mimir_client_tests once: 14 passed (9 and the 5 new). mimir_tests once:
+  579 ran, 544 passed, 35 skipped (Differential), 0 failed, 13 disabled;
+  578 before, plus the new Differential case.
+- clang-format 19 rewrapped one string in tools/mimir_node.cpp after
+  those runs (line wrapping only, diffed); the differential build
+  compiled the formatted file.
+- AthenaSIP's presence compare-and-set (SHA1 3064af74..., its
+  docs/redis-scripts.md) pinned as Differential.AthenaSipPresenceChange:
+  the record alone answers as Valkey 8.1.1 does (a put, a stale
+  expectation, a change, a delete, a delete of nothing); with two and
+  four index keys its four calls are refused by ruling 35.
+- Differential set once against Valkey 8.1.1, one node and three: 185
+  differing replies = 117 ruling 35 refusals, 29 events of a refused
+  command, 32 checks of a refused write, 5 undeclared script keys, 2
+  anything else. 174 before (113, 29, 25, 5, 2); the 11 more are the new
+  case's four refused calls and the seven reads that check them. This
+  was also the first run of tools/differential.sh on the new flags.
+
 ## 2026-12-23: M4 rerun, baseline against bench-3b
 
 Three founders (node-a, node-b, node-c), 3 cores each, MemoryStore,
