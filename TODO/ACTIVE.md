@@ -347,12 +347,29 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Mimir's answer: it fits; parts of one collection will share a name
   prefix so one prefix read lists them; asked for a fold rule in
   proportion to the value and a much higher link bound, since a part
-  nearly always has deltas outstanding and is read rarely. Open, asked
-  of Dagda: whether keep() of a delta reads the base and summarises
-  the whole value (then every write to a part costs a disk read and a
-  hash of the part) or appends the delta and a chained summary; the
-  answer goes into Dagda's design and into what the redesign asks of
-  Dannan's Codec (6c of the design).
+  nearly always has deltas outstanding and is read rarely (Dagda
+  agrees and proposes it to the maintainer through the coordinating
+  session: fold when the deltas pass the value's length, with a
+  floor; a change of default for every owner).
+  **Found 2026-12-23 (Dagda, from its code): a delta keep reads the
+  base whole, applies the delta and summarises the whole result, for
+  every value over 4 KiB.** So on a durable node an accept of a delta
+  costs a disk read and a hash of the value. The fix is in two layers,
+  agreed with Dagda and sent to Dannan for its 0.17.0 design and to
+  the coordinating session (the capability principle): Dannan's Codec
+  gains an optional chain(summary, length, delta) giving the new
+  summary and length or nothing, whose answer must be exactly what
+  apply and summary would give for any value with that summary; a
+  store with it keeps the delta with no read, and falls back to
+  reading when it answers nothing. Dagda builds its half in 0.10.0
+  once Dannan's Codec has it. Mimir's part: its deltas are settled
+  effects against the base the summary names, the summary chained,
+  the delta carrying the resulting length; a property test (chain
+  equals summary and length of apply) and a fuzz target on the
+  delta's decoder. Until both land, the redesign's acceptor budget
+  (design 6, point c) does not hold on a durable node and a
+  collection part costs a read and a hash per write. Waits on:
+  Dannan's answer (passed on to Dagda when it comes).
   DurableStore's contract was read on node-c
   (d16/dagda-install/include/dagda/agree/durable_store.h): Parts{files,
   directory, key, domain, space, disk, completions, logger, suite},
