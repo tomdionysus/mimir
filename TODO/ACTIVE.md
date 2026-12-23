@@ -95,8 +95,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     inline limit is 1 MiB, with larger values in Dagda by reference,
     shipping in 0.3.0. So large values are 0.3.0's work again: the
     design is build/designs/large-objects-proposal.md, to be brought up
-    to date against the 1 MiB limit and Dagda 0.10.0, and Dagda asked
-    what of its upload lifecycle 0.10.0 carries (not yet asked).
+    to date against the 1 MiB limit and Dagda 0.10.0. Dagda was asked
+    (2026-12-23) which release carries the upload lifecycle (its last
+    word, 2026-12-16: the release after 0.9.0, not designed); a
+    release after 0.10.0 is a placement for the maintainer, through the
+    coordinating session, who was told of the dependency and of the 6c
+    finding and 6b's consequences for installs and deploys.
   - The coordinating session's review of revision 3: accepted
     (2026-12-23), once section 8 records the three answers (done, in
     the design). Dannan's answers stay provisional until its design.
