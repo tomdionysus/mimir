@@ -1098,8 +1098,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   speculation counts them twice; serve_ready (2926) runs a parked
   read's handler; cancel_wait (3066) is the timeout. Session has
   `address` and `name`. Only EXEC is flagged skip_slowlog.
-  **The mend's shape (settled by reading, 2026-12-23 night; no
-  code written yet):** in database.h the Waiter gains `timed`,
+  **Written, 2026-12-23 23:50Z, uncompiled, in build/wt-admin
+  only (database.h, database.cpp; not synced to node-c, and not
+  to be before the red run):** the timing half of the mend below,
+  whole: LatencyRun, ran_locked, add_run_locked, the Waiter's
+  three fields, `_called`, forget_waiter's telling, `true` at the
+  two committed forgets, and the handler timed in speculate_keys,
+  speculate_acl, _functions, _config, _script, read_strictly and
+  serve_ready. Still to write: the slow log's half (a CommandLog
+  `_slow` member fed by ran_locked, the SLOWLOG and COMMANDLOG
+  handlers in server_commands.cpp, the table's mark for a command
+  that takes a secret), the command-level tests after the probe,
+  and the admin run script. To check at the first compile: that
+  LatencyRun may call ran_locked, add_run_locked and latency_now
+  (access), and that `<chrono>` is included in database.h.
+  **The mend's shape (settled by reading, 2026-12-23 night):** in database.h the Waiter gains `timed`,
   `ran` (nanoseconds) and `called` (what the commands its handler
   called cost in its last run by agreement: per name a
   LatencyHistogram, later the slow entries too, bounded by
