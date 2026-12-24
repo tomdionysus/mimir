@@ -11,13 +11,16 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. No cores are held and no wait is queued. In order:
-1. INFO persistence shows the store and the fill, and the refusal of
-   SAVE and friends says what is true on a durable node; tests first
-   ("In hand: 6c").
-2. Admin step 0, red then green (`sh /root/mimir-work/d16/adm/run.sh
-   <cpus>` on node-c, its own claim); check first that adm/run.sh stops
-   when a build fails, as dev16-client.sh now does (exit 4).
+processes. In order:
+1. **Running:** admin step 0, red then green, on node-c, one core, the
+   claim named "admin0" (background task bhh37plgg; logs d16/Sadm.log
+   and Sadm-suite.log). adm/run.sh stops when its red run is not a red
+   run; dev16-run.sh now exits 4 when a build fails and takes JOBS.
+   When it ends: release the claim, pull the formatted files into
+   build/wt-admin, commit on feature/admin-api, push.
+2. INFO persistence shows the store and the fill, and SAVE's refusal
+   says what the node keeps: written with its docs in build/wt-durable,
+   uncommitted, never compiled ("In hand: 6c").
 3. The repin once, at Dannan 0.16.0's tag.
 Waiting on the maintainer: what SAVE, BGSAVE, BGREWRITEAOF and LASTSAVE
 answer on a durable node (to be asked). On Dannan: 0.16.0's tag. On the
@@ -193,15 +196,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the Dannan and Dagda installs; dev16-client.sh, dev16-run.sh and
   dev16-diff.sh are there). The code landed (3946b62, c015d5f;
   COMPLETED). Left:
-  - INFO persistence shows the store, from DurableStore::figures()
-    (names, segments, file_bytes, live_bytes, keeps, syncs, seals,
-    failed), through Agreements' StoreHealth or beside it; test first
-    in command_introspection_test.cpp.
+  - INFO persistence shows the store, from DurableStore::figures():
+    written 2026-12-24 by build/custody/info6c.py. DatabaseSettings has
+    `store`, a function the root gives (Decisions). Red run: the tests
+    and database.h with the three old files in build/custody/info-old
+    (connection.cpp, server_commands.cpp, mimir_node.cpp); expected red
+    are InfoSaysWhetherTheNodesViewIsWhole, InfoShowsTheStore,
+    PersistenceAndReplicationTakeMimirsMeaning and the client test
+    NodeRestart.InfoShowsTheStoreANodeKeeps. Then green: the suite
+    once and the client tests once.
   - Found 2026-12-24: while a node whose store is whole fills its
     view, `mimir_catching_up` says 0 (it follows voting()) though SCAN
     and DBSIZE answer LOADING; only the log and the `caught_up` event
-    say when it ends. INFO gains a field for the fill in the same step,
-    and the README then names it.
+    say when it ends. `mimir_view_whole` is the field for it, in the
+    same step.
   - **Found 2026-12-24, a question for the maintainer (not blocking
     6c's gate):** SAVE, BGSAVE and BGREWRITEAOF are refused with "Mimir
     persists in Dagda, which this node does not use yet"
@@ -1713,6 +1721,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, INFO's store figures come through a function in
+  DatabaseSettings, given by the root,** as MIMIR NODES' addresses do.
+  Reason: the cluster's Agreements knows only Dannan's AcceptorStore,
+  which has no figures, and nothing under mimir/ should name Dagda.
+  Seals are left out: they say nothing an operator acts on.
 - **2026-12-24, the suite is not run again for 6c items 3 and 4.**
   Reason: nothing mimir_tests compiles changes between item 2's run
   and theirs (the root, tools/mimir_node.cpp, is exempt from the IoC
