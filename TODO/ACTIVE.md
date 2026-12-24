@@ -12,38 +12,34 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-0. **In hand: the design for joining and placement, on paper only**
-   (0.3.0, Decisions 2026-12-24), to be written as
-   build/designs/joining.md and sent to the coordinating session; nothing
-   of it is built until the maintainer answers. It covers: (1) wanted() of
-   Mimir's own on Dannan's agree::Admission, putting each shard on a
-   replica set chosen by capacity among nodes advertising `mimir`, over the
-   agreed roster; (2) joining, new nodes taking a share of the shards; (3)
-   a lost node's shards repaired onto the survivors, and when a dead node
-   is retired; (4) forwarding from a node outside a shard's set
-   (Routes::call, never MOVED); (5) the levels against the shard's set, and
-   the set's size (a setting, or by level); then every use of the genesis
-   list as the replica set in Agreements (recover, read_names, repair,
-   gather_names), catch_up where seed() does not fit, retire(), and the
-   fourth live node's steps after the live 0.3.0 upgrade. Nothing is
-   installed at 0.2.1: a node with another genesis is refused, and one with
-   the same genesis has no vote and hears no commits (read from the 0.2.1
-   and Dannan 0.14.2 sources, not run).
-   Tests it names: found on three, join a fourth and a fifth, shards spread
-   and values intact; kill nodes one after another with repair between, and
-   values intact.
-   Found by reading, to report with the paper: Dannan's transfer() refuses
-   a slot of more names than one message carries (max_names, 4096, in
-   dannan/agree/wire.h), so at 256 shards a cluster past about a million
-could not move its shards. A cap at Dannan's layer.
-   With it goes a short audit, from the code, against the maintainer's
-   storage order (Decisions, 2026-12-24): five points, each gap with its
-   place, its cost and what it waits on, and whether 0.3.0 adds one.
+0. **The joining and placement design is written and with the coordinating
+   session** (build/designs/joining.md, untracked, 2026-12-24; the audit
+   against the storage order is its section 10). Nothing of it is built
+   until the maintainer answers its four questions: set size (3, with 5 as a
+   setting, recommended), repair by itself after a time (recommended), a
+   cut-off node asked for a shard it lacks (a named error, recommended), and
+   0.3.0 waiting for Dannan's two pieces below (recommended). What it found,
+   by reading and a model, not by runs:
+   - Dannan's transfer() refuses a slot of more than 4096 names (max_names,
+     dannan/agree/wire.h): at 256 shards no growth or repair past about a
+     million keys. This blocks joining; a cap at Dannan's layer.
+   - Writes over keys whose sets share no node need Dannan's forwarded
+     transactions (its 0.17.0).
+   - A merging `ephemeral` write is not in Dannan's registers, so a move
+     would lose it: the write-path redesign and joining are designed together.
+   - A node outside a shard's set would today answer a plain read as missing
+     and not know it (Agreements::key_settled). This is the first step.
+   - Asked of Dannan through the coordinating session besides: how a node
+     finds a moved slot once every founding node has gone, an agreed
+     retire(), and rendezvous weighted by capacity (by_capacity moves about
+     four times what it must from nine nodes to ten).
+   The fourth live node joins after the live 0.3.0 upgrade; nothing is
+   installed at 0.2.1.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **Next after the paper.** keyspace_hits and misses, expired_keys and the
+   a. **In hand.** keyspace_hits and misses, expired_keys and the
       acl_access_denied counters (CONFIG RESETSTAT clears the first three,
       not the last). Valkey 8.1.1's figures are in
       build/admin/stats-probe2.out, section hits-misses; its commands are in
