@@ -70,11 +70,13 @@ processes. In order:
       Dannan's json. The native build passed, so builds no longer need the
       mimir-dev image: build/native/any-green.sh is the pattern (two cores on
       any server; /root/mimir-work/native there is warm on node-d).
-      **In hand: COMMANDLOG's large-request and large-reply.** No test or
-      code is written yet. valkey-server 8.1.1 is on all four build servers
-      (disabled), and the probe has run: build/native/commandlog-probe.py,
-      its answer commandlog-probe.out beside it (untracked). Next: the tests
-      from it, seen red natively, then the code, then the whole suite once.
+      **In hand: COMMANDLOG's large-request and large-reply.** The
+      tests (ServerCommandLog, over a socket, as the values are bytes on the
+      wire) are written in server_test.cpp in the admin worktree, not yet
+      committed; the code is not written. They come from the probe of
+      valkey-server 8.1.1, build/native/commandlog-probe.py, its answer
+      commandlog-probe.out beside it (untracked). Next: the tests seen red
+      natively, then the code, then the whole suite once.
       What Valkey does:
       - Each log numbers its own entries from 0, on through RESET; at or over
         the threshold is logged, -1 is off; max-len 0 adds and trims nothing.
