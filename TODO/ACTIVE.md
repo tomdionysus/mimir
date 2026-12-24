@@ -102,7 +102,7 @@ processes. In order:
       listener, after step 0.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
-   (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
+   (taken for 0.10.0; Dagda says when). Until then it
    answers the node's start time, as the README says.
 3. The repin once, at Dannan 0.16.0's tag, which now waits for Dannan's
    placement design (the coordinating session, 2026-12-24). Until then Mimir
@@ -114,7 +114,12 @@ processes. In order:
 On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
-is owed only if the large-value design founds a space. Version steps (tags, bumps, packages, staging,
+is owed only if the large-value design founds a space. Keep-both is on
+Dagda's develop (31dd64440, 2026-12-24), so what held 0.9.0 has landed; its
+tag is Dagda's and the maintainer's. From 0.9.0 a register space is
+keep_both unless it names later_write_wins: name one if Mimir ever founds a
+space. Dagda's replies on large-object draft 3 come after its 0.9.0 work.
+Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
