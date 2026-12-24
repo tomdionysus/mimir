@@ -39,11 +39,13 @@ processes. In order:
    The coordinating session has sent these to Dannan (2026-12-24).
    The fourth live node joins after the live 0.3.0 upgrade; nothing is
    installed at 0.2.1.
-   **The 0.3.0 upgrade is one-way**: once a node's store is at 0.3.0 an
-   older version cannot be put back. The CHANGELOG's 0.3.0 section (on the
-   feature branches) must say so. It still says 0.3.0 founds a new cluster
-   from an export, while the decisions of 2026-12-24 speak of upgrading the
-   live cluster with its genesis kept: settle which before the release.
+   **The live move to 0.3.0** (the maintainer's 2026-12-13 ruling; read this
+   way by the coordinating session, 2026-12-24): stop all three nodes, take
+   an export, found the 0.3.0 cluster once on the same three, restore,
+   compare. There is no rolling path (the wire changed). A 0.3.0 store cannot
+   be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
+   what was written since. From 0.3.0 on, nodes are added by joining. The
+   CHANGELOG says so; the steps are written with the release.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
@@ -1684,7 +1686,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **2026-12-24, joining a running cluster is in Mimir 0.3.0** (the
   maintainer, relayed by the coordinating session), on Dannan's
   agree::Admission, with a wanted() of Mimir's own and the store's catch_up
-  where seed() does not fit. The genesis stays as it is: no refounding. The
+  where seed() does not fit. A node is added by joining, never by
+  refounding. The 0.3.0 cluster itself is founded once, at the live upgrade,
+  on the same three nodes, its keys restored from an export (the
+  coordinating session's reading of the maintainer's words, 2026-12-24; the
+  maintainer sees it again in the release plan). The
   fourth live node joins after the live 0.3.0 upgrade. This replaces the
   2026-12-08 decision that joining is unscheduled. Reason: 0.2.1 cannot
   take a node into a running cluster, and refounding needs an outage.
