@@ -229,6 +229,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   43958c3e or later (the shared prefix is at 5ad4c7ea, before it;
   Dagda rebuilds its prefix after each Dannan landing). Before
   0.16.0's tag Dannan still has one gate of four landings.
+  **Dagda's prefix notice, 2026-12-24 about 01:20Z:** its
+  feature/dannan-0160 at c32134309 is installed read-only on the
+  build servers at /root/dagda-0160/dagda-prefix/usr beside the
+  Dannan prefix (two mended cases green, its whole suite not yet
+  run on it; untagged, version string 0.8.6). It is built on Dannan
+  5ad4c7ea, which does not contain 43958c3e (checked by ancestry in
+  Dannan's tree), so Mimir does NOT repin to it: the repin waits
+  for a prefix on a Dannan that holds 43958c3e, or for 0.16.0's
+  tag. Told to Dagda; it says before the prefix changes.
   6c, the finding (2026-12-23, by reading; told to the coordinating
   session and to Dannan): swapping the store is not the whole of 6c. A
   node that restarts with its DurableStore whole is ready() at once, so
