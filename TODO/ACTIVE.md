@@ -20,6 +20,9 @@ processes. In order:
    until Dannan's forwarded transactions; 0.3.0 does not wait for the paged
    move. Still open, in a later round the coordinating session puts: repair
    by itself after a time, and what a cut-off node says for a shard it lacks.
+   Dannan's placement design asked how Mimir will use it; answered, and
+   recorded in joining.md's section 11: its default, given the hook for the
+   ephemeral writes. Waiting on its paper.
    Nothing of it is built yet. What it found, by reading and a model, not by
    runs:
    - Dannan's transfer() refuses a slot of more than 4096 names (max_names,
