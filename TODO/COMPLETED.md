@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: CLIENT REPLY SKIP over a held command and MIGRATE (admin step 0)
+
+feature/admin-api 6f5786a. Found by reading, not reported by a client.
+
+- A command held to run again (CLIENT PAUSE, an EVALSHA looked up in the
+  cluster, a SUBSCRIBE waiting for its routes) spent the skip on being held,
+  and was answered when it ran; CLIENT CACHING was spent the same way. A held
+  command now spends neither. The tests hold the pause; the other two take
+  the same path and have no test of their own.
+- MIGRATE's reply, which comes after its target's, heeded only REPLY OFF. It
+  now heeds what stood when it began.
+- Red, on node-a, on the old code: 3 ran, 3 failed as meant. The whole
+  suite, once, on the mended code: 641 ran, 606 passed, 0 failed, 35 skipped
+  (Differential), 13 disabled: the 603 before and three new tests.
+- Not run: the client tests, the differential gate, sanitizers (owed once on
+  the whole branch).
+
 ## 2026-12-24: COMMANDLOG's large-request and large-reply logs (admin step 0)
 
 feature/admin-api 3775e4d.

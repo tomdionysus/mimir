@@ -61,7 +61,7 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 3775e4d pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 6f5786a pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
@@ -72,18 +72,8 @@ processes. In order:
       any server; /root/mimir-work/native there is warm on node-d).
       COMMANDLOG's large-request and large-reply are done too (3775e4d,
       COMPLETED).
-      **In hand: CLIENT REPLY SKIP over a held command.** Found by reading:
-      a command that is held to run again (CLIENT PAUSE, an EVALSHA looked up
-      in the cluster, a SUBSCRIBE waiting for its routes) spends the skip on
-      being held, and is answered when it runs; CLIENT CACHING is spent the
-      same way. Database::execute clears both on a postponed command too. The
-      same cause in MIGRATE: it is answered after its run, and the connection
-      then looked only at REPLY OFF. Three tests and the mend are written in
-      the admin worktree, not committed; build/native/skip-job.sh, queued,
-      runs the three on the old code (red-src), then the whole suite once on
-      the mended tree. Until it ends nothing in that worktree is edited. Then:
-      check all three were red, commit, push, move this to COMPLETED.
-      After it, step 0 has only b, which waits for the listener.
+      So is CLIENT REPLY SKIP over a held command and MIGRATE (6f5786a,
+      COMPLETED). Step 0 has only b left, which waits for the listener.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
