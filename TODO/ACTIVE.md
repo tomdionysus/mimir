@@ -237,7 +237,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   5ad4c7ea, which does not contain 43958c3e (checked by ancestry in
   Dannan's tree), so Mimir does NOT repin to it: the repin waits
   for a prefix on a Dannan that holds 43958c3e, or for 0.16.0's
-  tag. Told to Dagda; it says before the prefix changes.
+  tag. Told to Dagda, which answered: no rebuild is planned before
+  Dannan 0.16.0's tag unless an integration fault forces one (then
+  on a develop holding 43958c3e, with the commit told). So Mimir
+  repins once, at the tag, and keeps its carry and efd28c4f until
+  then.
   6c, the finding (2026-12-23, by reading; told to the coordinating
   session and to Dannan): swapping the store is not the whole of 6c. A
   node that restarts with its DurableStore whole is ready() at once, so
