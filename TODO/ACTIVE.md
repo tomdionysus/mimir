@@ -15,25 +15,17 @@ processes. In order:
 1. Admin step 0, in build/wt-admin (feature/admin-api, 13b02e5 pushed).
    INFO's counters, the script table mend and the nested script errors are
    done (COMPLETED). In order, each with its test first:
-   a. **In hand, uncommitted in the worktree.** A protocol error counts as
-      errorstat_ERR and in total_error_replies, and as no command
-      (Database::count_error, called in server.cpp's process()). Its test,
-      Server.AProtocolErrorIsCountedAsAnErrorOfNoCommand, was seen red.
-   b. **Written beside it, uncommitted.** The
-      latency-tracking-info-percentiles setting: checked_percentiles in
-      server_commands.cpp, INFO's latencystats in connection.cpp, and p0 as
-      its bucket's least in LatencyHistogram::percentile. Its test is
-      CommandServer.LatencyPercentilesAreSet. A run on node-c, on a
-      one-core claim, holds a's code and only b's test: a is to be green
-      and b red (log d16/Sadm-stats.log). Then sync b's code, see it green,
-      commit a and b apart (database.h holds a line of each), and run the
-      whole suite once for all since 9d37ef0. Then release the core.
-      The changelog's line that the percentiles are fixed goes with b.
-   c. The patch release question for the maintainer (Decisions,
-      2026-12-24): to be asked through the question tool as soon as a and b
-      are committed. The coordinating session has been told of the fault and
-      the mend, not yet that 0.2.2's code has it or that the test is public.
-   d. keyspace_hits and misses, expired_keys and the acl_access_denied
+   a. **In hand, uncommitted in the worktree.** Protocol errors counted
+      (seen red, then green), and the latency-tracking-info-percentiles
+      setting (seen red). The whole suite is running once on node-c with
+      both, for everything since 9d37ef0 (log d16/Sadm-stats.log). When
+      green: release the core, pull the formatted files back, commit the
+      two apart (database.h holds a line of each; the changelog's change is
+      the percentiles'), and record them.
+   b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
+      UserStore, FirstOf and `dannan-admin user`. It is wired with the
+      listener, after step 0.
+   c. keyspace_hits and misses, expired_keys and the acl_access_denied
       counters (CONFIG RESETSTAT clears the first three, not the last);
       then the order under "Next for step 0".
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
@@ -41,8 +33,7 @@ processes. In order:
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
    answers the node's start time, as the README says.
 3. The repin once, at Dannan 0.16.0's tag.
-On Dannan: 0.16.0's tag. On the maintainer:
-the patch release (1c), not yet asked. On the
+On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Version steps (tags, bumps, packages, staging,
@@ -1546,10 +1537,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 ## Decisions
 
 - **2026-12-24, the script table mend goes first to feature/admin-api, its
-  own commit; a 0.2.x patch release of it is the maintainer's to decide.**
-  Reason: any client allowed EVAL can stop a node, 0.2.2 has the same code,
-  and 0.3.0 has no date. The mend and its test are pushed, so the way to do
-  it is readable in the public repository; that is part of the question.
+  own commit, and ships in 0.3.0 with no 0.2.x patch release** (the
+  maintainer's answer, "Wait for 0.3.0"). They were told that 0.2.2 has the
+  same code and that the mend and its test are already public. The live
+  nodes run 0.2.1, on loopback only.
 - **2026-12-24, latency-tracking-info-percentiles takes what Valkey's
   strtod takes, but refuses nan.** Reason: a percentile that is no number
   can only be shown as nonsense. Valkey's own answer to nan was not probed.
