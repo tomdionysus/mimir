@@ -1106,19 +1106,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/admin/run.sh) is the whole run, `sh run.sh <cpus>`, its
   log d16/Sadm.log and the suite's d16/Sadm-suite.log. Steps (1)
   and (2) below are done.
-  **Written after the staging, 2026-12-24 00:05Z, not yet synced:**
-  the retried-run test, CommandAgreement.
+  **Written after the staging and synced, 2026-12-24 00:10Z:** the
+  retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
   command_agreement_test.cpp, with a new fixture mode
-  `Registers::drop_next` (a change reported unknown and not kept,
-  so the retry runs the handler again on the record as it was).
-  It runs an EVAL calling INCR once through one dropped try and
-  expects LATENCY HISTOGRAM to count incr once and eval once. To
-  check before the run: that AgreementBed runs EVAL, the reply's
-  exact head, and that an unknown outcome is retried by running
-  the change again. Then sync the file, add
-  `CommandAgreement.ARunMadeAgain*` to run.sh's red filter (red
-  on the old code: incr counted twice) and sync run.sh.
+  `Registers::drop_next` (a key's change reported unknown and not
+  kept, so the retry runs the handler again on the record as it
+  was; the system registers are left alone, so a script's sharing
+  cannot take the drop). It runs an EVAL calling INCR once through
+  one dropped try and expects LATENCY HISTOGRAM to count incr once
+  and eval once. Checked by reading: AgreementBed runs EVAL, the
+  reply's head is as `one()` builds it in command_server_test.cpp,
+  and `decided` proposes an unknown outcome again. It is in
+  run.sh's red filter (red on the old code: incr counted twice)
+  and its format list.
   **Written, 2026-12-23 23:55Z, uncompiled, in build/wt-admin
   only:** the whole mend and the slow log. database.h and
   database.cpp: LatencyRun, ran_locked (the histogram and the
