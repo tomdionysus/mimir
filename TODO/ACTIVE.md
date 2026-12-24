@@ -106,11 +106,21 @@ processes. In order:
         the same two seconds), mimir/test/admin_listener_test.cpp (2 tests),
         mimir/test/client/admin_test.cpp (9, by the real binary),
         mimir/test/client/tls_client.h (openssl's client, shared with
-        tls_test.cpp), mimir-node(1). It is the fourth commit. To do: its own
-        run, red first (the red is the root without the wiring), then green.
+        tls_test.cpp), mimir-node(1). Read against the
+        pinned headers, documented (README "The admin API", CHANGELOG,
+        mimir-node(1)), never compiled. It is the fourth commit. Its run is
+        ready and not started: build/native/listen-run.sh (snapshots
+        listen-red, the root without the wiring and a stub
+        `cluster_members`, and listen-green), started once the run under c
+        has ended, since both use the same tree on the server.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
-      Then the other routes.
+      Then the other routes, none written. `keyspace` and `clients` are the
+      kit's lists (ListSpec over VectorSource, admin::add_list):
+      `keyspace` from INFO's Keyspace figures, `clients` from
+      client_info_of over the sessions, `slowlog` from CommandLog::newest.
+      Each needs a reader on Database that takes the lock, as
+      `Database::info` does.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
       InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
