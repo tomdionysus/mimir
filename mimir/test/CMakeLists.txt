@@ -6,6 +6,7 @@
 #
 
 add_executable(mimir_tests
+  admin_settings_test.cpp
   cluster_durable_test.cpp
   cluster_limits_test.cpp
   cluster_recovery_test.cpp
