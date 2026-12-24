@@ -12,27 +12,19 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-0. **In hand: a fourth live node, on paper only** (the maintainer's answer,
-   relayed by the coordinating session, 2026-12-24). It asked for the exact
-   steps on 0.2.1: package, cluster key, node identity, config, how the
-   other three learn of it, whether any restarts, the catch-up, and a
-   majority kept at every step. The plan goes to the coordinating session
-   before anything is touched; the install is host-side, with an armed
-   revert and the maintainer's yes at the step.
-   Found so far: 0.2.1's docs say no node can join a running cluster as a
-   replica (docs/overview.md, "Not yet"; membership waits on Dannan), so
-   every key is held and voted on by the three founders in
-   `cluster.genesis`. To settle from the code: whether a node that is not a
-   founder, given the same genesis list and shards, runs as a client-facing
-   node with no vote (Dannan checks a fingerprint of slots and genesis
-   between nodes), whether it gets commit notices and fills its view, and
-   whether live-a must learn its address. The 0.2.1 and Dannan 0.14.2
-   sources are extracted in build/admin/v021 and build/admin/dannan0142:
-   read mimir/cluster/agreements.cpp, tools/mimir_node.cpp and
-   dannan/node.cpp there. If it cannot be shown by reading, it is tried on
-   the build servers, not on the live nodes. The coordinating session was
-   told "four voters, a majority of three": to be corrected with the plan,
-   as a fourth node would not be a voter.
+0. **A fourth live node: answered, waiting on the maintainer** (2026-12-24,
+   sent to the coordinating session, which puts it to the maintainer).
+   Read from the 0.2.1 and Dannan 0.14.2 sources, not run: 0.2.1 cannot
+   take one usefully. A node naming another genesis set is refused at the
+   join and at every agreement request (the slot table's fingerprint). One
+   naming the same three founders can join with no restart, but has no
+   vote, and commit notices go to founders only (Agreements::notify), so a
+   plain read there misses keys written elsewhere. Refounding with four
+   stops the cluster with an export as the only copy. Four voters survive
+   one loss, as three do. Recommended: wait until a node can join a running
+   cluster (Dannan's placement by transfer, then Mimir following the set
+   Dannan names); or, if wanted sooner, refound at 0.3.0's live upgrade,
+   with a planned outage and a rehearsal. Nothing is installed meanwhile.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
