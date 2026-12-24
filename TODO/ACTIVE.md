@@ -23,38 +23,33 @@ processes. In order:
    "The counters' probe" under step 0). Those cases are ten tests in
    command_stats_test.cpp (uncommitted, in the tests' CMake list), **seen
    red** on 2026-12-24 with the first: 11 failed, the 17 others passed;
-   the core is released. **The code is part written, uncommitted, not
-   built** (feature/admin-api's worktree; the script that made the edits
-   is build/admin/stats-edit.py, applied once, not to be run again):
-   command_stats.h, database.h and .cpp, table.h, scripting.cpp and
-   server_commands.cpp are done. Next, in order:
-   a. database.cpp needs `#include <bit>` (std::bit_width).
-   b. connection.cpp's `info`: "default" and no argument leave out
-      Commandstats and Latencystats; "all" and "everything" show them
-      with Errorstats, headers even when empty; the stats section gains
-      total_commands_processed, total_error_replies and
-      unexpected_error_replies:0. Latencystats reads
-      LatencyHistogram::percentile at 50, 99 and 99.9, over a thousand,
-      three decimals.
-   c. A latencystats test: on the 3 us clock a write (6,000 ns) reads
-      6.015 and a read (3,000 ns) 3.007.
-   d. A Valkey 8.1.1 probe, one core, of what is not yet known: whether
-      a script's noscript, read-only and ACL refusals are rejected calls
-      of the inner command (written so, as its arity refusal is); an
-      error nested in a script's returned array (not counted now); a
-      refusal in RESP2 subscribed mode (written as rejected); a protocol
-      error (not counted now); latency-tracking-info-percentiles' checks
-      and words, then the setting with its test; COMMANDLOG's bounds.
-   e. Add command_stats.h and table.h to test-stats.sh's format list;
-      rsync mimir/ to adm/src; `sh /root/mimir-work/d16/adm/test-stats.sh
-      <cpu> 'CommandServer.*:CommandStats.*:CommandBlocking.*'` (one core
-      on node-c, the only machine with d16); the full suite once;
-      CHANGELOG; commit; push. Then the order under "Next for step 0".
-   Stats' keyspace_hits and misses, expired_keys and the
-   acl_access_denied counters are still to come in step 0.
-   Its red run also found the parked BLMOVE that never answered: mended
-   by itself in 27d7062 (COMPLETED). `CommandBlocking.*` joins the green
-   run's filter.
+   the core is released. **The code is
+   written and builds** (feature/admin-api's worktree, uncommitted;
+   CHANGELOG has its entry). Its first run on 2026-12-24: 42 ran, 40
+   passed, 2 failed. A bare `CONFIG` was not counted as refused (mended in
+   refused_locked), and the percentile test ran on the real clock (moved
+   to CommandServer.InfoLatencyPercentiles). Next, in order:
+   a. The rerun of `CommandServer.*:CommandStats.*:CommandBlocking.*`,
+      then the full suite once, is running on node-c on a one-core claim:
+      logs Sadm-stats-three.log and Sadm-stats.log in d16. If green: pull
+      the formatted files back, commit, push, tell the coordinating
+      session (the BLMOVE mend, 27d7062, with it).
+   b. On the same claim, the second Valkey 8.1.1 probe,
+      build/admin/stats-probe2.sh (run with bash in a debian:trixie
+      container): a script's noscript, read-only and ACL refusals
+      (written as rejected calls of the inner command), an error nested
+      in a script's returned array and protocol errors (not counted now),
+      subscribed mode in RESP2 (written as rejected), hits and misses,
+      latency-tracking-info-percentiles, COMMANDLOG's bounds, and
+      metatables on what a script returns. Then release the core.
+   c. A script's returned table is read with lua_getfield outside any
+      protected call (write_reply in scripting.cpp), so a metatable whose
+      `__index` raises may end the whole node. Read from the code, not
+      yet reproduced; older than the counters. Test first, from the
+      probe's answers, then raw reads, in its own commit.
+   d. The percentile setting with its test; then keyspace_hits and
+      misses, expired_keys and the acl_access_denied counters; then the
+      order under "Next for step 0".
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
