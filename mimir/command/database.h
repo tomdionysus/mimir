@@ -206,6 +206,12 @@ class Database {
     welcome_locked(session);
   }
 
+  // Counts an error the connection answered itself, for no command. Thread-safe.
+  void count_error(std::string_view reply) DANNAN_EXCLUDES(_mutex) {
+    dannan::contract::Lock lock(_mutex);
+    _stats.error(reply);
+  }
+
   // A connection has gone: its watches end. Thread-safe.
   void forget(Session& session);
 

@@ -221,6 +221,20 @@ TEST(Server, AProtocolErrorIsAnsweredAndTheConnectionClosed) {
   EXPECT_EQ(bed.server->counters().protocol_errors, 1u);
 }
 
+// INFO counts a protocol error as an error reply of no command.
+TEST(Server, AProtocolErrorIsCountedAsAnErrorOfNoCommand) {
+  ServerBed bed;
+  Client broken(bed.listener.port());
+  broken.send("*1\r\n$x\r\n");
+  EXPECT_EQ(broken.read_to_end(), "-ERR Protocol error: invalid bulk length\r\n");
+  Client client(bed.listener.port());
+  client.send("INFO commandstats errorstats stats\r\nQUIT\r\n");
+  const std::string info = client.read_to_end();
+  EXPECT_NE(info.find("errorstat_ERR:count=1\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("total_error_replies:1\r\n"), std::string::npos) << info;
+  EXPECT_EQ(info.find("cmdstat_"), std::string::npos) << info;
+}
+
 // A pipeline's run of writes to one key (m4-write-rate 3.3) is answered in
 // the pipeline's order, and what follows the run runs after it.
 TEST(Server, APipelinedRunOfWritesIsAnsweredInOrder) {

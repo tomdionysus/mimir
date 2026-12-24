@@ -401,6 +401,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
       ++_server->_protocol_errors;
       resp::Reply reply(_session.protocol);
       reply.error(std::string("ERR ") + e.what());
+      _server->_database.count_error(reply.bytes());
       out.append(reply.bytes());
       _server->_logger.debug("closing " + _session.address + ": " + e.what());
       _closing = true;
