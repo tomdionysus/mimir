@@ -8,11 +8,10 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, about 01:45Z. **Now running:** 6b's script on
-node-c (format, red, green, client, suite, differential, once), on
-the "custody" claim (two cores, cpus 1 and 3, until 02:25Z); release
-the claim the moment it ends, then read d16/S6b.log. Next in order:
-6b's commit and push; 6c's green run on its own claim; the admin
+State at 2026-12-24, 01:20Z. 6b landed (b1ebe79). **Waiting for
+cores:** 6c's green run on node-c, the wait named "durable". Next in
+order: 6c's commit; 6c items 3 and 4 (the root, the restart tests);
+the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
 <cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
@@ -171,63 +170,30 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     for approval with both; (4) code in the design's section 7 order,
     each change with a measured before and after in CPU per write on one
     claimed node. Meanwhile 6a to 6c go on: 0.3.0 needs them either way.
-- **In hand while the design waits: 6b, custody,** on feature/durable-store
-  (head ef4954f). 6a, the settings reader, landed 2026-12-23 (f7a7347,
-  COMPLETED), with AthenaSIP's new presence script pinned in the
-  differential gate (04327f9) and the 0.3.0 upgrade note in
-  docs/packaging.md (ef4954f). 6b as the ordered list below says:
-  --init-state creates custody from cluster.custody.*; a node with
-  cluster.state and no custody refuses to start, naming the setting; one
-  without cluster.state keeps MemoryStore. Tests first (client tests,
-  red on f7a7347), built on node-c's d16 (the only server with the Dannan
-  and Dagda installs; dev16-client.sh, dev16-run.sh and dev16-diff.sh are
-  there). Then 6c.
-  6b as it stands (2026-12-23, late): the code and its tests are written
-  in the worktree, uncommitted and not yet built. Changed there:
-  tools/mimir_node.cpp (the --init-state branch and the start's checks),
-  tools/differential.sh (passphrase variable DIFFERENTIAL_CUSTODY),
-  mimir/test/client/cluster.h (custody_variable NODE_TEST_CUSTODY,
-  child_environment()), node_run.h (new: the NodeRun fixture both node
-  test files share), node_custody_test.cpp (new: 12 NodeCustody tests),
-  node_settings_test.cpp (onto NodeRun, custody made in SetUp), and the
-  client CMakeLists.txt. The tree is synced to node-c's d16/src; d16/r6b
-  holds old.cpp (the committed node, blob 705ae151, for the red run) and
-  run.sh (a copy is build/custody/run.sh): format with clang-format-19,
-  red, green, the client tests, the suite and the differential gate,
-  once each, into d16/S6b.log and DIFF6b.log. The wait named "custody"
-  (two cores, node-c) ended at 00:01Z on 2026-12-24 when a one-core
-  wait named "probe" (any machine, the Valkey slow-log probe) took its
-  place: a session has one wait, whatever its name, and the new one
-  kept the queue place. No run has started, no log exists. The
-  probe ran and "custody" was queued again at 00:12Z (`claim-board
-  wait <node-c> --only --cores 2 ... --for 75m --name custody`,
-  node-c by its board name); a session that finds no wait of its own
-  on the board queues one, and starts no second wait beside it.
-  **Granted 01:10Z on 2026-12-24; the script was started about
-  01:40Z on cpus 1 and 3** (the other two held by others' jobs),
-  writing d16/r6b/run.out and d16/S6b.log; nothing of it is read
-  yet. When it was to be granted: `ssh node-c sh
-  /root/mimir-work/d16/r6b/run.sh <cpus>` in the background, release the
-  claim when it ends, copy the formatted sources back (rsync the five
-  files from d16/src), then commit. Expected: red fails 10 of the 12
-  (ANodeThatKeepsNoStateNeedsNoCustody and nothing else passes on the
-  old node; InitStateOnAnInitialisedState fails on its custody
-  assertions); the differential count stays 185.
-  Written since, in the worktree and uncommitted, none of it needing a
-  build: packaging/config.yaml (cluster.custody.credential:
-  mimir-custody), packaging/mimir.service (ImportCredential=
-  mimir-custody), debian/mimir.postinst (makes /etc/credstore.encrypted
-  if the host has none; tells a fresh install to make custody, and an
-  upgrade from before 0.3.0 to read the upgrade notes),
-  debian/mimir.postrm (purge removes the sealed credential),
-  docs/man/mimir-node.1 (KEY CUSTODY, the two custody flags, the new
-  --init-state), docs/packaging.md (what the package does; "Upgrading to
-  0.3.0" now has the settings, custody, and the order on each node),
-  README (custody before the first start; the cluster walk-through).
-  tools/deploy (the build cluster's registrar) keeps no state and needs
-  nothing. Not yet checked: that tools/ci.sh package still passes with
-  the new postinst (it checks owners and modes, not that the service
-  starts); it runs at the release, with lintian.
+- **Landed 2026-12-24: 6b, custody** (feature/durable-store b1ebe79,
+  pushed; COMPLETED has the gate counts). --init-state makes custody
+  from cluster.custody.*; a node with cluster.state and no custody
+  refuses to start, naming --init-state; one without cluster.state
+  keeps MemoryStore. Not yet checked: that tools/ci.sh package still
+  passes with the new postinst (it checks owners and modes, not that
+  the service starts); it runs at the release, with lintian.
+  tools/deploy (the build cluster's registrar) keeps no state and
+  needs nothing.
+- **In hand: 6c, the durable store in the node,** on
+  feature/durable-store, built on node-c's d16 (the only server with
+  the Dannan and Dagda installs; dev16-client.sh, dev16-run.sh and
+  dev16-diff.sh are there). Item 2, the fill: its red run was 6b's
+  suite run (the three new ClusterDurable tests failed, 582 ran);
+  agreements.h, agreements.cpp and sim_cluster.h are synced to
+  d16/src and run6c.sh to d16; the wait named "durable" (two cores,
+  node-c only, 60 minutes) was queued at 01:20Z on 2026-12-24. When
+  it is granted: `ssh node-c sh /root/mimir-work/d16/run6c.sh <cpus>`
+  in the background, release the claim when it ends, read
+  d16/S6c.log (expected: 582 ran, 547 passed, 35 skipped, none
+  failed), copy the formatted three files back, commit with
+  cluster_durable_test.cpp. Then items 3 and 4 below, written only
+  after that commit is in. A session has one wait, whatever its
+  name: start no second wait beside "durable".
   The clock ceiling: Dannan confirmed the hole on its develop
   (NodeCeiling::load() returns the sealed counter whenever counters
   exist and never reads the plain file) and will mend it there, load()
@@ -241,7 +207,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   43958c3e or later (the shared prefix is at 5ad4c7ea, before it;
   Dagda rebuilds its prefix after each Dannan landing). Before
   0.16.0's tag Dannan still has one gate of four landings.
-  **Dagda's prefix notice, 2026-12-24 about 01:20Z:** its
+  **Dagda's prefix notice, 2026-12-24:** its
   feature/dannan-0160 at c32134309 is installed read-only on the
   build servers at /root/dagda-0160/dagda-prefix/usr beside the
   Dannan prefix (two mended cases green, its whole suite not yet
@@ -254,7 +220,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   on a develop holding 43958c3e, with the commit told). So Mimir
   repins once, at the tag, and keeps its carry and efd28c4f until
   then.
-  **Dannan's notice, 2026-12-24 about 01:35Z:** four landings are
+  **Dannan's notice, 2026-12-24:** four landings are
   on its develop at b7c66b27 (the timers with the relayed open, the
   wire version tests, the sweep's mend, and its LLMS with the
   catch_up() contract line: the store must not be voting), gated as
@@ -1367,9 +1333,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the unmended database.cpp; build16 a copy of the dev build):
   mount both over /t/src and /t/build16 in the container, beside
   d16 as /t. Do not sync database.* or server_commands.cpp there
-  before the red run. The probe has run; the custody claim was
-  granted at 01:10Z on 2026-12-24 and 6b's script runs on it. The
-  admin run takes its own two-core claim after 6b's runs end.
+  before the red run. The probe has run. The admin run takes its
+  own two-core claim after 6c's green run (one wait at a time).
   Expected by the definition under the 3 us ticking clock
   of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
   step: one tick accepting, one in the handler); an EXEC or EVAL
@@ -1735,7 +1700,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 ## Decisions
 
 - **2026-12-24, Mimir's row in Dagda's keep-both table is "None:
-  everything is under agreement"** (answered to Dagda about 01:10Z).
+  everything is under agreement"** (answered to Dagda that night).
   Mimir's only use of Dagda is DurableStore under Dannan's agreement;
   it founds no register space, so keep_both and later_write_wins do
   not apply. Provisional, not a row: if Dagda's large-object draft 2

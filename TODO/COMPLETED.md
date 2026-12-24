@@ -2,6 +2,41 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: a node that keeps state needs key custody (6b)
+
+feature/durable-store, b1ebe79.
+
+- `mimir-node --init-state` makes the node's key custody beside its id,
+  from the root the configuration names (cluster.custody.credential or
+  cluster.custody.passphrase_env); for a credential it prints the root
+  alone on stdout. A state that already holds an id gains custody
+  without being made new and keeps its clock ceiling (Mimir's carry,
+  which comes out at the repin to Dannan 0.16.0).
+- A node with cluster.state and no custody, or no custody source,
+  refuses to start and names --init-state; a custody source with no
+  state is refused; a node with no state keeps nothing and needs none.
+- The package: the service loads the credential mimir-custody, the
+  configuration names it, postinst makes /etc/credstore.encrypted when
+  the host has none and tells a fresh install to make custody; purge
+  removes the sealed credential. A fresh install starts only after
+  --init-state. README, mimir-node(1), docs/packaging.md and the
+  changelog say how.
+- Tests: twelve NodeCustody client tests on the real binary
+  (node_custody_test.cpp, the NodeRun fixture in node_run.h shared
+  with node_settings_test.cpp); the client test cluster and
+  tools/differential.sh make each node's custody first.
+- Gate, once, on node-c (d16/S6b.log, DIFF6b.log): red on the node
+  before the change, 11 of 12 failed (only
+  ANodeThatKeepsNoStateNeedsNoCustody passes there; the plan's "10 of
+  12" was a miscount, its own list named one passing test); green 12
+  of 12; mimir_client_tests 26 passed (14 and the twelve);
+  mimir_tests 582 ran, 544 passed, 35 skipped, 3 failed, 13 disabled:
+  the three are 6c's new ClusterDurable tests, in the tree for their
+  red run and not in this commit, so the committed count stays 579;
+  differential 185 differing replies on one node and on three.
+- Not run: sanitizers (at the feature's end), tools/ci.sh package
+  with the new postinst (at the release).
+
 ## 2026-12-23: the node's cluster settings through Dannan's reader (6a)
 
 feature/durable-store, f7a7347, 04327f9, ef4954f.
