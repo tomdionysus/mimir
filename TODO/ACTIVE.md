@@ -99,27 +99,18 @@ processes. In order:
       0.14.1, and the lists became required in 0.15.0. The coordinating
       session knows, and agrees the policy (Decisions, 2026-12-24, the TLS
       policy).
-      - Written, uncommitted, never built: mimir/test/client/tls_test.cpp in
-        build/wt-admin, eight tests with the real binary and openssl's own
-        client. Still to do for red: add it to
-        mimir/test/client/CMakeLists.txt.
-      - Then the mend in tools/mimir_node.cpp: three toggles
-        `tls.relaxations.mimir.resp.classical_groups.refuse`,
-        `...classical_certificate.refuse` and `...classical_client.refuse`,
-        each true when unset (variables, no flags); one function in the root
-        that makes the TlsPolicy from `suite.tls` and three Relaxations, for
-        the admin listener to use too; groups `X25519MLKEM768/X25519:P-256`
-        once classical groups are allowed; `ECDSA+SHA256:ECDSA+SHA384:ed25519`
-        after mldsa65 once a classical certificate or client is allowed; TLS
-        1.3 the minimum, 1.2 only with classical groups allowed. A refused
-        certificate exits 2 with the setting's name (Dannan's own message
-        names only the relaxation).
-      - Then README's TLS section, the manual page and CHANGELOG. The
-        negotiated group in INFO (`Stream::group()`) is a commit of its own.
-      - The run: the client tests need hiredis, which only node-a and node-c
-        have, so its wait names those two. build/native/skip-job.sh is the
-        pattern; native-job.sh builds only mimir_tests, so it needs
-        -DMIMIR_BUILD_CLIENT_TESTS=ON and the target mimir_client_tests.
+      - Written in build/wt-admin, uncommitted, never built: eight tests
+        (mimir/test/client/tls_test.cpp), the mend in tools/mimir_node.cpp
+        (`tls_policy`, for the admin listener to use too, and `rethrow_tls`,
+        which adds the setting's name to Dannan's refusal), README, the
+        manual page and CHANGELOG.
+      - Queued: build/native/tls-run.sh, in the background, waits for two
+        cores on node-a or node-c (only those have hiredis), runs the eight
+        red on build/native/red-src, then every client test and the suite
+        once on the mended tree, pulls the formatted files back and releases.
+        The worktree is not edited until it ends. Then commit and push.
+      - The negotiated group in INFO (`Stream::group()`) is a commit of its
+        own, after.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
