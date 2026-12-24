@@ -8,15 +8,14 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 01:46Z. 6b landed (b1ebe79) and 6c item 2,
-the fill (3946b62; COMPLETED). **Waiting for cores:** 6c items 4 and
-3 on node-c, the wait named "durable34" (two cores, node-c only, 60
-minutes; background task bc6by8urb of the session that queued it; a
-new session checks waits_list and queues its own if none is there).
-Items 4 and 3 and run6c34.sh are synced to node-c, the committed
-root kept as d16/r6c/old.cpp. When granted: pick two cpus nothing is
-pinned to, `ssh node-c sh /root/mimir-work/d16/run6c34.sh <cpus>` in
-the background, release the claim when it ends, read d16/S6c34.log.
+State at 2026-12-24, 02:15Z. 6b landed (b1ebe79) and 6c item 2,
+the fill (3946b62; COMPLETED). **Running:** 6c items 4 and 3 on
+node-c, cpus 2 and 3, on the claim named "durable34" (granted
+02:14Z, until 03:14Z; `sh /root/mimir-work/d16/run6c34.sh 2,3`,
+background task bzcgzu7jq of the session that started it; log
+d16/S6c34.log; the committed root is kept as d16/r6c/old.cpp). When
+it ends: release the claim at once and read the log (its "error"
+lines first: a failed compile leaves the old binary).
 Then: copy formatted files back, commit items 4 and 3, their docs,
 INFO persistence showing the store; the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
