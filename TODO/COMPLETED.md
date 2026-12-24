@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: INFO shows the store, and SAVE answers as Valkey
+
+feature/durable-store 81d8a55. INFO persistence has `mimir_view_whole`,
+`mimir_store`, `mimir_store_failed` and the store's figures; SAVE,
+BGSAVE, BGREWRITEAOF and SHUTDOWN SAVE succeed on a node that keeps its
+data on disk (the maintainer's ruling, "Answer as Valkey"), and are
+refused on one that keeps nothing or whose store has stopped. The reply
+lines are Valkey 8.1.1's, probed.
+
+- Red as predicted: the three new unit tests and
+  PersistenceAndReplicationTakeMimirsMeaning on the old code, and
+  NodeRestart.InfoShowsTheStoreANodeKeeps.
+- Green, once: mimir_tests 585 ran, 550 passed, 35 skipped, none
+  failed, 13 disabled; client tests 31 of 31.
+- Not run: the differential gate, whose Mimir keeps no state, so only
+  the refusal's text changed there; sanitizers, before the squash.
+- Owed: LASTSAVE gives the node's start time until Dagda's figures carry
+  the last sync (ACTIVE).
+
 ## 2026-12-24: the node keeps its votes in Dagda's store (6c items 3 and 4)
 
 feature/durable-store, c015d5f, pushed. A node with cluster.state makes

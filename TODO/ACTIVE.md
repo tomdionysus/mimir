@@ -21,21 +21,11 @@ processes. In order:
    d16/Sadm.log and Sadm-suite.log). Both run scripts now exit with
    their green run's result. Then: release the claim, pull the
    formatted files, commit on feature/admin-api, push.
-2. INFO persistence shows the store and the fill, and SAVE, BGSAVE,
-   BGREWRITEAOF and SHUTDOWN SAVE answer as Valkey on a durable node
-   (Decisions), refused when the store has stopped on a fault: written
-   with its docs in build/wt-durable, uncommitted ("In hand: 6c"). **Running** on node-c, one core, the
-   claim named "info": `JOBS=1 sh /root/mimir-work/d16/runinfo.sh 3`
-   (red, then the suite and the client tests once; summary
-   d16/Sinfo.log). Valkey 8.1.1's reply lines were probed first and are
-   those in the tests. Then: release the claim, pull the formatted
-   files (src's four and info-new's three), commit on
-   feature/durable-store, push, COMPLETED.
-3. LASTSAVE answers the store's last sync, once Dagda's develop has
+2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
    answers the node's start time, as the README says.
-4. The repin once, at Dannan 0.16.0's tag.
+3. The repin once, at Dannan 0.16.0's tag.
 Nothing in this list waits on the maintainer. On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
@@ -63,8 +53,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at 81006d4 (6b and
-  6c committed; the INFO step written on it, uncommitted), toward
+  read 0.2.3). Current work is feature/durable-store at 81d8a55 (6b, 6c
+  and INFO's store figures committed), toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **In progress 2026-12-23: the write-path rethink, first** (the
@@ -208,16 +198,6 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the Dannan and Dagda installs; dev16-client.sh, dev16-run.sh and
   dev16-diff.sh are there). The code landed (3946b62, c015d5f;
   COMPLETED). Left:
-  - INFO persistence shows the store, from DurableStore::figures():
-    written 2026-12-24. DatabaseSettings has
-    `store`, a function the root gives (Decisions). Red run: the tests
-    and database.h with the three old files in build/custody/info-old
-    (connection.cpp, server_commands.cpp, mimir_node.cpp); expected red
-    are InfoSaysWhetherTheNodesViewIsWhole, InfoShowsTheStore,
-    ANodeWithAStoreAnswersPersistenceAsValkey,
-    PersistenceAndReplicationTakeMimirsMeaning and the client test
-    NodeRestart.InfoShowsTheStoreANodeKeeps. Then green: the suite
-    once and the client tests once.
   - Found 2026-12-24: while a node whose store is whole fills its
     view, `mimir_catching_up` says 0 (it follows voting()) though SCAN
     and DBSIZE answer LOADING; only the log and the `caught_up` event
@@ -225,7 +205,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     same step.
   - **SAVE and friends on a durable node (ruled 2026-12-24, see
     Decisions):** written into the INFO step, one gate for both, except
-    LASTSAVE, which waits on Dagda ("Resume here" 3).
+    LASTSAVE, which waits on Dagda ("Resume here" 2).
   - To check at the repin: the top CMakeLists.txt says the pinned
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
     the comment is corrected with the pin (its store does write and
