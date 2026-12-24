@@ -2,6 +2,26 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: the node keeps its votes in Dagda's store (6c items 3 and 4)
+
+feature/durable-store, c015d5f, pushed. A node with cluster.state makes
+Dagda's DurableStore in its state directory (`acceptors`), sealed under
+its node-local key, on one disk thread that outlives the node; a node
+without keeps MemoryStore. node_restart_test.cpp stops or kills real
+mimir-node processes, whole clusters and a lone node, and starts them on
+the same state.
+
+Gate, on node-c: red on the committed root, 3 of 4 NodeRestart failed as
+predicted (both whole-cluster restarts refused writes while catching up;
+the lone node had lost everything), the one-node-down case passed there.
+Green: the client tests whole, 30 of 30 (26 old, 4 new). Differential:
+185 differing replies on one node and on three, the same as the baseline.
+Not run: sanitizers (before the squash), the package build. mimir_tests
+was not run again (Decisions, 2026-12-24).
+
+The first run's restart tests did not compile, and dev16-client.sh went
+on to run the old binary; it now exits 4 when a build fails.
+
 ## 2026-12-24: a restarted node fills its view by a majority read (6c item 2)
 
 feature/durable-store, 3946b62, pushed. A node whose DurableStore kept

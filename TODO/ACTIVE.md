@@ -8,21 +8,20 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 02:24Z. 6b landed (b1ebe79) and 6c item 2,
-the fill (3946b62; COMPLETED). 6c items 4 and 3: the first run
-(d16/S6c34.log) formatted the files and built the new root, and on
-it the 26 existing client tests passed and the differential showed
-185, as before; but node_restart_test.cpp did not compile (a dangling
-else, mended), so its red and green ran no test. **Running:** the red
-and then the client tests whole, the restart tests among them, on
-node-c, one core, the claim named "durable34" (until 03:02Z;
-`JOBS=1 sh /root/mimir-work/d16/run6c34b.sh 3`, background task
-bx78xblyb; log d16/S6c34b.log). dev16-client.sh now exits 4 when a
-build fails. Release the claim when it ends.
-Then: copy formatted files back, commit items 4 and 3, their docs,
-INFO persistence showing the store; the admin
-step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
-<cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
+State at 2026-12-24. 6b and 6c, with its docs, are done on
+feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
+Dagda's DurableStore, and whole-cluster restarts are proven on real
+processes. No cores are held and no wait is queued. In order:
+1. INFO persistence shows the store and the fill, and the refusal of
+   SAVE and friends says what is true on a durable node; tests first
+   ("In hand: 6c").
+2. Admin step 0, red then green (`sh /root/mimir-work/d16/adm/run.sh
+   <cpus>` on node-c, its own claim); check first that adm/run.sh stops
+   when a build fails, as dev16-client.sh now does (exit 4).
+3. The repin once, at Dannan 0.16.0's tag.
+Waiting on the maintainer: what SAVE, BGSAVE, BGREWRITEAOF and LASTSAVE
+answer on a durable node (to be asked). On Dannan: 0.16.0's tag. On the
+coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
@@ -192,43 +191,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **In hand: 6c, the durable store in the node,** on
   feature/durable-store, built on node-c's d16 (the only server with
   the Dannan and Dagda installs; dev16-client.sh, dev16-run.sh and
-  dev16-diff.sh are there). Item 2, the fill, landed 2026-12-24
-  (3946b62, COMPLETED). Items 4 and 3 as they stand (written and
-  synced to node-c at 01:45Z, uncommitted, never compiled):
-  - Item 4: cluster.h has a public restart(i) (start(i) again on the
-    node's own state, ports and id) and wait_ready(i) moved to public;
-    the client CMakeLists.txt builds node_restart_test.cpp.
-  - Item 3: tools/mimir_node.cpp makes Dagda's DurableStore for a
-    node with cluster.state (directory state/acceptors, the
-    node-local key by StorageKey::require_node_local, domain_v1, one
-    disk thread made before the node and joined after it, fresh as
-    the node's) and MemoryStore otherwise; "restarted without its
-    acceptor state" is said only when the store is not whole;
-    recover() is called for every node that started before, as the
-    simulated host does; tools/CMakeLists.txt links dagda::dagda.
-  - Order: sync item 4 only (the test, cluster.h, the client
-    CMakeLists.txt), red run of `NodeRestart*` on the node as
-    committed (expected: the three whole-restart cases fail, each
-    after wait_ready's 60 s; the one-node-down case may pass there,
-    it guards the fill); then green, the client tests whole and the
-    differential once. The script is build/custody/run6c34.sh (not
-    yet on node-c): before the sync, keep node-c's committed root as
-    d16/r6c/old.cpp (`mkdir -p r6c && cp src/tools/mimir_node.cpp
-    r6c/old.cpp`); then sync tools/mimir_node.cpp,
-    tools/CMakeLists.txt, mimir/test/client/cluster.h,
-    node_restart_test.cpp, the client CMakeLists.txt and the script,
-    touch them, and run `sh /root/mimir-work/d16/run6c34.sh <cpus>`
-    on its own claim (log d16/S6c34.log, DIFF6c.log). The script
-    swaps the old root in for the red run. A compile error leaves the
-    old test binary, which then runs no NodeRestart test: read the
-    log's "error" lines before believing a count.
-  - Docs owed with the green run: README ("Restart one node at a
-    time" and Limits' "Everything is in memory"), docs/packaging.md,
-    the man page, packaging/mimir.service's header comment (it says
-    the data is in memory), CHANGELOG (the entry, and the "still to
-    land" line removed, except INFO persistence showing the store,
-    which is not written: DurableStore::figures() into INFO, test
-    first, after the green run).
+  dev16-diff.sh are there). The code landed (3946b62, c015d5f;
+  COMPLETED). Left:
+  - INFO persistence shows the store, from DurableStore::figures()
+    (names, segments, file_bytes, live_bytes, keeps, syncs, seals,
+    failed), through Agreements' StoreHealth or beside it; test first
+    in command_introspection_test.cpp.
+  - Found 2026-12-24: while a node whose store is whole fills its
+    view, `mimir_catching_up` says 0 (it follows voting()) though SCAN
+    and DBSIZE answer LOADING; only the log and the `caught_up` event
+    say when it ends. INFO gains a field for the fill in the same step,
+    and the README then names it.
   - **Found 2026-12-24, a question for the maintainer (not blocking
     6c's gate):** SAVE, BGSAVE and BGREWRITEAOF are refused with "Mimir
     persists in Dagda, which this node does not use yet"
@@ -245,9 +218,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     the test's string changed to match.
   - To check at the repin: the top CMakeLists.txt says the pinned
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
-    the restart tests are the evidence either way, and the comment
-    is corrected with the pin. A session has one wait, whatever its
-  name: start no second wait beside "durable34".
+    the comment is corrected with the pin (its store does write and
+    read a floor).
   The clock ceiling: Dannan confirmed the hole on its develop
   (NodeCeiling::load() returns the sealed counter whenever counters
   exist and never reads the plain file) and will mend it there, load()
@@ -376,33 +348,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      section 9). Asked of Dannan (2026-12-23): whether a decided mark
      can be kept with the state, so a ready store fills its view with
      no round trip; it answers after its 0.16.0 gate.
-  3. The root (tools/mimir_node.cpp, about line 399), as item c of the
-     ordered list says, and the "restarted without its acceptor state"
-     log line said only when the store is not whole. max_value_bytes
-     follows the 1 MiB inline limit (Decisions, 2026-12-23): set it
-     with the large-value work, Dagda's default (16 MiB) until then.
-  4. The client test: new mimir/test/client/node_restart_test.cpp on
-     real processes (Cluster gains a public restart(i) and
-     wait_ready(i); edit cluster.h and the client CMakeLists.txt only
-     after 6b is committed, since 6b's formatted copies come back from
-     node-c): three nodes stopped and started, three killed and
-     started, a lone node restarted; every key, a counter and a lock's
-     owner read back plainly and strictly from every node. The test
-     file is written (2026-12-23, uncommitted, not yet in the
-     CMakeLists, never compiled): four cases in suite NodeRestart
-     (stopped and started; killed and started; a lone node; a node
-     that was down while a key changed, one was deleted and one was
-     made). Each fills strings, a counter, a lock, a hash, a list, a
-     set, a sorted set, a key with an expiry and a deleted key through
-     one node, then reads them from every node plainly and strictly at
-     once, waits for DBSIZE to stop answering LOADING, checks the
-     count (the 28 keys and each node's readiness key) and reads
-     plainly again; the lock is still refused and INCR gives 8. It
-     calls Cluster::restart(i) (start made public under that name) and
-     a public wait_ready(i), both still to be made. Expected red on
-     the node as it is: the first two never take a write again (three
-     empty stores that all abstain), the lone node answers nil; the
-     fourth is a guard and may pass already.
+  3 and 4, the root and the restart tests, landed 2026-12-24
+     (COMPLETED). Still owed from them: max_value_bytes follows the
+     1 MiB inline limit (Decisions, 2026-12-23), set with the
+     large-value work; Dagda's default (16 MiB) until then.
   Dagda, 2026-12-23: Dannan 0.16.0's AcceptorStore gains load_page,
   which DurableStore does not yet override, so a page costs the whole
   slot until Dagda 0.10.0 (the ranged load is its scope there). Its
