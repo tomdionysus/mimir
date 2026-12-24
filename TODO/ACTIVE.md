@@ -29,14 +29,19 @@ processes. In order:
    the only machine with d16; rsync mimir/ to adm/src first); the full
    suite once; CHANGELOG; commit and push. Then the order under "Next
    for step 0".
-   **Found by the red run, not the counters':** a parked BLMOVE (and, by
-   the same rule, BRPOPLPUSH) whose source is pushed to
-   while its destination holds another type never answers; Valkey 8.1.1
-   answers WRONGTYPE. The likely cause, not yet proven, is the rule in
-   Database's speculated run that a woken command answering -WRONGTYPE
-   stays blocked: it is right for an awaited key of another type, wrong
-   for the destination. ABlockingCommandCountsWhenItEnds covers it; it is
-   its own fix, commit and CHANGELOG line, ahead of the counters.
+   **Found by the red run, not the counters':** a parked BLMOVE or
+   BRPOPLPUSH whose source is pushed to while its destination holds
+   another type never answered; Valkey 8.1.1 answers WRONGTYPE. Cause: a
+   woken command run by agreement that answered -WRONGTYPE always stayed
+   blocked, right for an awaited key of another type, wrong for the
+   destination (the path without agreement already told them apart).
+   Written, uncommitted, not yet built: the fix in database.cpp (where
+   `proposal.woken` is read), its test
+   CommandBlocking.AMoveOntoAnotherTypeEndsTheWaitWithItsError, and its
+   CHANGELOG line. The counters' test ABlockingCommandCountsWhenItEnds
+   saw the fault red. It goes in as its own commit, ahead of the
+   counters'; add `CommandBlocking.*` to the filter of the green run,
+   and command_blocking_test.cpp to test-stats.sh's format list.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
@@ -1144,6 +1149,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     the acl_access_denied counters.
   - Not known: how a refusal in RESP2 subscribed mode counts (that case
     of the probe failed to send).
+  **The code's shape (2026-12-24, from reading every site):**
+  - Per full name {calls, time, rejected, failed}, an errors map with the
+    128-name limit, and total_error_replies and
+    total_commands_processed, beside `_latency`; Called holds the same
+    kept with a run by agreement, merged where forget_waiter merges its
+    latency. reset_latency_locked becomes the reset of all of them.
+  - forget_waiter is given the reply, none when the connection is gone:
+    then nothing is counted, latency and slow log included.
+  - Call gets a mark that its error is counted already. scripting.cpp
+    sets it when the error it answers came from a command it called
+    (the error table carries a field saying so, which on_error and
+    write_reply read); ran_locked then counts the failure and not the
+    error. For a run by agreement the mark is kept in Called.
+  - A handler's refusal of a subcommand (its arity, or unknown) is
+    thrown after LatencyRun has started, and must be told apart from a
+    failure: Valkey counts the first as rejected, the second as an
+    error alone.
   **Where the code goes:** ran_locked is given the reply (a leading '-'
   is a failure); refusals in execute_one and run_locked go to one
   function for rejected calls, and the unknown-command and arity ones
@@ -1517,6 +1539,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the BLMOVE fault is mended ahead of the counters, on
+  feature/admin-api, as its own commit.** Reason: the counters' blocking
+  test cannot pass without it, and a client left waiting for ever is a
+  fault of its own.
 - **2026-12-24, the counters' nested, refused and blocking cases follow a
   probe of Valkey 8.1.1.** Reason: tests come from Valkey's behaviour,
   and its documentation does not say how these count.
