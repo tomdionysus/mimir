@@ -33,6 +33,10 @@ processes. In order:
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
    answers the node's start time, as the README says.
 3. The repin once, at Dannan 0.16.0's tag.
+   Dagda's second shared pair for building ahead is on the build servers at
+   /root/dagda-0160b (Dannan 23b3ca39, Dagda 48b105b7c; BUILD-STAMP in
+   each); the first, /root/dagda-0160, is unchanged. Move to it when the
+   coordinating session says.
 On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
@@ -1536,6 +1540,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, client TLS names no group list** (the coordinating session
+  asked every project: on OpenSSL 3.5 a ':' between the hybrid and X25519
+  lets a hybrid-capable client settle for X25519). A search of the code,
+  docs, examples and package found none: OpenSSL's defaults stand. A list,
+  if one is ever added, is written `X25519MLKEM768/X25519:P-256`. Not
+  tested: which group a hybrid-capable client gets.
 - **2026-12-24, the script table mend goes first to feature/admin-api, its
   own commit, and ships in 0.3.0 with no 0.2.x patch release** (the
   maintainer's answer, "Wait for 0.3.0"). They were told that 0.2.2 has the
