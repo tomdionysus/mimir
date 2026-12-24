@@ -133,9 +133,9 @@ cluster stopped whole, or killed whole, comes back with every write it answered 
 
 To keep serving through an upgrade, restart one node at a time, and the next only once
 the last has filled its view: it votes at once, and reads every key at a majority of the
-nodes. The log says `this node's view is whole again` when it is done. Until then that node
-confirms every read that names its keys with a majority, as `CLIENT STRICT ON` does, so
-reads there are slower. It answers a `LOADING` error to a read it cannot confirm:
+nodes. `INFO persistence` says `mimir_view_whole:1` when it is done, and the log says `this
+node's view is whole again`. Until then that node confirms every read that names its keys
+with a majority, as `CLIENT STRICT ON` does, so reads there are slower. It answers a `LOADING` error to a read it cannot confirm:
 `SCAN`, `KEYS`, `DBSIZE`, `RANDOMKEY`, `MEMORY USAGE`, `SORT` with a `BY` or `GET`
 pattern, a transaction that only reads, and a script reading a key it did not declare.
 Try again, or ask another node. Writes through it work as usual.
@@ -259,8 +259,9 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
 - **A node without `cluster.state` keeps nothing.** It is a throwaway cluster of one, and
   starts empty after a restart. A node with it keeps its data on disk, but the whole
   keyspace is held in memory as well.
-- **`SAVE`, `BGSAVE` and `BGREWRITEAOF` are refused.** Mimir has no RDB or AOF file: a
-  node with `cluster.state` writes to its own store as it votes.
+- **There is no RDB or AOF file.** A node with `cluster.state` writes to its own store as
+  it votes, so `SAVE`, `BGSAVE` and `BGREWRITEAOF` succeed with nothing left to do. A
+  node without it refuses them. `LASTSAVE` answers when the node started.
 - **A write naming more than one key is refused**, with an error saying so: `MSET`,
   `RENAME`, `LMOVE`, `SMOVE`, the `STORE` commands, `FLUSHALL` and `FLUSHDB`, and
   transactions and scripts that write several keys. They wait for Dannan's atomic commit

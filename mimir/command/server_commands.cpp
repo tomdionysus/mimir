@@ -489,8 +489,17 @@ void commandlog(Call& call) {
 
 namespace {
 
-constexpr const char* no_persistence =
-    "ERR persistence is not available: Mimir persists in Dagda, which this node does not use yet, and has no RDB or AOF of Valkey's kind";
+// Valkey's persistence commands (ruling 31, and the maintainer, 2026-12-24).
+// A node with a store has every write it answered for on disk at a majority
+// already, so a save has nothing left to do and succeeds. One that keeps
+// nothing, or whose store has stopped, must not say that anything was saved.
+void require_kept(Call& call) {
+  const auto& store = call.database.settings().store;
+  if (!store)
+    throw CommandError(
+        "ERR persistence is not available: this node keeps nothing on disk (it has no cluster.state), and Mimir has no RDB or AOF of Valkey's kind");
+  if (store().failed) throw CommandError("ERR this node's store has stopped on a fault and keeps nothing more: see its log, then restart the node");
+}
 
 [[noreturn]] void replicates_itself(std::string_view command) {
   throw CommandError("ERR Mimir replicates through its own cluster, with no primary or replica: " + upper(command) + " is not offered");
@@ -498,14 +507,21 @@ constexpr const char* no_persistence =
 
 }  // namespace
 
-// Ruling 31: Valkey's persistence commands wait on Dagda (as ruling 17).
-void save(Call&) { throw CommandError(no_persistence); }
+void save(Call& call) {
+  require_kept(call);
+  call.reply.simple("OK");
+}
 void bgsave(Call& call) {
   if (call.args.size() > 2 || (call.args.size() == 2 && !iequals(call.args[1], "SCHEDULE") && !iequals(call.args[1], "CANCEL")))
     throw CommandError(syntax_error);
-  throw CommandError(no_persistence);
+  require_kept(call);
+  if (call.args.size() == 2 && iequals(call.args[1], "CANCEL")) throw CommandError("ERR Background saving is currently not in progress or scheduled");
+  call.reply.simple("Background saving started");
 }
-void bgrewriteaof(Call&) { throw CommandError(no_persistence); }
+void bgrewriteaof(Call& call) {
+  require_kept(call);
+  call.reply.simple("Background append only file rewriting started");
+}
 
 // SHUTDOWN [NOSAVE|SAVE] [NOW] [FORCE] [ABORT] [SAFE]: the node stops
 // gracefully, its connections closed; this one gets no reply, as Valkey's.
@@ -531,7 +547,7 @@ void shutdown(Call& call) {
   }
   if ((abort && (nosave || save || other)) || (nosave && save)) throw CommandError(syntax_error);
   if (abort) throw CommandError("ERR No shutdown in progress.");
-  if (save && !force) throw CommandError(no_persistence);
+  if (save && !force) require_kept(call);
   const auto& stop = call.database.settings().shutdown;
   if (!stop) throw CommandError("ERR this node cannot be shut down by a client");
   stop();

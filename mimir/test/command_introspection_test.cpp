@@ -301,12 +301,81 @@ TEST(CommandIntrospection, InfoSaysWhetherTheNodeIsCatchingUp) {
   EXPECT_NE(info.find("mimir_catching_up:0\r\n"), std::string::npos) << info;
 }
 
+// A node that restarted with its store votes at once and still has its view to
+// fill: that is not catching up, and INFO says when it is done.
+TEST(CommandIntrospection, InfoSaysWhetherTheNodesViewIsWhole) {
+  Bed bed;
+  EXPECT_NE(bed.run({"INFO", "persistence"}).find("mimir_view_whole:1\r\n"), std::string::npos);
+  bed.agreements->whole = false;
+  std::string info = bed.run({"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_view_whole:0\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_catching_up:0\r\n"), std::string::npos) << info;
+  // Catching up, its view is not whole either.
+  bed.agreements->whole = true;
+  bed.agreements->votes = false;
+  info = bed.run({"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_view_whole:0\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_catching_up:1\r\n"), std::string::npos) << info;
+}
+
+// What the node keeps on disk, read afresh each time; a node that keeps
+// nothing says that and no figures.
+TEST(CommandIntrospection, InfoShowsTheStore) {
+  command::StoreFigures figures{.names = 7, .segments = 2, .file_bytes = 4096, .live_bytes = 1024, .keeps = 90, .syncs = 30, .failed = false};
+  command::DatabaseSettings settings;
+  settings.store = [&] { return figures; };
+  Bed bed(settings);
+  std::string info = bed.run({"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store:1\r\n"
+                      "mimir_store_failed:0\r\n"
+                      "mimir_store_names:7\r\n"
+                      "mimir_store_segments:2\r\n"
+                      "mimir_store_file_bytes:4096\r\n"
+                      "mimir_store_live_bytes:1024\r\n"
+                      "mimir_store_keeps:90\r\n"
+                      "mimir_store_syncs:30\r\n"),
+            std::string::npos)
+      << info;
+  figures.keeps = 91;
+  figures.failed = true;
+  info = bed.run({"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_failed:1\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_keeps:91\r\n"), std::string::npos) << info;
+
+  Bed without;
+  info = without.run({"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store:0\r\n"), std::string::npos) << info;
+  EXPECT_EQ(info.find("mimir_store_names"), std::string::npos) << info;
+}
+
+// The maintainer, 2026-12-24: a node that keeps its data on disk answers
+// Valkey's persistence commands as Valkey does, since every write answered is
+// on disk already. A store that has stopped never says it saved.
+TEST(CommandIntrospection, ANodeWithAStoreAnswersPersistenceAsValkey) {
+  command::StoreFigures figures;
+  command::DatabaseSettings settings;
+  settings.store = [&] { return figures; };
+  Bed bed(settings);
+  EXPECT_EQ(bed.run({"SAVE"}), ok());
+  EXPECT_EQ(bed.run({"BGSAVE"}), "+Background saving started\r\n");
+  EXPECT_EQ(bed.run({"BGSAVE", "SCHEDULE"}), "+Background saving started\r\n");
+  EXPECT_EQ(bed.run({"BGSAVE", "CANCEL"}), error("ERR Background saving is currently not in progress or scheduled"));
+  EXPECT_EQ(bed.run({"BGSAVE", "BOGUS"}), error("ERR syntax error"));
+  EXPECT_EQ(bed.run({"BGREWRITEAOF"}), "+Background append only file rewriting started\r\n");
+  figures.failed = true;
+  const std::string stopped = "ERR this node's store has stopped on a fault and keeps nothing more: see its log, then restart the node";
+  EXPECT_EQ(bed.run({"SAVE"}), error(stopped));
+  EXPECT_EQ(bed.run({"BGSAVE"}), error(stopped));
+  EXPECT_EQ(bed.run({"BGREWRITEAOF"}), error(stopped));
+  EXPECT_EQ(bed.run({"SHUTDOWN", "SAVE"}), error(stopped));
+}
+
 // Ruling 31: Valkey's persistence and replication commands, with Mimir's
-// meaning.
+// meaning; this node keeps nothing.
 TEST(CommandIntrospection, PersistenceAndReplicationTakeMimirsMeaning) {
   Bed bed;
   const std::string no_persistence =
-      "ERR persistence is not available: Mimir persists in Dagda, which this node does not use yet, and has no RDB or AOF of Valkey's kind";
+      "ERR persistence is not available: this node keeps nothing on disk (it has no cluster.state), and Mimir has no RDB or AOF of Valkey's kind";
   EXPECT_EQ(bed.run({"SAVE"}), error(no_persistence));
   EXPECT_EQ(bed.run({"BGSAVE"}), error(no_persistence));
   EXPECT_EQ(bed.run({"BGSAVE", "SCHEDULE"}), error(no_persistence));

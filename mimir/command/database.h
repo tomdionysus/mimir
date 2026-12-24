@@ -60,6 +60,21 @@ struct NodeAddress {
   bool self = false;
 };
 
+// What the store this node keeps its votes in holds, for INFO persistence.
+struct StoreFigures {
+  // Names with any state.
+  uint64_t names = 0;
+  uint64_t segments = 0;
+  uint64_t file_bytes = 0;
+  // Of those, the bytes still needed, about.
+  uint64_t live_bytes = 0;
+  // Votes made durable since the node started, and the syncs they took.
+  uint64_t keeps = 0;
+  uint64_t syncs = 0;
+  // It stopped on a fault: only a restart opens it again.
+  bool failed = false;
+};
+
 struct DatabaseSettings {
   // What HELLO and INFO say the server is.
   std::string server_name = "mimir";
@@ -102,6 +117,10 @@ struct DatabaseSettings {
   // ruling 40). Called under the database's lock: it must only read. None:
   // the list is empty.
   std::function<std::vector<NodeAddress>()> nodes;
+  // The figures of the store this node keeps on disk (INFO persistence).
+  // Called under the database's lock: it must only read. None: this node
+  // keeps nothing.
+  std::function<StoreFigures()> store;
 };
 
 // A parked command's wake: given its reply once a write has served it. Called

@@ -432,16 +432,19 @@ int main(int argc, char** argv) {
     // node-local key (the stack's rule 2); a throwaway node has no disk of its
     // own and nothing to come back to.
     std::shared_ptr<dannan::agree::AcceptorStore> store;
+    std::shared_ptr<const dagda::agree::DurableStore> kept;
     if (stateful) {
       dagda::agree::DurableStoreOptions store_options;
       store_options.fresh = fresh;
-      store = std::make_shared<dagda::agree::DurableStore>(
+      auto durable = std::make_shared<dagda::agree::DurableStore>(
           dagda::agree::DurableStore::Parts{
               files, node_config.state_path / "acceptors",
               std::make_shared<const dagda::domain::StorageKey>(dagda::domain::StorageKey::require_node_local(node->context().identity())),
               dagda::domain::domain_v1, std::string(mimir::cluster::space), disk->executor(), node->context().time().executor(), logger.child("acceptors"),
               suite},
           dagda::agree::DurableStore::Codec{}, store_options);
+      store = durable;
+      kept = durable;
     } else {
       store = std::make_shared<dannan::agree::MemoryStore>(node->context().time().executor(), fresh);
     }
@@ -476,6 +479,13 @@ int main(int argc, char** argv) {
     database_settings.agreements = agreements;
     // MIMIR NODES (ruling 40): every node's client address, read from the roster.
     database_settings.nodes = [&space] { return space->client_addresses(); };
+    // INFO persistence: what this node's store holds. Moved into the settings,
+    // so the store still goes with the database and the node at a stop.
+    if (kept)
+      database_settings.store = [kept = std::move(kept)] {
+        const auto held = kept->figures();
+        return mimir::command::StoreFigures{held.names, held.segments, held.file_bytes, held.live_bytes, held.keeps, held.syncs, held.failed};
+      };
     database_settings.time = &steady;
     database_settings.entropy = &suite.entropy;
     std::unique_ptr<mimir::command::Database> made;

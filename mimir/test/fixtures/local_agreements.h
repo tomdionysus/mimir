@@ -76,6 +76,9 @@ class LocalAgreements final : public command::Agreements {
   // Told not to vote, this node is catching up.
   bool votes = true;
   bool voting() const override { return votes; }
+  // Told its view is not whole, this node is filling it.
+  bool whole = true;
+  bool view_whole() const override { return whole; }
 
   // One node: no other commits to hear of.
   void on_committed(Committed) override {}

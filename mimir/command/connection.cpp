@@ -719,10 +719,24 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   if (wanted("persistence")) {
     section("Persistence");
     // `loading` stays 0 while a restarted node catches up: clients hold back
-    // every command on it, and this node still serves them.
+    // every command on it, and this node still serves them. A node that kept
+    // its store votes at once and is not catching up, but its view may not be
+    // whole yet.
     text << "loading:0\r\n"
          << "aof_enabled:0\r\n"
-         << "mimir_catching_up:" << (settings.agreements->voting() ? 0 : 1) << "\r\n";
+         << "mimir_catching_up:" << (settings.agreements->voting() ? 0 : 1) << "\r\n"
+         << "mimir_view_whole:" << (settings.agreements->voting() && settings.agreements->view_whole() ? 1 : 0) << "\r\n"
+         << "mimir_store:" << (settings.store ? 1 : 0) << "\r\n";
+    if (settings.store) {
+      const auto store = settings.store();
+      text << "mimir_store_failed:" << (store.failed ? 1 : 0) << "\r\n"
+           << "mimir_store_names:" << store.names << "\r\n"
+           << "mimir_store_segments:" << store.segments << "\r\n"
+           << "mimir_store_file_bytes:" << store.file_bytes << "\r\n"
+           << "mimir_store_live_bytes:" << store.live_bytes << "\r\n"
+           << "mimir_store_keeps:" << store.keeps << "\r\n"
+           << "mimir_store_syncs:" << store.syncs << "\r\n";
+    }
     const auto health = settings.agreements->store_health();
     std::string failed;
     for (const auto slot : health.repair_failed) failed += (failed.empty() ? "" : ",") + std::to_string(slot);

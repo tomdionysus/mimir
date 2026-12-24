@@ -15,8 +15,16 @@ Added:
   whole, a cluster of one included, comes back with every write it answered for. Before,
   the data was in memory only and a whole-cluster restart lost it. A node restarted with
   its store votes at once, without the 12 second wait, and reads every key at a majority
-  to fill its view; reads there are confirmed or answered `LOADING` until the log says
-  `this node's view is whole again`. A node without `cluster.state` still keeps nothing.
+  to fill its view; reads there are confirmed or answered `LOADING` until `INFO
+  persistence` says `mimir_view_whole:1`. A node without `cluster.state` still keeps nothing.
+- `INFO persistence` shows the store: `mimir_store` (1 when the node keeps one),
+  `mimir_store_failed` (1 when it stopped on a fault; restart the node), its names,
+  segments, bytes and live bytes, and the votes kept and syncs made since the node
+  started.
+- `SAVE`, `BGSAVE`, `BGREWRITEAOF` and `SHUTDOWN SAVE` succeed as Valkey's do on a node
+  that keeps its data on disk: every write it answered for is on disk already. No RDB or
+  AOF file is written. They are refused on a node without `cluster.state`, and on one
+  whose store has stopped on a fault.
 
 Fixed:
 
@@ -95,7 +103,6 @@ Upgrading:
 
 Still to land before the release (removed then):
 
-- INFO `persistence` shows the store, and whether the node is still filling its view.
 - Post-quantum client TLS (X25519MLKEM768, ML-DSA-65), the negotiated group in INFO, and
   classical groups only through a named relaxation refused by default; post-quantum links
   between nodes on Dannan 0.15.0; MIGRATE's TLS post-quantum too.

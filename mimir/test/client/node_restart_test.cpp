@@ -173,6 +173,25 @@ TEST(NodeRestart, ALoneNodeRestartedAnswersWithEveryWriteItWasAnsweredFor) {
   expect_kept_everywhere(cluster);
 }
 
+// INFO persistence shows the store a node with state keeps.
+TEST(NodeRestart, InfoShowsTheStoreANodeKeeps) {
+  Cluster cluster(1);
+  fill(cluster, 0);
+  Client client(cluster.port(0));
+  const std::string info = ask(client, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store:1\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_failed:0\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_view_whole:1\r\n"), std::string::npos) << info;
+  const auto figure = [&](const std::string& name) -> long long {
+    const auto at = info.find(name + ":");
+    return at == std::string::npos ? -1 : std::stoll(info.substr(at + name.size() + 1));
+  };
+  EXPECT_GE(figure("mimir_store_names"), kept_keys) << info;
+  EXPECT_GE(figure("mimir_store_keeps"), kept_keys) << info;
+  EXPECT_GT(figure("mimir_store_syncs"), 0) << info;
+  EXPECT_GT(figure("mimir_store_file_bytes"), 0) << info;
+}
+
 // The node's disk is behind the cluster when it comes back: it must answer
 // with what was decided while it was down, not with what it kept.
 TEST(NodeRestart, ANodeThatWasDownAnswersWithWhatWasWrittenMeanwhile) {
