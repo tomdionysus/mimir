@@ -7,7 +7,7 @@
 
 # Its own binary, so mimir_tests stays self-contained: these start processes
 # and need hiredis.
-add_executable(mimir_client_tests client_test.cpp node_settings_test.cpp)
+add_executable(mimir_client_tests client_test.cpp node_settings_test.cpp tls_test.cpp)
 add_dependencies(mimir_client_tests mimir-node)
 # Dannan for its test fixtures' headers; libutil for ChildProcess's pseudo-terminal.
 target_link_libraries(mimir_client_tests PRIVATE dannan::dannan PkgConfig::HIREDIS GTest::gtest_main mimir_warnings)

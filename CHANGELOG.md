@@ -110,6 +110,12 @@ Changed:
   in a transaction, now answer `ERR Mimir does not yet support KEYS, SCAN, DBSIZE or
   RANDOMKEY on a strict connection` instead of a plain, possibly stale, answer. This is
   a gap, not a design: it closes when Dannan 0.16.0 can list a slot's committed names.
+- `tls.port` is post-quantum by default: TLS 1.3, X25519MLKEM768 and an ML-DSA-65
+  certificate. A client without them is turned away, and a node given an ECDSA or Ed25519
+  certificate does not start, naming the setting that allows it. Three settings under
+  `tls.relaxations.mimir.resp` allow classical groups with TLS 1.2, the node's own classical
+  certificate, and clients' classical certificates; each use is logged at WARN. A node that
+  serves ordinary TLS clients today needs the first two (README, "TLS").
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.
@@ -136,9 +142,8 @@ Still to land before the release (removed then):
 
 - Durable acceptor state in Dagda's DurableStore, proven by stopping every node of a
   three-node cluster and reading every key back; INFO `persistence` shows the store.
-- Post-quantum client TLS (X25519MLKEM768, ML-DSA-65), the negotiated group in INFO, and
-  classical groups only through a named relaxation refused by default; post-quantum links
-  between nodes on Dannan 0.15.0; MIGRATE's TLS post-quantum too.
+- The negotiated group in INFO; post-quantum links between nodes on Dannan 0.15.0;
+  MIGRATE's TLS post-quantum too.
 - A value over the measured safe size is refused at once, with an error naming the limit.
 - The restore tool and its digest command.
 - The service waits for clock synchronisation (`time-sync.target`).

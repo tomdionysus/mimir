@@ -219,6 +219,24 @@ mimir-node --port 6379 --tls-port 6380 --tls-certificate node.pem --tls-key node
 redis-cli -p 6380 --tls --cacert ca.pem --user app --pass secret PING
 ```
 
+The TLS port is post-quantum by default: TLS 1.3, key exchange by X25519MLKEM768 and an
+ML-DSA-65 certificate. A client needs a TLS library that has both, such as OpenSSL 3.5. To
+serve clients that do not, allow what they need, each by its own setting:
+
+```yaml
+tls:
+  relaxations:
+    mimir:
+      resp:
+        classical_groups: {refuse: false}       # X25519 and P-256, and TLS 1.2
+        classical_certificate: {refuse: false}  # the node's own ECDSA or Ed25519 certificate
+        classical_client: {refuse: false}       # clients' ECDSA or Ed25519 certificates
+```
+
+Each connection that uses one is logged at WARN, and a client that can do the post-quantum
+exchange still gets it. An ordinary client of today needs the first two. RSA is never
+accepted.
+
 ## Use it from a client
 
 Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,

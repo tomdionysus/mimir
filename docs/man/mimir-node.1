@@ -53,7 +53,24 @@ The address to serve clients on; 0.0.0.0 by default.
 The client port; 6379 by default.
 .TP
 .BR \-\-tls\-port " \fIn\fR, " \-\-tls\-certificate " \fIpem\fR, " \-\-tls\-key " \fIpem\fR (tls.*)"
-A TLS client port, with its certificate chain and key.
+A TLS client port, with its certificate chain and key. It is post-quantum by
+default: TLS 1.3, X25519MLKEM768 and an ML-DSA-65 certificate. RSA is never
+accepted.
+.TP
+.BR tls.relaxations.mimir.resp.classical_groups.refuse " (true or false)"
+False allows key exchange by X25519 and P-256, and TLS 1.2, for clients without
+ML-KEM; the post-quantum exchange is still preferred. True by default. This and
+the two below have a variable, made from the key
+(MIMIR_TLS_RELAXATIONS_MIMIR_RESP_CLASSICAL_GROUPS_REFUSE), and no flag; each
+use is logged at WARN.
+.TP
+.BR tls.relaxations.mimir.resp.classical_certificate.refuse " (true or false)"
+False allows the node's own certificate to be ECDSA or Ed25519. True by default:
+the node then refuses to start with one.
+.TP
+.BR tls.relaxations.mimir.resp.classical_client.refuse " (true or false)"
+False allows client certificates that are ECDSA or Ed25519, where tls.client_ca
+requires one. True by default.
 .TP
 .BR \-\-tls\-client\-ca " \fIpem\fR (tls.client_ca)"
 Require client certificates signed by this bundle.

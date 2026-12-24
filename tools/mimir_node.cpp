@@ -41,6 +41,11 @@
 // in secrets.yaml (`user alice on >secret ~app:* +@read`); AUTH is taken only
 // over TLS unless `auth: {plaintext: true}` (ruling 28).
 //
+// TLS is post-quantum alone, X25519MLKEM768 and ML-DSA-65, unless a named
+// relaxation is allowed (mimir-node(1)): `tls: {relaxations: {mimir: {resp:
+// {classical_groups: {refuse: false}}}}}`, and likewise classical_certificate
+// and classical_client. RSA is never taken.
+//
 //   mimir-node [--listen ADDR] [--port N] [--databases N] [--tls-port N --tls-certificate PEM --tls-key PEM]
 //              [--tls-client-ca PEM] [--auth-plaintext] [--user LINE]... [--seconds N] [--log-level LEVEL]
 //              [--log-format text|json]
@@ -80,10 +85,13 @@
 #include "dannan/crypto/algorithm.h"
 #include "dannan/crypto/openssl/adapters.h"
 #include "dannan/crypto/openssl/standard.h"
+#include "dannan/crypto/relaxation.h"
+#include "dannan/crypto/suite.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/durable_file.h"
 #include "dannan/identity/node_identity.h"
+#include "dannan/listen/certificates.h"
 #include "dannan/listen/listener.h"
 #include "dannan/node.h"
 #include "dannan/ports.h"
@@ -122,6 +130,24 @@ inline constexpr std::array<Retired, 4> retired_settings{{
     {"retired.bootstrap", "--bootstrap", "--bootstrap", "", "cluster.bootstrap (--cluster-bootstrap, MIMIR_CLUSTER_BOOTSTRAP)"},
 }};
 
+// What the TLS port takes that is not post-quantum, each refused until its
+// setting, tls.relaxations.<name>.refuse, is false (the maintainer,
+// 2026-12-13). The settings are spelt as Dannan's later helper spells them,
+// and have no flag: one could only repeat the default.
+struct ClassicalUse {
+  const char* name;
+  const char* allows;
+  const char* variable;
+};
+inline constexpr ClassicalUse classical_groups{"mimir.resp.classical_groups", "key exchange with a client that has no ML-KEM",
+                                               "MIMIR_TLS_RELAXATIONS_MIMIR_RESP_CLASSICAL_GROUPS_REFUSE"};
+inline constexpr ClassicalUse classical_certificate{"mimir.resp.classical_certificate", "the operator's own ECDSA or Ed25519 certificate",
+                                                    "MIMIR_TLS_RELAXATIONS_MIMIR_RESP_CLASSICAL_CERTIFICATE_REFUSE"};
+inline constexpr ClassicalUse classical_client{"mimir.resp.classical_client", "a client's ECDSA or Ed25519 certificate",
+                                               "MIMIR_TLS_RELAXATIONS_MIMIR_RESP_CLASSICAL_CLIENT_REFUSE"};
+
+std::string setting_of(const ClassicalUse& use) { return "tls.relaxations." + std::string(use.name) + ".refuse"; }
+
 dannan::config::Reader reader(const dannan::config::Environment& environment) {
   using dannan::config::Setting;
   dannan::config::Reader r;
@@ -150,6 +176,8 @@ dannan::config::Reader reader(const dannan::config::Environment& environment) {
       Setting{"init_state", Setting::Kind::toggle, "--init-state", "", "make cluster.state and the node's id, print the id, and exit"},
       Setting{"version", Setting::Kind::toggle, "--version", "", "print the version and exit"},
   };
+  for (const auto& use : {classical_groups, classical_certificate, classical_client})
+    r.settings.push_back(Setting{setting_of(use), Setting::Kind::toggle, "", use.variable, "whether to refuse " + std::string(use.allows)});
   // Every node setting under cluster.* is Dannan's, its keys, flags and
   // variables (stack rule 3; the maintainer, 2026-12-23).
   dannan::config::add_node_settings(r, "MIMIR");
@@ -176,6 +204,44 @@ dannan::config::Settings read_settings(const dannan::config::Environment& enviro
       throw dannan::config::ConfigError(given->source + ": " + retired.name + " is no longer read (0.3.0 takes Dannan's cluster settings); use " +
                                         retired.replacement);
   return settings;
+}
+
+// The one TLS policy of what clients reach: the Suite's algorithms, and the
+// classical ones beside them only where the settings allow, the hybrid still
+// preferred. TLS 1.2 has no ML-KEM, so it comes with the classical groups.
+dannan::listen::TlsPolicy tls_policy(const dannan::config::Settings& settings, const dannan::crypto::TlsAlgorithms& algorithms,
+                                     const dannan::status::ScopedLogger& logger) {
+  const auto relaxation = [&settings](const ClassicalUse& use) {
+    return dannan::crypto::Relaxation{use.name, use.allows, settings.toggle(setting_of(use)).value_or(true)};
+  };
+  dannan::listen::TlsPolicy policy;
+  auto& classical = policy.tuning.classical;
+  classical.logger = logger;
+  classical.groups = relaxation(classical_groups);
+  classical.certificate = relaxation(classical_certificate);
+  classical.peer = relaxation(classical_client);
+  policy.tuning.groups = algorithms.groups;
+  policy.tuning.signature_algorithms = algorithms.signature_algorithms;
+  policy.minimum = dannan::listen::TlsVersion::tls13;
+  if (!classical.groups->refuse) {
+    // OpenSSL's tuples: a client that can do the hybrid is asked for it, even
+    // when its first key share is a classical one.
+    policy.tuning.groups += "/X25519:P-256";
+    policy.minimum = dannan::listen::TlsVersion::tls12;
+  }
+  if (!classical.certificate->refuse || !classical.peer->refuse) policy.tuning.signature_algorithms += ":ECDSA+SHA256:ECDSA+SHA384:ECDSA+SHA512:ed25519";
+  return policy;
+}
+
+// Called where a listener's TLS was refused: Dannan's words name the
+// relaxation, and the operator is told the setting that allows it. Anything
+// else goes on as it was.
+[[noreturn]] void rethrow_tls(const std::exception& error) {
+  const std::string what = error.what();
+  for (const auto& use : {classical_groups, classical_certificate, classical_client})
+    if (what.find("is refused by " + std::string(use.name)) != std::string::npos)
+      throw dannan::config::ConfigError(what + "; set " + setting_of(use) + " to false to allow " + use.allows);
+  throw;
 }
 
 // Beside the node id of a state made by --init-state and never started: the
@@ -413,10 +479,14 @@ int main(int argc, char** argv) {
       config.host = host;
       config.port = static_cast<uint16_t>(*tls_port);
       config.certificates = std::make_shared<dannan::listen::Certificates>(paths);
-      config.tls.minimum = dannan::listen::TlsVersion::tls12;
+      config.tls = tls_policy(settings, suite.tls, logger.child("tls"));
       if (!paths.client_ca.empty()) config.tls.client_certificates = dannan::listen::ClientCertificates::required;
-      tls = std::make_unique<dannan::listen::StreamListener>(io, config, &steady);
-      tls->start(io.get_executor(), accepted);
+      try {
+        tls = std::make_unique<dannan::listen::StreamListener>(io, config, &steady);
+        tls->start(io.get_executor(), accepted);
+      } catch (const std::exception& e) {
+        rethrow_tls(e);
+      }
     }
     // Where clients may reach this node, for every node's MIMIR NODES: the
     // listening host, unless it is a wildcard, then the cluster's advertised
