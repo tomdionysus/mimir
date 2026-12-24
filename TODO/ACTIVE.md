@@ -88,6 +88,19 @@ processes. In order:
       sign-on (PasswordSignOn, UserStore, FirstOf, `dannan-admin user`; on
       develop from ae377fd7), the hiding of `admin.users` with it, and the
       stream's bounds that came after the pin.
+      The pinned kit is read, and what the code needs from it is in
+      build/designs/admin-api.md, "The pinned kit, as read"; no code or test
+      is written. Next: the settings and their tests.
+   c. **Found by reading, not run: on this branch's Dannan pin a node given
+      `tls.port` cannot start.** Dannan's listener refuses a TLS context with
+      no key exchange groups or no signature algorithms
+      (`listen::detail::apply_tuning`), and tools/mimir_node.cpp sets neither
+      for the RESP TLS listener. No test was found that starts a node with
+      `tls.port`. Released versions are not looked at yet. The mend is
+      the client TLS already planned for 0.3.0 (the Suite's groups and
+      signature algorithms, classical ones only by a named relaxation),
+      red first in the client tests; it goes with the admin listener, which
+      needs the same policy. Tell the coordinating session.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1547,7 +1560,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **2026-12-24, client TLS names no group list** (the coordinating session
   asked every project: on OpenSSL 3.5 a ':' between the hybrid and X25519
   lets a hybrid-capable client settle for X25519). A search of the code,
-  docs, examples and package found none: OpenSSL's defaults stand. A list,
+  docs, examples and package found none. Corrected the same day: OpenSSL's
+  defaults do not stand on the pinned Dannan, which refuses a listener that
+  names no groups ("Resume here", item 1c), so 0.3.0 must name them. A list,
   if one is ever added, is written `X25519MLKEM768/X25519:P-256`. Not
   tested: which group a hybrid-capable client gets.
 - **2026-12-24, the script table mend goes first to feature/admin-api, its
