@@ -98,9 +98,10 @@ processes. In order:
         as JSON from its model; `Database::info` (the reader that takes the
         lock); mimir/test/admin_info_test.cpp (3 tests) on
         mimir/test/fixtures/admin_bed.h, the bed for every later route.
-      Neither is wired into the root yet. Next: the listener in the root
-      (Api, TokenVerifier, Common, DannanRoutes, http::Server; a WARN at
-      start when step-up is off), then the other routes.
+      Neither is wired into the root yet. Next: the listener in the root,
+      worked out but not written (build/designs/admin-api.md, "The listener
+      in the root, worked out": its parts, order, tests), then the other
+      routes.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
       InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
@@ -1551,6 +1552,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   `cluster` section of its own: catching up, damaged records and repairs are
   already figures of `persistence`. Figures keep their INFO names, so the
   two are read side by side.
+- **2026-12-24, what the admin listener says of the cluster** (this
+  session's). A member's state is Dannan's reading: present is `up`,
+  draining `leaving`, silent or departed `down`; `joining` is never said of
+  another node, since no record tells it. `/ready` is ready once this node's
+  acceptors vote, since before that it cannot take its part in a write.
 - **2026-12-24, the admin listener's settings** (this session's).
   `admin.listen.port` turns it on; there is no default port. The keys are
   spelt as Dannan's develop spells a listener's. The package's pair is what
