@@ -61,19 +61,18 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, b4ade33 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand: tests and code written, neither compiled.** keyspace_hits and misses,
+   a. **In hand: red run done (4 of 4 failed, 2026-12-24), green next.** keyspace_hits and misses,
       expired_keys, evicted_keys (0) and acl_access_denied_auth, _cmd, _key
       and _channel, all lines of INFO's Stats section. The rules measured on
       Valkey 8.1.1 are in build/admin/hits-probe.out (complete). Four red
       tests from it are in build/wt-admin's command_server_test.cpp,
       uncommitted: InfoCountsHitsAndMissesAsValkeys (197
       rows), InfoCountsHitsInsideTransactionsAndScripts,
-      InfoCountsExpiredKeysAsValkeys, InfoCountsAclDenialsAsValkeys. They
-      stay out of a2's commit.
+      InfoCountsExpiredKeysAsValkeys, InfoCountsAclDenialsAsValkeys.
       The code, uncommitted in the same worktree (all in mimir/command;
       red run of the tests first, against the code without it):
       - CommandStats gains hits, misses and expired_keys, merged as the rest
@@ -99,46 +98,13 @@ processes. In order:
         and where EXPIRE (generic.cpp), SET and GETEX (strings.cpp) delete a
         key that was there for a time already past.
       - The keymiss events stay as they are.
-   a2. **First, before a.** ZUNION, ZINTER, ZDIFF, ZINTERCARD and
-      SINTERCARD have no key finder in table.cpp, so keys_of gives none
-      (found by reading, 2026-12-24). A strict connection's read of them is
-      not confirmed with a majority, a node still catching up answers them
-      from its partial view, and client tracking and keymiss events miss
-      their keys. The mend is numkeys_first in their five rows, in its own
-      commit. Its tests are written in build/wt-admin, uncommitted, not yet
-      run (they are on node-c's tree, d16/adm/src, beside the code of
-      6b59f59): AStrictReadOfSeveralCountedKeysSeesWhatAMajorityHolds and lines
-      in ANodeCatchingUpAnswersNothingItHasNotConfirmed
-      (command_agreement_test.cpp), TheKeysOfACountedReadAreTracked
-      (command_tracking_test.cpp). They wait for one core on node-c, where
-      the warm build tree is.
-      **Worse, by the code:** inside an EXEC that writes, or a script by
-      agreement, they run on scratch keyspaces holding only the named keys,
-      so a key nothing else names reads as missing and the reply is silently
-      wrong, on any connection. Test:
-      ACountedReadInsideAWritingExecReadsItsKeys.
-      **Red run, 2026-12-24** (d16/Sadm-counted-red.log, 4 tests, 2 failed):
-      the writing EXEC and the unconfirmed strict read are proven. Two passed
-      without the mend. Client tracking was never at fault: it finds keys by
-      the ACL's specs (track_reads_locked), so that claim is withdrawn, and
-      its test stays as a guard. The catching-up test was weak (its key was
-      confirmed by an earlier line) and needs a fresh key for each command.
-      In ACountedReadInsideAWritingExecReadsItsKeys the EVAL declaring two
-      keys is refused under ruling 35 whatever the mend does; that line is
-      wrong. Check too whether the mended EXEC over two keys is refused the
-      same way: then the mend turns a silent wrong answer into a named error
-      until transact(). The mend is made in the worktree, not yet synced.
-      0.2.1 (live) and 0.2.2 have both faults. The maintainer: the mend ships
-      "Only in 0.3.0", no patch (Decisions). Its line is in the
-      CHANGELOG of the same worktree, for the same commit; the red result goes to the coordinating
-      session when it runs.
-      After it, its own commit and test first: MEMORY USAGE names no key in
-      the table either (database.cpp's reads_unnamed_keys treats it as
-      unnamed), so by reading it answers nil inside an EXEC that writes, and
-      LOADING where it could be confirmed. ACL has key specs of its own
-      (acl_table.inc) and is not affected. Valkey counts no hit or miss for
-      it, so the counters must leave it out once it has a finder.
-      Then a, then the order under "Next for step 0".
+   a2. After a, its own commit and test first: MEMORY USAGE names no key in
+      the table (database.cpp's reads_unnamed_keys treats it as unnamed), so
+      by reading it answers nil inside an EXEC that writes, and LOADING where
+      it could be confirmed. ACL has key specs of its own (acl_table.inc)
+      and is not affected. Valkey counts no hit or miss for it, so the
+      counters must leave it out once it has a finder; the CHANGELOG's
+      LOADING list then drops it. Then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.

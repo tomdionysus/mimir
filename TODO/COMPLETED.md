@@ -2,6 +2,24 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: the counted reads name their keys
+
+feature/admin-api b4ade33. ZUNION, ZINTER, ZDIFF, ZINTERCARD and SINTERCARD
+had no key finder, so inside a writing EXEC or a script a key nothing else
+named was read as missing, with no error; a strict connection's read was not
+confirmed with a majority; and a node catching up answered from its own view.
+A transaction that writes one key and reads another with them is now refused
+under ruling 35, as with GET, until transact(). 0.2.1 and 0.2.2 keep the
+fault (Decisions: "Only in 0.3.0").
+
+- Red without the mend: 4 ran, 3 failed. Client tracking was never at fault
+  (it finds keys by the ACL's specs); that test stays as a guard.
+- Green with it: 4 of 4. The whole suite, once: 577 passed, 0 failed, 35
+  skipped (Differential), 13 disabled: the 574 before and three new tests.
+- Not run: the client tests, the differential gate, sanitizers. They are
+  owed once, on the whole of feature/admin-api, before 0.3.0 is put to the
+  maintainer.
+
 ## 2026-12-24: protocol errors and the latency percentiles (admin step 0)
 
 feature/admin-api 71b0f78 and 6b59f59. A protocol error counts by name and in
