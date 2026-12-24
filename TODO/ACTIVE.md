@@ -369,83 +369,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   keep). Mimir meets the constructor's new optional arguments at the
   repin (Dannan's docs/guide/transactions.md, "A delta kept without
   the value", and upgrading.md). The password sign-on is next.
-  6c, the finding (2026-12-23, by reading; told to the coordinating
-  session and to Dannan): swapping the store is not the whole of 6c. A
-  node that restarts with its DurableStore whole is ready() at once, so
-  mimir-node never calls Agreements::recover, and only recover fills the
-  node's view. Its view is then empty while Database::view_whole_locked()
-  and key_settled_locked() say it is whole: a plain GET answers nil for a
-  key that exists, and DBSIZE 0. cluster_durable_test.cpp did not see
-  it, because its reads were strict. And the view cannot be filled from
-  the store alone: AcceptorState (Dannan's caspaxos.h) has nothing that
-  says an accepted value was decided, and the store holds nothing
-  written while the node was down. So 6c is, tests first:
-  1. Red tests, written in the worktree's cluster_durable_test.cpp
-     (uncommitted; synced to node-c's d16/src so 6b's suite run is their
-     red run: three failures expected there, these and no others):
-     ANodeThatRestartsWithItsStoreAnswersPlainReadsFromIt,
-     PlainReadsFindEveryKeyAfterARestartOfTheWholeCluster (DBSIZE, every
-     key, a TTL kept), and
-     ANodeThatMissedWritesWhileDownAnswersWithThemAfterItsRestart (a key
-     changed, one deleted and one made while node 2 was down: its plain
-     reads answer what was decided, never what its disk kept). The last
-     stands in for "an accept that never committed": such an accept is
-     either decided by the fill's own read or superseded, both Dannan's
-     to prove; what Mimir must show is that the disk is not believed.
-  2. The fill, written 2026-12-23 in the worktree (agreements.h,
-     agreements.cpp, sim_cluster.h; uncommitted, not yet built, not
-     synced: syncing it before 6b's suite would spoil the red run):
-     - Agreements::recover picks its path by _space.store().ready().
-       Not ready: as before. Ready: every shard into _unsure at once,
-       so view_whole and key_settled are false and reads go to a
-       majority; then, a shard at a time: names = this store's own
-       (own_names: load(shard, {}, true, false)) and those of enough
-       peers (gather_names; enough is the others less a majority plus
-       one, since a commit this node is not in is on a majority of
-       the others; one of two others, of three); Dannan's reserved
-       names dropped; then read_batch: Agreement::read(space, shard,
-       up to fill_batch = 256 names, the serving set, default Reduce,
-       10 s), each value into the view through fill() at
-       Outcome::ballot (fill now takes the ballot and the bytes), and
-       the shard leaves _unsure after its last batch. A read that
-       does not commit takes Outcome::serving if given, halves the
-       batch and is tried again in a second; one that commits doubles
-       it back. No recovery_wait, no catch_up, no caught_up(): nothing
-       is installed in the store. A decided record that does not
-       decode is kept aside, its shard stays unsure and joins
-       repair_failed (INFO and the LOADING text name it), logged as an
-       error.
-     - Not catch_up, because it writes accepted = the read's ballot
-       over whatever the store holds: right for a store that abstains,
-       wrong for one that votes (an accept taken between the read and
-       the install would be lost). Dannan confirmed the reading
-       against its develop (2026-12-23): the install runs outside the
-       queue its acceptor's prepare and accept go through, and is
-       sound only because the store abstains; it adds that line to
-       catch_up's contract with 0.16.0's docs, and calls
-       Agreement::read the right choice meanwhile. Told with two
-       questions: what a read of many names does when their values
-       pass what a round carries, and whether an identity change over
-       an absent name leaves state at the acceptors.
-     - Who calls it: whoever makes the Agreements calls recover unless
-       the node is new. The sim's Host now takes `fresh` and does
-       (sim_cluster.h); the root (item 3) will. cluster_sim_test.cpp
-       and cluster_space_test.cpp call recover only on stores that
-       are not ready, so the old path keeps its tests.
-     - Checked: a fill that crosses a commit notice is safe
-       (Database::install_locked drops version <= known; the read's
-       ballot is above every commit it saw). KEYS and DBSIZE answer
-       LOADING while the view is not whole (view_whole_locked).
-     - Green: sync the three files, build, the suite once (its own
-       claim, after 6b's commit).
-     It costs a strict read of every key at every restart (design
-     section 9). Asked of Dannan (2026-12-23): whether a decided mark
-     can be kept with the state, so a ready store fills its view with
-     no round trip; it answers after its 0.16.0 gate.
-  3 and 4, the root and the restart tests, landed 2026-12-24
-     (COMPLETED). Still owed from them: max_value_bytes follows the
-     1 MiB inline limit (Decisions, 2026-12-23), set with the
-     large-value work; Dagda's default (16 MiB) until then.
+  6c's finding, fill, root and restart tests are landed (COMPLETED).
+  What it leaves: a restart costs a strict read of every key (design
+  section 9), so Dannan was asked whether a decided mark can be kept
+  with the state (it answers after its 0.16.0 gate), what a read of many
+  names does when their values pass what a round carries, and whether an
+  identity change over an absent name leaves state at the acceptors.
+  max_value_bytes follows the 1 MiB inline limit, set with the
+  large-value work; Dagda's default (16 MiB) until then.
   Dagda, 2026-12-23: Dannan 0.16.0's AcceptorStore gains load_page,
   which DurableStore does not yet override, so a page costs the whole
   slot until Dagda 0.10.0 (the ranged load is its scope there). Its
@@ -575,47 +506,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Codec, DurableStoreOptions{fresh, max_value_bytes 16 MiB, ...};
   ready() when its files are whole, or none and fresh; page() and
   figures() beside the AcceptorStore interface.
-  The design 6b follows (Decisions, 2026-12-23):
-  - tools/mimir_node.cpp, the --init-state branch (about line 256) and
-    the start (about line 288): --init-state makes what is missing, the
-    id with its never-started marker and the custody
-    (dannan::identity::KeyCustody::create(files, state,
-    *node_config.custody, suite); exists() says whether it is there); it
-    refuses with no source (naming cluster.custody.passphrase_env and
-    cluster.custody.credential) and when nothing is missing; a state that
-    has an id and no custody (every 0.2.x node) gains custody only, and
-    no marker. A credential's new root is alone on stdout (hex, for
-    systemd-creds encrypt) and the initialised event then goes to stderr.
-    At the start, a node with cluster.state refuses without a source,
-    naming the settings, and without custody made, naming --init-state.
-  - Tests, a new mimir/test/client/node_custody_test.cpp in the shape of
-    node_settings_test.cpp: init-state makes custody; refused with no
-    source and nothing made; a state with an id gains custody only and
-    keeps its id; refused when already initialised; a credential's root
-    alone on stdout, and the node starts on it from a credentials
-    directory; a stateful node with no source refuses; one whose custody
-    was never made refuses naming --init-state; a wrong passphrase
-    refuses; a node without cluster.state starts with none.
-  - Every stateful node in the tests and scripts then needs a source:
-    the passphrase variable (--cluster-custody-passphrase-env NAME with
-    NAME in the environment; Argon2id at 64 MiB and 3 passes for each
-    open) in node_settings_test.cpp's fixture (init-state first),
-    mimir/test/client/cluster.h (common() and the child's environment),
-    tools/differential.sh (lines 73 and 83), and later build/m4.sh and
-    build/prof/prof3.sh.
-  - The package, as Lir's (its debian/lir.postinst and lir-node.1, KEY
-    CUSTODY): packaging/config.yaml gains cluster.custody.credential:
-    mimir-custody; packaging/mimir.service loads that credential
-    (LoadCredentialEncrypted; read Lir's unit for the exact line) and its
-    header comment stops saying the data is in memory at 6c; the postinst
-    (in tools/build-deb.sh) makes /etc/credstore.encrypted and says to
-    run `runuser -u mimir -- mimir-node --config /etc/mimir/config.yaml
-    --init-state | systemd-creds encrypt --name=mimir-custody -
-    /etc/credstore.encrypted/mimir-custody` before enabling. tools/deploy
-    holds a second config.yaml and unit: read them. The manual page gains
-    KEY CUSTODY; docs/packaging.md's upgrade section gains the custody
-    step; README's cluster walk-through gains the source.
-  - To tell the maintainer when 6b lands: a fresh package install no
+  6b's design is landed (COMPLETED). Scripts that start a stateful node
+  need a custody source: check build/m4.sh and build/prof/prof3.sh before
+  their next run.
+  - For the release notes: a fresh package install no
     longer starts until the operator has made custody (one command), as
     Lir's does not; 0.2.x's install started as installed. The differential gate's count is now 185 (117 ruling
   35 refusals, 29 events of a refused command, 32 checks of a refused
@@ -701,17 +595,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      order, per the maintainer's two rulings of 2026-12-23 (Decisions):
      a. Done, f7a7347 (COMPLETED): mimir-node reads its cluster settings
         through Dannan's reader; the old names are refused, naming the new.
-     b. Custody: --init-state creates it (KeyCustody::create, from
-        cluster.custody.*); a node with cluster.state and no custody refuses
-        to start, naming the setting; one without cluster.state keeps
-        MemoryStore.
-     c. The root makes the DurableStore where MemoryStore is made
-        (tools/mimir_node.cpp): asio::thread_pool disk{1} before it, joined
-        after; directory state_path/"acceptors"; key
-        StorageKey::require_node_local(node->context().identity()); domain
-        dagda::domain::domain_v1; options.fresh = fresh; completions on the
-        node's time executor; mimir-node links dagda::dagda. A client test
-        restarts real mimir-node processes and reads every key back.
+     b, c. Done: custody and the durable store in the root (COMPLETED).
      Dagda's interim rule (the coordinating session, 2026-12-23, until
      Dagda 0.10.0): a Dagda object named from an agreement register must
      also be named from a Dagda register or head space, or stay claimed
