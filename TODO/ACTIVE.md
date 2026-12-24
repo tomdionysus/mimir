@@ -121,9 +121,9 @@ processes. In order:
       admin_lists_test.cpp, 8 tests, `Database::clients`, `keyspace`,
       `settings_now` and `logged`, MONITOR's `quote_into` moved to args.h, wired in the
       listener): the fifth commit, its own red and green after the
-      listener's, and not in the listener's snapshots. Next
-      `acl/users` and `acl/log` (reading), then the changes with their audit
-      line. `persistence` waits for feature/durable-store: custody, the
+      listener's, and not in the listener's snapshots. So are `acl/users`, one user and `acl/log` (reading:
+      mimir/admin/acl_routes, admin_acl_test.cpp, 5 tests). Next the changes,
+      each with its audit line. `persistence` waits for feature/durable-store: custody, the
       store's kind and recovery's progress exist only there.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
@@ -1580,6 +1580,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   has none of them yet. A slow log filter cannot name the arguments, so a
   caller without `mimir:data.read` cannot guess at them. `persistence`
   follows feature/durable-store, where what it reports exists.
+- **2026-12-24, a user's ETag is the users' agreed version** (this
+  session's). A digest of the user would hold its passwords' hashes, and let
+  whoever has `mimir:read` try guesses against it; leaving them out would
+  miss a password changed meanwhile. The version is Dannan's ballot: the same
+  on every node, changed by every change. A change to another user changes it
+  too, so an If-Match may be refused needlessly, never accepted wrongly.
+  The refusals' log leaves out channels as well as keys without
+  `mimir:data.read`: both are users' data.
 - **2026-12-24, how the admin listener is wired** (this session's). A
   member's version is the one it already advertises under Mimir's own name,
   so no new advert. An admin certificate that cannot be read refuses the
