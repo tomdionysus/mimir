@@ -79,14 +79,16 @@ processes. In order:
       The hosted site never calls RANDOMKEY (its develop, searched
       2026-12-24), so no patch question arises.
       Then the INFO and CLIENT LIST models (item 3 under "Next for step 0"),
-      begun: mimir/command/info.h and info.cpp are written, not compiled and
-      not wired. Still to do, in order: command_info_test.cpp; info.cpp and
-      the test into the two CMakeLists; connection.cpp's `info` and
-      `client_line` made calls to them (client_line stays, for ACL LOG).
-      The existing INFO tests look only for fragments, so a test of the
-      whole text of INFO everything and of CLIENT INFO comes first: it must
-      pass on the old code and again after the split. JSON is rendered with
-      the admin `info` route, its first consumer, by Dannan's json.
+      written and wired on feature/admin-api, uncommitted and not compiled:
+      mimir/command/info.h and info.cpp, connection.cpp calling them, and
+      command_info_test.cpp. Two of its six tests hold the whole text of INFO
+      everything and of CLIENT INFO, and must pass on the old code and the
+      new; the other four test the values and fail on a stub. The job is
+      build/native/any-native.sh (it waits for two cores on any server, runs
+      the six on the old code and a stub, then the whole suite once on the
+      new), started once the mark's job has ended, since its tree holds the
+      mark too. JSON is rendered with the admin `info` route, its first
+      consumer, by Dannan's json.
       Leave database.cpp alone until the mark is committed.
       This build is the first **native** one (no container), cold once, on
       any server; the mimir-dev image stays as the way back until it passes.
