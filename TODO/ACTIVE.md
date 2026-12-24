@@ -70,24 +70,39 @@ processes. In order:
       Dannan's json. The native build passed, so builds no longer need the
       mimir-dev image: build/native/any-green.sh is the pattern (two cores on
       any server; /root/mimir-work/native there is warm on node-d).
-      **In hand: COMMANDLOG's large-request and large-reply.** First,
-      valkey-server 8.1.1 goes on node-b, then node-a, by
-      build/native/valkey-install.sh <name>:<address> (one core, waits for
-      that server only; the service is masked while it installs, then left
-      disabled, as on node-c and node-d; the board's note is posted). Both
-      are queued in one background command, node-b first; a session has one
-      place in line, so queue nothing else until it ends. Then tell the
-      coordinating session.
-      The same script runs build/native/commandlog-probe.py on Valkey once,
-      after the first install; its answer is build/native/commandlog-probe.out.
-      Then the tests, from the probe, then the code. Where it goes, by reading: Database::ran_locked is the
-      one place a run is recorded, and today it keeps the slow log only; it
-      has the reply but not the request's bytes on the wire, which are not
-      kept anywhere (the parser drops them; an inline command's differ from
-      its arguments' sum). What a speculating run logs is held in Called, as
-      its slow entries are. skip_slowlog stops all three logs only if the
-      probe says so. server_commands.cpp `commandlog` answers the two
-      types empty now.
+      **In hand: COMMANDLOG's large-request and large-reply.** No test or
+      code is written yet. valkey-server 8.1.1 is on all four build servers
+      (disabled), and the probe has run: build/native/commandlog-probe.py,
+      its answer commandlog-probe.out beside it (untracked). Next: the tests
+      from it, seen red natively, then the code, then the whole suite once.
+      What Valkey does:
+      - Each log numbers its own entries from 0, on through RESET; at or over
+        the threshold is logged, -1 is off; max-len 0 adds and trims nothing.
+      - A request's value is its bytes on the wire as an array. Inline it is
+        the words' bytes, one between each two, and 2, whatever was sent.
+      - A reply's value is its bytes on the wire in the connection's protocol;
+        0 under CLIENT REPLY OFF or SKIP. PUBLISH to itself in RESP3 counts
+        the push; a tracking invalidation is not counted.
+      - Refused before running is not logged; run and failed is. Blocking and
+        paused commands are logged once, when answered, with their own sizes.
+      - In EXEC each command has EXEC's request bytes, and as its reply all
+        EXEC has written so far, the array header included; EXEC itself is
+        not logged, MULTI and DISCARD are. A script's calls have the EVAL's
+        request bytes and what the client had before the EVAL (0, or EXEC's
+        so far); the EVAL then has its own.
+      - Secrets are redacted as in the slow log.
+      Where it goes, by reading:
+      - resp::RequestParser says the size of the command it last returned.
+      - server.cpp Connection carries it with the arguments through next(),
+        _ahead, run_together, _postponed and run, into Session.
+      - Waiter keeps its own copy, as a run of writes has several in flight
+        on one session.
+      - Database::ran_locked is the one place a run is recorded (LatencyRun,
+        run_locked, forget_waiter call it): it adds to all three logs, and
+        its early return for the slow threshold must not stop the others.
+      - Called holds a speculating run's entries for all three.
+      - run_locked knows what EXEC has written so far (its `out`).
+      - server_commands.cpp `commandlog` answers the two types.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
