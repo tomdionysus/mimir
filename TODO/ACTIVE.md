@@ -1112,8 +1112,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   and (2) below are done.
   **The Valkey probe ran, 2026-12-24 00:10Z** (Valkey 8.1.1, one
   core, released; output kept untracked at
-  build/admin/slowlog-probe.out, 887 lines; lines 1 to 614 read,
-  the COMMANDLOG and counters sections from line 615 not yet).
+  build/admin/slowlog-probe.out, 887 lines, all read; the INFO
+  stats, memory and clients sections from line 745 are the field
+  list for the INFO model).
   What it shows, each to be a test before the code changes:
   - a command is logged after it ran, on the threshold as it then
     is: CONFIG SET of the threshold to 0 is entry 0, to -1 is not
@@ -1156,6 +1157,43 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     commandlog-large-reply-max-len (defaults 10000, 128, 1048576,
     128, 1048576, 128); latency-tracking-info-percentiles "50 99
     99.9".
+  - COMMANDLOG slow is SLOWLOG's own log (one numbering, one
+    length); commandlog-execution-slower-than and
+    slowlog-log-slower-than are one setting under two names (set
+    one, CONFIG GET of the other shows it), as the two max-len
+    names are. large-request and large-reply each have their own
+    numbering from 0; the value is the request's or the reply's
+    bytes on the wire (SET big <40 bytes> is 69, GET small 24; GET
+    big's reply 47); at or over the threshold is logged, after the
+    command ran (the CONFIG SET of the threshold to 20 is entry 0
+    at 70 bytes; COMMANDLOG GET -1 large-request logs itself in
+    both); -1 and 0 are accepted for the two byte thresholds.
+  - INFO commandstats: `cmdstat_<name>:calls=,usec=,
+    usec_per_call=N.NN,rejected_calls=,failed_calls=`, subcommands
+    as `config|get`; calls counts every run, failed ones too (INCR
+    on text: calls=1, failed_calls=1); an arity refusal is
+    rejected_calls on that command and no call (set: calls=2,
+    rejected_calls=1); an unknown command has no line. INFO
+    errorstats: `errorstat_ERR:count=3` (the refusal, the failure
+    and the unknown command, by the error's first word). INFO
+    stats: total_commands_processed counts runs only (8, the
+    refusal and the unknown command left out), total_error_replies
+    3, unexpected_error_replies, rejected_connections,
+    keyspace_hits and misses, expired_keys, evicted_keys,
+    total_connections_received, total_net_input_bytes and
+    output_bytes, total_reads_processed and writes_processed, the
+    four acl_access_denied counters. CONFIG RESETSTAT counts itself
+    after the reset.
+  **From the probe, next:** (a) tests in command_server_test.cpp for
+  the secrets, the transaction and script entries, the refused
+  and failed commands, max-len 0, the count errors and the two
+  CONFIG SET refusals, each from the lines above; (b) check what
+  Mimir does for each by reading (a queued command and EXEC in
+  `execute_one`'s LatencyRun, the two setting names as one, the
+  CONFIG SET bounds); (c) the table's mark for secret arguments
+  and `redacted` driven from it; sync, and add the tests to
+  run.sh's red filter. Then the runs, then commandstats and the
+  counters from the lines above.
   **Written after the staging and synced, 2026-12-24 00:00Z:** the
   retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
