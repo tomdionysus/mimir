@@ -15,8 +15,8 @@ the claim the moment it ends, then read d16/S6b.log. Next in order:
 6b's commit and push; 6c's green run on its own claim; the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
 <cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
-Owed to Dagda: a real row for its keep-both table with the answer to
-its large-object draft 2. Version steps (tags, bumps, packages, staging,
+Dagda's keep-both table carries Mimir as "none", which stands; a row
+is owed only if the large-value design founds a space. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
@@ -1741,9 +1741,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   not apply. Provisional, not a row: if Dagda's large-object draft 2
   puts claims in a register space, Mimir writes each claim under a
   name unique to its write (the agreement's dot) and the agreed
-  record settles which stands. Owed: read sections 3, 7, 8 and 13 of
-  Dagda's keep-both design 2 and give a real row with the answer to
-  draft 2.
+  record settles which stands. Sections 3, 7, 8 and 13 of Dagda's
+  keep-both design 2 read on 2026-12-24: its table carries Mimir as
+  "none: everything is under agreement on DurableStore", which
+  stands. For the large-value design, what a register space would
+  give: a `get` is this node's own head and waits on no one, a
+  register does not record whether its commit reached a majority,
+  and a blind write to an unsettled entry is refused; so a claim
+  keyed by its write's dot never conflicts, and whether a claim
+  stands is read from the agreed record, never from the register.
+  A row is owed only if the large-value design founds a space.
 
 - **2026-12-24, the command logs hide what Valkey 8.1.1 hides, and
   nothing is written for a secret Mimir cannot hold.** `redacted`
