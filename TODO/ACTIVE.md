@@ -22,7 +22,15 @@ processes. In order:
    by itself after a time, and what a cut-off node says for a shard it lacks.
    Dannan's placement design asked how Mimir will use it; answered, and
    recorded in joining.md's section 11: its default, given the hook for the
-   ephemeral writes. Waiting on its paper.
+   ephemeral writes. Its paper (Dannan's TODO/2026-12-24-placement.md, read
+   2026-12-24, nothing built) carries Mimir's points, and goes to the
+   coordinating session and then the maintainer. Sent back: a dead node could
+   never become retired while a holder cannot answer for it; a weight changed
+   after the join (Mimir would call set_weight at start); a slot written
+   faster than it is copied. The paper puts the paged slot move in the design
+   that Dannan 0.16.0 waits for; Dannan is asked to confirm. If so the
+   4096-name bound is gone before 0.3.0 ships, and the CHANGELOG's line on it
+   comes out when the move lands, not before.
    Nothing of it is built yet. What it found, by reading and a model, not by
    runs:
    - Dannan's transfer() refuses a slot of more than 4096 names (max_names,
