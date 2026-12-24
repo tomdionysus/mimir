@@ -139,6 +139,17 @@ TEST(KeyspaceKeyspace, ActiveExpiryIsBoundedAndResumes) {
   EXPECT_EQ(keys.size(), 100u);
 }
 
+TEST(KeyspaceKeyspace, AStepOfActiveExpiryWithRoomRemovesEveryExpiredKey) {
+  dannan::test::SteppedWall wall;
+  Keyspace keys(wall);
+  for (int i = 0; i < 100; ++i) keys.put("e" + std::to_string(i), string_entry("v", wall.unix_ms() + 10));
+  for (int i = 0; i < 10; ++i) keys.put("p" + std::to_string(i), string_entry("v"));
+  wall.advance(10ms);
+  EXPECT_EQ(keys.expire_step(1000), 100u);
+  EXPECT_EQ(keys.expiring(), 0u);
+  EXPECT_EQ(keys.size(), 10u);
+}
+
 TEST(KeyspaceKeyspace, AScanReturnsEveryKeyOnceWhenNothingChanges) {
   dannan::test::SteppedWall wall;
   Keyspace keys(wall);

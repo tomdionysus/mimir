@@ -71,6 +71,10 @@ Fixed:
   node's own, kept in memory and cleared by `CONFIG RESETSTAT` or a restart. As in Valkey,
   `INFO` with no argument shows `errorstats` only: ask for the other two by name, or with
   `INFO all`.
+- The background removal of expired keys stopped about halfway through a small keyspace at
+  each step, leaving the rest for later steps. A step now goes on until it has removed
+  every expired key or used its budget. Such a key was never served, only kept in memory
+  longer.
 - `ZUNION`, `ZINTER`, `ZDIFF`, `ZINTERCARD` and `SINTERCARD` did not declare the keys they
   read. Inside a `MULTI` that also writes, or in a script, a key that nothing else in it
   named was read as missing: the reply was empty or 0, with no error. Their keys now count

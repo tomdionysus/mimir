@@ -190,7 +190,9 @@ size_t Keyspace::expire_step(size_t budget) {
   size_t examined = 0;
   auto it = _keys.lower_bound(std::pair<uint64_t, std::string_view>(_expire_cursor, std::string_view()));
   size_t visited = 0;
-  while (examined < budget && _expiring > 0 && visited < _keys.size()) {
+  // Once round at most, by the size there was: removing keys shrinks it.
+  const size_t round = _keys.size();
+  while (examined < budget && _expiring > 0 && visited < round) {
     if (it == _keys.end()) it = _keys.begin();
     ++visited;
     auto here = it++;
