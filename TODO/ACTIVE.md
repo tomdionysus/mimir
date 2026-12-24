@@ -1690,6 +1690,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, Mimir's row in Dagda's keep-both table is "None:
+  everything is under agreement"** (answered to Dagda about 01:10Z).
+  Mimir's only use of Dagda is DurableStore under Dannan's agreement;
+  it founds no register space, so keep_both and later_write_wins do
+  not apply. Provisional, not a row: if Dagda's large-object draft 2
+  puts claims in a register space, Mimir writes each claim under a
+  name unique to its write (the agreement's dot) and the agreed
+  record settles which stands. Owed: read sections 3, 7, 8 and 13 of
+  Dagda's keep-both design 2 and give a real row with the answer to
+  draft 2.
+
 - **2026-12-24, the command logs hide what Valkey 8.1.1 hides, and
   nothing is written for a secret Mimir cannot hold.** `redacted`
   covers AUTH, HELLO's AUTH, everything after ACL SETUSER, GETUSER and
