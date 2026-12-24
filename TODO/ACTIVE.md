@@ -61,7 +61,7 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 60a8262 pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, f15a24d pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
@@ -90,64 +90,36 @@ processes. In order:
       stream's bounds that came after the pin.
       The pinned kit is read, and what the code needs from it is in
       build/designs/admin-api.md, "The pinned kit, as read".
-      Written in build/wt-admin, uncommitted, never built, all in the run
-      under c:
-      - The settings: mimir/admin/settings.{h,cpp} (`add_settings`,
-        `read_settings`), mimir/test/admin_settings_test.cpp (13 tests).
-      - `GET /api/v1/info`: mimir/admin/info_routes.{h,cpp}, INFO's sections
-        as JSON from its model; `Database::info` (the reader that takes the
-        lock); mimir/test/admin_info_test.cpp (3 tests) on
-        mimir/test/fixtures/admin_bed.h, the bed for every later route.
-      - Written after the snapshots, so **not** in that run: the listener in
-        the root. mimir/admin/listener.{h,cpp} (the kit's fixed routes,
-        Dannan's and `info` on one HTTP server; `cluster_members`), its
-        wiring in tools/mimir_node.cpp (settings read before the node starts,
-        `admin_port` in the listening line, stopped first and waited for in
-        the same two seconds), mimir/test/admin_listener_test.cpp (2 tests),
-        mimir/test/client/admin_test.cpp (9, by the real binary),
-        mimir/test/client/tls_client.h (openssl's client, shared with
-        tls_test.cpp), mimir-node(1). Read against the
-        pinned headers, documented (README "The admin API", CHANGELOG,
-        mimir-node(1)), never compiled. It is the fourth commit.
-      Known at this pin: with no plugin the manifest is answered `200 {}`,
-      where the kit's document says `404 not_found`; it goes with the plugin.
-      Then the other routes. Written, never compiled: the lists `keyspace`,
-      `clients`, `config` (reading) and `slowlog` (mimir/admin/node_lists,
-      admin_lists_test.cpp, 8 tests), the fifth commit; `acl/users`, one
-      user and `acl/log` (reading: mimir/admin/acl_routes,
-      admin_acl_test.cpp, 5 tests), the sixth. mimir/admin/values holds what
-      both share.
-      The changes, the seventh commit, are written in build/wt-admin. Written, never compiled: the
-      internal session (`Session::internal`, `users_serial`,
-      `users_changed`); mimir/admin/changes.{h,cpp}, one class for all the
-      changes (in place of the internal_client the design names) that runs a
-      command on an internal session, answers its refusal and writes the
-      audit line; PUT and DELETE of a user, with their tests
-      (mimir/test/admin_changes_test.cpp, 11). `GET` and `PATCH
-      config/{name}`, client kill and the two log resets
-      (mimir/admin/node_changes.cpp) are written with their tests
-      (admin_node_changes_test.cpp, 8, on fixtures/changes_bed.h) and the
-      README's table. None of it has been compiled.
-      The `events` route, the eighth commit, is written as Decisions says
-      ("The admin event stream"): mimir/admin/events.{h,cpp}, its two
-      settings, the listener's stop, admin_events_test.cpp (6), README,
-      CHANGELOG and mimir-node(1). Never compiled.
-      The listener, the lists, the ACL reads, the changes and the events are
-      proved by one run, build/native/admin-run.sh (snapshots admin-red, with
-      the routes, the root's wiring, the stream settings and the two
-      later-change checks taken out, and admin-green), so that the suite is
-      built and run once for the five. Running in the background on two
-      cores (node-c), the first compile of this code. The red build stopped on
-      two errors (changes.cpp's optional acr, events.cpp's JSON text), mended
-      in build/wt-admin and both snapshots while it ran on for the rest. So
-      green comes first and red is run again after it, alone, with the
-      mended admin-red. When both are as meant, commit from admin-green through the index
+      The settings and `GET /api/v1/info` have landed (c). Written in
+      build/wt-admin, uncommitted, five commits in this order:
+      1. The listener in the root: mimir/admin/listener (the kit's fixed
+         routes, Dannan's and `info` on one HTTP server), its wiring in
+         tools/mimir_node.cpp, admin_listener_test.cpp (2), client/admin_test.cpp
+         (9, by the real binary), client/tls_client.h.
+      2. The lists `keyspace`, `clients`, `config` and `slowlog`:
+         mimir/admin/node_lists and values, admin_lists_test.cpp (8).
+      3. Reading `acl/users`, one user and `acl/log`: mimir/admin/acl_routes,
+         admin_acl_test.cpp (5).
+      4. The changes: the internal session, mimir/admin/changes (one class, in
+         place of the internal_client the design names), PUT and DELETE of a
+         user (admin_changes_test.cpp, 11), PATCH config, client kill and the
+         two log resets (mimir/admin/node_changes, admin_node_changes_test.cpp,
+         8, on fixtures/changes_bed.h).
+      5. The event stream, as Decisions says: mimir/admin/events, its two
+         settings, admin_events_test.cpp (6).
+      One run proves the five, so the suite is built and run once:
+      build/native/admin-run.sh, red (admin-red: the routes, the root's
+      wiring, the stream settings and the two later-change checks taken out)
+      and then green (admin-green). The first compile stopped in both on
+      errors in the new code and tests, all mended in the worktree and both
+      snapshots; the second is running (node-c, two cores). No test has run
+      yet. When both are as meant, commit from admin-green through the index
       (`git --work-tree=<snapshot> add`), one commit a part; listen-e and
       listen-green show the earlier states.
-      The design is build/designs/admin-api.md, "The internal client".
-      `persistence` waits for
-      feature/durable-store: custody, the store's kind and recovery's
-      progress exist only there.
+      Known at this pin: with no plugin the manifest is answered `200 {}`,
+      where the kit's document says `404 not_found`; it goes with the plugin.
+      `persistence` waits for feature/durable-store: custody, the store's kind
+      and recovery's progress exist only there.
    c. Landed 2026-12-24 (COMPLETED): the negotiated group in INFO, the admin
       settings and the info route.
    d. Landed 2026-12-24: libhiredis-dev 1.2.0-6+b3 is on all four build
