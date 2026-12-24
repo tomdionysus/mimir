@@ -1559,6 +1559,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, INFO counts the open TLS connections by negotiated group**
+  (this session's): `mimir_tls_groups` in the Clients section, so an operator
+  sees who still needs the classical groups before refusing them again.
+  CLIENT LIST gains no field: the relaxation's WARN already names the peer.
 - **2026-12-24, the admin listener is written on the present Dannan pin**
   (this session's). The password sign-on needs a later Dannan, whose
   agreement code changed much; taking it now would make the repin twice.
