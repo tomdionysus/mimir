@@ -12,24 +12,23 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-1. **Running:** admin step 0, red then green, on node-c, one core, the
-   claim named "admin0" (background task b000oegp5; logs d16/Sadm.log
-   and Sadm-suite.log). The first red run failed as predicted, then
-   crashed: a test indexed an empty result. The test now checks sizes
-   first, and the whole script runs again. adm/run.sh stops when its
-   red run is not a red run; dev16-run.sh now exits 4 when a build
-   fails and takes JOBS.
-   When it ends: release the claim, pull the formatted files into
-   build/wt-admin, commit on feature/admin-api, push.
+1. Admin step 0: red as predicted (12 of 12 failed). The green build
+   failed, so no green yet: LatencyRun read an optional wait as a
+   number, mended in build/wt-admin and build/admin/mend. A wait named
+   "admin0" is queued for one core on node-c, then
+   `GREEN=1 JOBS=1 sh /root/mimir-work/d16/adm/run.sh <cpu>` (the mend
+   and the suite once; expected 590 ran, 35 skipped, none failed; logs
+   d16/Sadm.log and Sadm-suite.log). Both run scripts now exit with
+   their green run's result. Then: release the claim, pull the
+   formatted files, commit on feature/admin-api, push.
 2. INFO persistence shows the store and the fill, and SAVE, BGSAVE,
    BGREWRITEAOF and SHUTDOWN SAVE answer as Valkey on a durable node
    (Decisions), refused when the store has stopped on a fault: written with its docs in build/wt-durable,
-   uncommitted, never compiled ("In hand: 6c"). Staged on node-c; a
-   wait named "info" is queued for one core there, then
-   saveprobe.sh there first (Valkey's exact lines, which the tests
-   hold from memory), then
-   `JOBS=1 sh /root/mimir-work/d16/runinfo.sh <cpu>` (red, then the
-   suite and the client tests once; summary d16/Sinfo.log).
+   uncommitted ("In hand: 6c"). **Running** on node-c, one core, the
+   claim named "info": `JOBS=1 sh /root/mimir-work/d16/runinfo.sh 3`
+   (red, then the suite and the client tests once; summary
+   d16/Sinfo.log). Valkey 8.1.1's reply lines were probed first and are
+   those in the tests.
 3. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
