@@ -92,29 +92,41 @@ processes. In order:
       build/designs/admin-api.md, "The pinned kit, as read"; no code or test
       is written. Next: the settings and their tests.
    c. **In hand, first: on this branch's Dannan pin a node given `tls.port`
-      cannot start** (found by reading, not yet run). Dannan's listener
-      refuses a TLS context with no key exchange groups or no signature
-      algorithms, and tools/mimir_node.cpp sets neither for the RESP TLS
-      listener. 0.2.1 and 0.2.2 do not have it, by reading: both pin Dannan
-      0.14.1, and the lists became required in 0.15.0. The coordinating
-      session knows, and agrees the policy (Decisions, 2026-12-24, the TLS
-      policy).
-      - Written in build/wt-admin, uncommitted, never built: eight tests
-        (mimir/test/client/tls_test.cpp), the mend in tools/mimir_node.cpp
-        (`tls_policy`, for the admin listener to use too, and `rethrow_tls`,
-        which adds the setting's name to Dannan's refusal), README, the
-        manual page and CHANGELOG.
-      - Queued: build/native/tls-run.sh, in the background, waits for two
-        cores on any build server, installs libhiredis-dev there if it is
-        missing (node-b and node-d lack it; the coordinating session asked
-        for it on every build server and wants the package and version),
-        runs the eight red on build/native/red-src, then every client test
-        and the suite once on the mended tree, pulls the formatted files back
-        and releases. The worktree is not edited until it ends. Then commit
-        and push, and install hiredis on whichever server still lacks it, one
-        core claimed.
-      - The negotiated group in INFO (`Stream::group()`) is a commit of its
-        own, after.
+      could not start** (Dannan's listener refuses a TLS context that names no
+      groups or signature algorithms). 0.2.1 and 0.2.2 do not have it, by
+      reading: both pin Dannan 0.14.1, and the lists became required in
+      0.15.0. The policy is in Decisions (2026-12-24, the TLS policy).
+      - Written in build/wt-admin, uncommitted: mimir/test/client/tls_test.cpp
+        and its CMakeLists.txt, tools/mimir_node.cpp (`tls_policy`, for the
+        admin listener to use too, and `rethrow_tls`), README.md, the manual
+        page, CHANGELOG.md.
+      - Run once (node-c, 2026-12-24): red 8 of 8 on the old root ("has no key
+        exchange groups"). Mended: the suite 641 ran, 606 passed, 0 failed, 35
+        skipped; the client tests 21 of 22. The one failure,
+        TakesAClassicalClientCertificateOnlyWhenAllowed, was the test's own
+        reader: the node answered both times, but openssl writes what it
+        receives past its own buffered output, so "+PONG" landed in the middle
+        of a line, and the helper wanted it alone. The same fault could have
+        let a "must not answer" check pass wrongly, so all eight run again.
+      - Mended (the helper takes a line that ends with "+PONG"). Queued:
+        build/native/tls-run2.sh, in the background, runs the eight once from
+        a snapshot (build/native/green-src), so build/wt-admin may be edited.
+        It pulls the formatted test back into the snapshot: copy
+        mimir/test/client/tls_test.cpp from there before committing.
+      - Then commit those six files alone (explicit paths) and push, and
+        install libhiredis-dev on whichever of node-b and node-d still lacks
+        it, one core claimed (node-a and node-c have 1.2.0-6+b3). Tell the
+        coordinating session the package and version.
+   d. **The negotiated group in INFO**: written in build/wt-admin, never
+      built. `Session::tls_group` (table.h), set from `Stream::group()`
+      (server.cpp), counted by `INFO clients` as `mimir_tls_groups`
+      (info.cpp), an empty value when no TLS connection is open; tests
+      TlsConnectionsAreCountedByGroup (new) and EverythingIsThisText in
+      command_info_test.cpp. Its own commit, after c. Still to do: a test by
+      the real binary in tls_test.cpp (INFO clients over TLS says
+      `X25519MLKEM768=1`), the README and CHANGELOG lines (take it out of
+      "Still to land"), then red (info.cpp without the figure) and green, with
+      every client test and the suite once.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
