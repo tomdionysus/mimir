@@ -740,7 +740,16 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     section("Stats");
     const auto batched = call.database.batched();
     const CommandStats& stats = call.database.stats_locked();
+    const AclDenials& denials = call.database.denials_locked();
     text << "total_commands_processed:" << stats.calls() << "\r\n"
+         << "expired_keys:" << stats.expired_keys() << "\r\n"
+         << "evicted_keys:0\r\n"
+         << "keyspace_hits:" << stats.hits() << "\r\n"
+         << "keyspace_misses:" << stats.misses() << "\r\n"
+         << "acl_access_denied_auth:" << denials.auth << "\r\n"
+         << "acl_access_denied_cmd:" << denials.command << "\r\n"
+         << "acl_access_denied_key:" << denials.key << "\r\n"
+         << "acl_access_denied_channel:" << denials.channel << "\r\n"
          << "unexpected_error_replies:0\r\n"
          << "total_error_replies:" << stats.error_replies() << "\r\n"
          << "mimir_batched_changes:" << batched.changes << "\r\n"

@@ -264,6 +264,7 @@ class Database {
     std::map<std::string, LatencyHistogram> latency;
     std::deque<CommandLog::Entry> slow;
     CommandStats stats;
+    AclDenials denials;
     // The handler's own error is among those in `stats` (Call's).
     bool error_counted = false;
   };
@@ -272,6 +273,10 @@ class Database {
   const CommandStats& stats_locked() DANNAN_REQUIRES(_mutex) { return _stats; }
   // Counts a script's reply holds beside its command's own run.
   void add_stats_locked(const CommandStats& more) DANNAN_REQUIRES(_mutex) { (_speculating ? _called.stats : _stats).merge(more); }
+  // INFO's keyspace counters, from a handler.
+  void looked_up_locked(uint64_t hits, uint64_t misses) DANNAN_REQUIRES(_mutex) { (_speculating ? _called.stats : _stats).looked_up(hits, misses); }
+  void expired_locked() DANNAN_REQUIRES(_mutex) { (_speculating ? _called.stats : _stats).expired(1); }
+  const AclDenials& denials_locked() DANNAN_REQUIRES(_mutex) { return _denials; }
   // CONFIG RESETSTAT.
   void reset_stats_locked() DANNAN_REQUIRES(_mutex) {
     _latency.clear();
@@ -693,6 +698,17 @@ class Database {
   // (and announced), a missing one is a "keymiss". Only while notifications
   // are on.
   void look_up_keys(const Spec& spec, const std::vector<std::string>& args, size_t db) DANNAN_REQUIRES(_mutex);
+  // INFO's keyspace_hits and keyspace_misses for one run of a handler: what it
+  // will look up in `keys`, taken before it runs (it may delete them), and
+  // counted once its reply shows its arguments were good.
+  struct LookUps {
+    uint64_t hits = 0;
+    uint64_t misses = 0;
+    // XREADGROUP looks its streams up once to check them, again to read them.
+    uint64_t hits_if_answered = 0;
+  };
+  static LookUps looked_up_by(const Spec& spec, const std::vector<std::string>& args, const keyspace::Keyspace& keys);
+  void count_look_ups_locked(const LookUps& look_ups, std::string_view reply) DANNAN_REQUIRES(_mutex);
   void publish_events() DANNAN_REQUIRES(_mutex);
   // MONITOR's line for a command run by `session` (or a script, "lua").
   void feed_monitors(const Session& session, const Spec& spec, const std::vector<std::string>& args, size_t db) DANNAN_REQUIRES(_mutex);
@@ -750,6 +766,7 @@ class Database {
   std::map<std::string, LatencyHistogram> _latency DANNAN_GUARDED_BY(_mutex);
   CommandLog _slow DANNAN_GUARDED_BY(_mutex);
   CommandStats _stats DANNAN_GUARDED_BY(_mutex);
+  AclDenials _denials DANNAN_GUARDED_BY(_mutex);
   // Per key, the sessions watching it.
   std::unordered_map<std::string, std::vector<Session*>> _watchers DANNAN_GUARDED_BY(_mutex);
   Scripting _scripting DANNAN_GUARDED_BY(_mutex);

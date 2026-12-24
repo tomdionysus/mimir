@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <bit>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -492,6 +493,8 @@ std::optional<std::string> Database::acl_refusal_locked(Session& session, const 
   const AclVerdict verdict = Acl::check(*user, args);
   if (verdict.denial == Denial::none) return std::nullopt;
   if (denial) *denial = verdict.denial;
+  AclDenials& denials = _speculating ? _called.denials : _denials;
+  ++(verdict.denial == Denial::command ? denials.command : verdict.denial == Denial::key ? denials.key : denials.channel);
   std::string reason = verdict.denial == Denial::command ? "command" : verdict.denial == Denial::key ? "key" : "channel";
   std::string object = verdict.denial == Denial::command ? Acl::full_name(args) : args[verdict.position];
   _acl.log(std::move(reason), std::string(context), std::move(object), session.user, connection::client_line(session, _wall.unix_ms()), _wall.unix_ms());
@@ -499,10 +502,15 @@ std::optional<std::string> Database::acl_refusal_locked(Session& session, const 
 }
 
 void Database::log_auth_failure_locked(Session& session, std::string_view username) {
+  ++_denials.auth;
   _acl.log("auth", "toplevel", "AUTH", std::string(username), connection::client_line(session, _wall.unix_ms()), _wall.unix_ms());
 }
 
 void Call::notify(char cls, std::string_view event, std::string_view key) DANNAN_NO_THREAD_SAFETY_ANALYSIS { database.notify_locked(db, cls, event, key); }
+
+void Call::looked_up(bool found) DANNAN_NO_THREAD_SAFETY_ANALYSIS { database.looked_up_locked(found ? 1 : 0, found ? 0 : 1); }
+
+void Call::expired() DANNAN_NO_THREAD_SAFETY_ANALYSIS { database.expired_locked(); }
 
 void Database::bind_listeners() {
   for (size_t i = 0; i < _dbs.size(); ++i) {
@@ -510,6 +518,7 @@ void Database::bind_listeners() {
     listener.expired = [this, i](std::string_view key) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
       // Announced by every node whose view finds it, to its own subscribers,
       // in Valkey's order (before the miss of the read that found it).
+      expired_locked();
       notify_locked(i, 'x', "expired", key);
       invalidate_locked(key, nullptr);
       if (!_writing_lookup) expire_by_agreement_locked(i, key);
@@ -581,6 +590,77 @@ void Database::look_up_keys(const Spec& spec, const std::vector<std::string>& ar
   for (auto key : keys_of(spec, args)) {
     if (!keys.find(key)) notify_locked(db, 'm', "keymiss", key);
   }
+}
+
+namespace {
+
+// The names a command reads, repeats kept, as Valkey counts its look-ups: a
+// reader's keys, and of a writer what it answers or stores elsewhere. SORT's
+// patterns name more, counted where it looks them up.
+std::vector<std::string_view> names_read(const Spec& spec, const std::vector<std::string>& args) {
+  // A script's keys are its calls' to read.
+  if (has_flag(spec.flags, "noscript")) return {};
+  const std::string_view name = spec.name;
+  const auto first = [&args] { return args.size() > 1 ? std::vector<std::string_view>{args[1]} : std::vector<std::string_view>{}; };
+  const auto any_of = [&args](size_t from, std::initializer_list<std::string_view> options) {
+    for (size_t i = from; i < args.size(); ++i)
+      for (const auto option : options)
+        if (iequals(args[i], option)) return true;
+    return false;
+  };
+  if (has_flag(spec.flags, "readonly")) {
+    auto keys = keys_of(spec, args);
+    if (name == "xread") {
+      const size_t count = keys.size();
+      keys.reserve(2 * count);
+      for (size_t i = 0; i < count; ++i) keys.push_back(keys[i]);
+    }
+    return keys;
+  }
+  if (!has_flag(spec.flags, "write")) return {};
+  if (name == "set") return any_of(3, {"GET"}) ? first() : std::vector<std::string_view>{};
+  if (name == "bitfield") return any_of(2, {"SET", "INCRBY"}) ? std::vector<std::string_view>{} : first();
+  for (const std::string_view one : {"getex", "getdel", "getset", "copy", "sort", "xack", "xclaim", "xautoclaim", "georadius", "georadiusbymember"})
+    if (name == one) return first();
+  if (name == "pfmerge" || name == "xreadgroup") return keys_of(spec, args);
+  for (const std::string_view storing :
+       {"bitop", "sinterstore", "sunionstore", "sdiffstore", "zinterstore", "zunionstore", "zdiffstore", "zrangestore", "geosearchstore"}) {
+    if (name != storing) continue;
+    // The destination first, then what it is made from.
+    auto keys = keys_of(spec, args);
+    if (!keys.empty()) keys.erase(keys.begin());
+    return keys;
+  }
+  return {};
+}
+
+}  // namespace
+
+Database::LookUps Database::looked_up_by(const Spec& spec, const std::vector<std::string>& args, const keyspace::Keyspace& keys) {
+  LookUps out;
+  const bool group = spec.name == "xreadgroup";
+  for (const auto key : names_read(spec, args)) {
+    if (keys.contains(key)) {
+      ++out.hits;
+      continue;
+    }
+    ++out.misses;
+    // Its check ends at the first stream that is not there.
+    if (group) return out;
+  }
+  if (group) out.hits_if_answered = out.hits;
+  return out;
+}
+
+void Database::count_look_ups_locked(const LookUps& look_ups, std::string_view reply) {
+  if (look_ups.hits + look_ups.misses == 0) return;
+  const bool failed = reply.starts_with('-');
+  // Refused for its arguments, before it looked anything up; these few are
+  // said of what was found.
+  if (reply.starts_with("-ERR ") && !reply.starts_with("-ERR no such key") && !reply.starts_with("-ERR The specified keys must contain string values") &&
+      !reply.starts_with("-ERR One or more scores"))
+    return;
+  looked_up_locked(look_ups.hits + (failed ? 0 : look_ups.hits_if_answered), look_ups.misses);
 }
 
 void Database::publish_events() {
@@ -1402,6 +1482,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     call.db = db;
     look_up_keys(*spec, args, db);
     feed_monitors(session, *spec, args, db);
+    const LookUps look_ups = looked_up_by(*spec, args, call.keys);
     try {
       spec->handler(call);
     } catch (const CommandError& e) {
@@ -1410,6 +1491,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       reply = resp::Reply(session.protocol);
       reply.error(e.what());
     }
+    count_look_ups_locked(look_ups, reply.bytes());
     timed.error_counted = call.error_counted;
     for (auto& released : _released) woken.push_back(std::move(released));
     _released.clear();
@@ -1651,6 +1733,7 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   // The handler's run is the command's own time, wherever it is run: kept
   // with its wait, with what it called in this run (the last run's put by).
   _called = {};
+  const LookUps look_ups = looked_up_by(*proposal.spec, proposal.args, call.keys);
   const auto started = _time.now();
   try {
     proposal.spec->handler(call);
@@ -1660,6 +1743,7 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
     reply.error(e.what());
   }
   add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
+  count_look_ups_locked(look_ups, reply.bytes());
   _called.error_counted = call.error_counted;
   if (const auto waiting = _waiters.find(proposal.wait); waiting != _waiters.end()) waiting->second.called = std::move(_called);
   _called = {};
@@ -2758,6 +2842,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
           for (const auto& [named, read] : gathered->read) _confirmed.insert(scoped(named.db, named.key));
           Session* const previous = _current;
           _current = &session;
+          const LookUps look_ups = looked_up_by(*spec, args, call.keys);
           const auto started = _time.now();
           try {
             spec->handler(call);
@@ -2769,6 +2854,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
           add_run_locked(wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
           _current = previous;
           _confirmed.clear();
+          count_look_ups_locked(look_ups, reply.bytes());
           Waiter& waiter = found->second;
           waiter.called.error_counted = call.error_counted;
           if (call.blocked && !waiter.timed_out) {
@@ -2915,6 +3001,7 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
   call.db = db;
   look_up_keys(*spec, args, db);
   feed_monitors(session, *spec, args, db);
+  const LookUps look_ups = looked_up_by(*spec, args, call.keys);
   // Timed as its own command, as Valkey times each a transaction or a script
   // calls.
   const auto started = _time.now();
@@ -2926,6 +3013,7 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
     reply.error(e.what());
   }
   const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started);
+  count_look_ups_locked(look_ups, reply.bytes());
   // Inside a transaction or a script MIGRATE cannot wait for its target: on
   // Mimir it would hold every other client meanwhile.
   if (call.migrate) reply.error("ERR MIGRATE cannot run inside a transaction or a script on Mimir");
@@ -3069,6 +3157,7 @@ void Database::forget_waiter(uint64_t id, const std::string* reply, bool stands)
     if (stands) {
       for (const auto& [name, counted] : found->second.called.latency) _latency[name].merge(counted);
       _stats.merge(found->second.called.stats);
+      _denials.merge(found->second.called.denials);
       const auto length = _config.find("slowlog-max-len");
       const auto max_len = length == _config.end() ? std::nullopt : parse_integer(length->second);
       if (max_len && *max_len > 0)

@@ -55,6 +55,7 @@ void expire_generic(Call& call, bool seconds, bool relative, std::string_view co
   if (at <= call.keys.now_ms()) {
     // A time already past expires the key now, and says so.
     call.keys.erase(key);
+    call.expired();
     call.notify('x', "expired", key);
   } else {
     keyspace::Entry updated = std::move(*entry);

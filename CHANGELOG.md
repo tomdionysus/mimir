@@ -71,6 +71,11 @@ Fixed:
   node's own, kept in memory and cleared by `CONFIG RESETSTAT` or a restart. As in Valkey,
   `INFO` with no argument shows `errorstats` only: ask for the other two by name, or with
   `INFO all`.
+- `INFO stats` also lacked `keyspace_hits`, `keyspace_misses`, `expired_keys`,
+  `evicted_keys` (always 0: Mimir evicts nothing) and the four `acl_access_denied` counts.
+  They now count as Valkey 8.1 counts them. `CONFIG RESETSTAT` clears the first three and
+  leaves the `acl_access_denied` counts, which last until a restart. They are this node's
+  own: each node counts the reads it served and the expired keys it found.
 - The background removal of expired keys stopped about halfway through a small keyspace at
   each step, leaving the rest for later steps. A step now goes on until it has removed
   every expired key or used its budget. Such a key was never served, only kept in memory

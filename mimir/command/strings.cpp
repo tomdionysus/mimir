@@ -158,7 +158,7 @@ void set(Call& call) {
     if (options.keepttl && existing) expires_at = existing->expires_at;
     if (expires_at && *expires_at <= call.keys.now_ms()) {
       // Already past: the value is set and gone at once, as Valkey does.
-      call.keys.erase(key);
+      if (call.keys.erase(key)) call.expired();
       call.notify('$', "set", key);
       call.notify('g', "del", key);
     } else {
@@ -237,6 +237,7 @@ void getex(Call& call) {
   if (options.expires_at) {
     if (*options.expires_at <= call.keys.now_ms()) {
       call.keys.erase(key);
+      call.expired();
       call.notify('g', "del", key);
     } else {
       keyspace::Entry updated = std::move(*entry);

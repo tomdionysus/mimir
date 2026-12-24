@@ -15,8 +15,11 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <iterator>
 #include <set>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "dannan/contract/time_source.h"
@@ -658,6 +661,372 @@ TEST(CommandServer, InfoCountsCommandsAsValkeys) {
   EXPECT_EQ(line(stats, "total_error_replies:"), "total_error_replies:3") << stats;
   EXPECT_EQ(line(stats, "unexpected_error_replies:"), "unexpected_error_replies:0") << stats;
   EXPECT_EQ(line(bed.run({"INFO", "commandstats"}), "cmdstat_info:").substr(0, 21), "cmdstat_info:calls=3,") << stats;
+}
+
+// The line of an INFO reply that starts with `name`, without its end.
+std::string info_line(const std::string& info, const std::string& name) {
+  const size_t at = info.find("\r\n" + name);
+  if (at == std::string::npos) return {};
+  return info.substr(at + 2, info.find("\r\n", at + 2) - at - 2);
+}
+
+std::vector<std::string> words(const std::string& text) {
+  std::istringstream in(text);
+  return {std::istream_iterator<std::string>(in), std::istream_iterator<std::string>()};
+}
+
+// One key of each type, as the counters' figures were measured on Valkey.
+void fill(Bed& bed) {
+  for (const char* command : {"set s abc", "set n 1", "rpush l b a", "hset h f 1", "sadd t a b", "zadd z 1 a 2 b", "xadd x 1-1 f v", "pfadd hl a",
+                              "geoadd g 13 38 p", "xgroup create x grp 0", "config resetstat"})
+    EXPECT_NE(bed.run(words(command)).front(), '-') << command;
+}
+
+// "hits misses expired", from INFO.
+std::string counted(Bed& bed) {
+  const std::string stats = bed.run({"INFO", "stats"});
+  const auto value = [&stats](const std::string& name) {
+    const std::string line = info_line(stats, name + ":");
+    return line.empty() ? std::string("none") : line.substr(name.size() + 1);
+  };
+  EXPECT_EQ(value("evicted_keys"), "0");
+  return value("keyspace_hits") + " " + value("keyspace_misses") + " " + value("expired_keys");
+}
+
+// keyspace_hits and keyspace_misses as Valkey 8.1.1 counts them (probed): one
+// for each name a read looks up, repeats kept, whether or not its value is of
+// the right type or holds the field; a write counts only what it reads to
+// answer or to store elsewhere. A command that fails its arguments counts none.
+TEST(CommandServer, InfoCountsHitsAndMissesAsValkeys) {
+  struct Row {
+    const char* command;
+    int hits;
+    int misses;
+  };
+  const std::vector<Row> rows{
+      {"get s", 1, 0},
+      {"get no", 0, 1},
+      {"get l", 1, 0},
+      {"getex s", 1, 0},
+      {"getex no", 0, 1},
+      {"getex s ex 100", 1, 0},
+      {"getdel s", 1, 0},
+      {"getdel no", 0, 1},
+      {"getset s v", 1, 0},
+      {"getset no v", 0, 1},
+      {"set s v", 0, 0},
+      {"set no v", 0, 0},
+      {"set s v get", 1, 0},
+      {"set no v get", 0, 1},
+      {"set no v xx get", 0, 1},
+      {"set s v nx", 0, 0},
+      {"setnx s v", 0, 0},
+      {"setrange s 1 z", 0, 0},
+      {"getrange s 0 1", 1, 0},
+      {"getrange no 0 1", 0, 1},
+      {"substr s 0 1", 1, 0},
+      {"strlen s", 1, 0},
+      {"strlen no", 0, 1},
+      {"append s x", 0, 0},
+      {"incr n", 0, 0},
+      {"mget s no l", 2, 1},
+      {"mset s 1 no 2", 0, 0},
+      {"msetnx s 1 no 2", 0, 0},
+      {"lcs s no", 1, 1},
+      {"exists s no s", 2, 1},
+      {"type s", 1, 0},
+      {"type no", 0, 1},
+      {"ttl s", 1, 0},
+      {"ttl no", 0, 1},
+      {"pttl s", 1, 0},
+      {"expiretime s", 1, 0},
+      {"expiretime no", 0, 1},
+      {"persist s", 0, 0},
+      {"expire s 100", 0, 0},
+      {"expire no 100", 0, 0},
+      {"touch s no", 1, 1},
+      {"object encoding s", 1, 0},
+      {"object encoding no", 0, 1},
+      {"object refcount s", 1, 0},
+      {"object idletime no", 0, 1},
+      {"memory usage s", 0, 0},
+      {"memory usage no", 0, 0},
+      {"dump s", 1, 0},
+      {"dump no", 0, 1},
+      {"restore new 0 x", 0, 0},
+      {"copy s new", 1, 0},
+      {"copy no new", 0, 1},
+      {"copy s l", 1, 0},
+      {"rename s new", 0, 0},
+      {"rename no new", 0, 0},
+      {"renamenx s l", 0, 0},
+      {"move s 1", 0, 0},
+      {"move no 1", 0, 0},
+      {"del s no", 0, 0},
+      {"unlink s no", 0, 0},
+      {"keys *", 0, 0},
+      {"scan 0", 0, 0},
+      {"randomkey", 0, 0},
+      {"dbsize", 0, 0},
+      {"sort l alpha", 1, 0},
+      {"sort no", 0, 1},
+      {"sort l by w_* get s get no alpha", 1, 2},
+      {"sort l alpha store out", 1, 0},
+      {"sort_ro l alpha", 1, 0},
+      {"bitcount s", 1, 0},
+      {"bitcount no", 0, 1},
+      {"bitpos s 1", 1, 0},
+      {"getbit s 1", 1, 0},
+      {"getbit no 1", 0, 1},
+      {"setbit s 1 1", 0, 0},
+      {"bitfield s get u4 0", 1, 0},
+      {"bitfield no get u4 0", 0, 1},
+      {"bitfield s set u4 0 1", 0, 0},
+      {"bitfield s get u4 0 incrby u4 0 1", 0, 0},
+      {"bitfield_ro s get u4 0", 1, 0},
+      {"bitop and out s no", 1, 1},
+      {"pfcount hl", 1, 0},
+      {"pfcount hl no", 1, 1},
+      {"pfcount no", 0, 1},
+      {"pfadd hl b", 0, 0},
+      {"pfmerge out hl no", 1, 2},
+      {"lrange l 0 -1", 1, 0},
+      {"llen l", 1, 0},
+      {"llen no", 0, 1},
+      {"lindex l 0", 1, 0},
+      {"lpos l a", 1, 0},
+      {"lpop l", 0, 0},
+      {"lpop no", 0, 0},
+      {"lpop l 1", 0, 0},
+      {"lmpop 1 l left", 0, 0},
+      {"lset l 0 z", 0, 0},
+      {"lrem l 0 a", 0, 0},
+      {"linsert l before a z", 0, 0},
+      {"lmove l out left right", 0, 0},
+      {"blpop l 1", 0, 0},
+      {"blmove l out left right 1", 0, 0},
+      {"hget h f", 1, 0},
+      {"hget h nof", 1, 0},
+      {"hget no f", 0, 1},
+      {"hmget h f nof", 1, 0},
+      {"hgetall h", 1, 0},
+      {"hlen h", 1, 0},
+      {"hexists h f", 1, 0},
+      {"hexists no f", 0, 1},
+      {"hstrlen h f", 1, 0},
+      {"hkeys h", 1, 0},
+      {"hscan h 0", 1, 0},
+      {"hscan no 0", 0, 1},
+      {"hrandfield h", 1, 0},
+      {"hrandfield no", 0, 1},
+      {"hdel h f", 0, 0},
+      {"hincrby h f 1", 0, 0},
+      {"scard t", 1, 0},
+      {"sismember t a", 1, 0},
+      {"sismember no a", 0, 1},
+      {"smismember t a", 1, 0},
+      {"smembers t", 1, 0},
+      {"smembers no", 0, 1},
+      {"srandmember t", 1, 0},
+      {"srandmember no", 0, 1},
+      {"spop t", 0, 0},
+      {"smove t out a", 0, 0},
+      {"sscan t 0", 1, 0},
+      {"sinter t no", 1, 1},
+      {"sinter no t", 1, 1},
+      {"sintercard 2 t no", 1, 1},
+      {"sunion t no", 1, 1},
+      {"sdiff t no", 1, 1},
+      {"sdiff no t", 1, 1},
+      {"sinterstore out t no", 1, 1},
+      {"sunionstore out t no", 1, 1},
+      {"sdiffstore out t no", 1, 1},
+      {"zscore z a", 1, 0},
+      {"zscore no a", 0, 1},
+      {"zmscore z a", 1, 0},
+      {"zcard z", 1, 0},
+      {"zrank z a", 1, 0},
+      {"zrange z 0 -1", 1, 0},
+      {"zrange no 0 -1", 0, 1},
+      {"zrangestore out z 0 -1", 1, 0},
+      {"zrangestore out no 0 -1", 0, 1},
+      {"zcount z 0 1", 1, 0},
+      {"zrandmember z", 1, 0},
+      {"zscan z 0", 1, 0},
+      {"zinter 2 z no", 1, 1},
+      {"zinter 2 no z", 1, 1},
+      {"zintercard 2 z no", 1, 1},
+      {"zunion 2 z no", 1, 1},
+      {"zdiff 2 z no", 1, 1},
+      {"zinterstore out 2 z no", 1, 1},
+      {"zunionstore out 2 z no", 1, 1},
+      {"zdiffstore out 2 z no", 1, 1},
+      {"zpopmin z", 0, 0},
+      {"zmpop 1 z min", 0, 0},
+      {"bzpopmin z 1", 0, 0},
+      {"geopos g p", 1, 0},
+      {"geodist g p p", 1, 0},
+      {"geohash no p", 0, 1},
+      {"geosearch g frommember p byradius 1 km", 1, 0},
+      {"geosearch no frommember p byradius 1 km", 0, 1},
+      {"geosearchstore out g frommember p byradius 1 km", 1, 0},
+      {"georadius g 13 38 1 km", 1, 0},
+      {"georadius_ro g 13 38 1 km", 1, 0},
+      {"georadius g 13 38 1 km store out", 1, 0},
+      {"xlen x", 1, 0},
+      {"xlen no", 0, 1},
+      {"xrange x - +", 1, 0},
+      {"xrange no - +", 0, 1},
+      {"xread streams x 0", 2, 0},
+      {"xread streams no 0", 0, 2},
+      {"xread streams x no 0 0", 2, 2},
+      {"xreadgroup group grp c streams x >", 2, 0},
+      {"xreadgroup group grp c streams no >", 0, 1},
+      {"xack x grp 1-1", 1, 0},
+      {"xack no grp 1-1", 0, 1},
+      {"xpending x grp", 1, 0},
+      {"xpending no grp", 0, 1},
+      {"xinfo stream x", 1, 0},
+      {"xinfo stream no", 0, 1},
+      {"xinfo groups x", 1, 0},
+      {"xinfo consumers x grp", 1, 0},
+      {"xautoclaim x grp c 0 0", 1, 0},
+      {"xclaim x grp c 0 1-1", 1, 0},
+      {"xadd x * f v", 0, 0},
+      {"xtrim x maxlen 0", 0, 0},
+      {"xdel x 1-1", 0, 0},
+      {"watch s no", 0, 0},
+      {"get s extra", 0, 0},
+      {"hget h", 0, 0},
+      {"lrange l a b", 0, 0},
+      {"getrange s a b", 0, 0},
+      {"hgetall s", 1, 0},
+  };
+  for (const auto& row : rows) {
+    Bed bed;
+    fill(bed);
+    bed.run(words(row.command));
+    EXPECT_EQ(counted(bed), std::to_string(row.hits) + " " + std::to_string(row.misses) + " 0") << row.command;
+  }
+  // One that finds nothing to wait for counts its first look alone.
+  Bed bed;
+  fill(bed);
+  bed.run_unwaited(words("xread block 20 streams no 0"));
+  EXPECT_EQ(counted(bed), "0 2 0");
+  EXPECT_EQ(bed.run({"CONFIG", "RESETSTAT"}), ok());
+  EXPECT_EQ(counted(bed), "0 0 0");
+}
+
+// A transaction counts at its EXEC, a script what its calls look up and not
+// the keys it declares, by agreement or not. Keyspace notifications change
+// nothing.
+TEST(CommandServer, InfoCountsHitsInsideTransactionsAndScripts) {
+  for (const char* events : {"", "KEAm"}) {
+    Bed bed;
+    fill(bed);
+    EXPECT_EQ(bed.run({"CONFIG", "SET", "notify-keyspace-events", events}), ok());
+    const auto counts = [&bed](const std::vector<std::vector<std::string>>& commands) {
+      EXPECT_EQ(bed.run({"CONFIG", "RESETSTAT"}), ok());
+      for (const auto& command : commands) bed.run(command);
+      return counted(bed);
+    };
+    EXPECT_EQ(counts({{"MULTI"}, {"GET", "s"}, {"DISCARD"}}), "0 0 0");
+    EXPECT_EQ(counts({{"MULTI"}, {"GET", "s"}, {"GET", "no"}, {"EXEC"}}), "1 1 0");
+    EXPECT_EQ(counts({{"MULTI"}, {"SET", "other", "1"}, {"GET", "s"}, {"GET", "no"}, {"EXEC"}}), "1 1 0");
+    EXPECT_EQ(counts({{"EVAL", "return redis.call('get',KEYS[1])", "1", "s"}}), "1 0 0");
+    EXPECT_EQ(counts({{"EVAL", "return redis.call('get',KEYS[1])", "1", "no"}}), "0 1 0");
+    EXPECT_EQ(counts({{"EVAL", "return 1", "1", "s"}}), "0 0 0");
+    EXPECT_EQ(counts({{"EVAL", "redis.call('set',KEYS[1],'x'); return redis.call('get',KEYS[1])", "1", "s"}}), "1 0 0");
+  }
+}
+
+// expired_keys as Valkey 8.1.1 counts them (probed): each key found expired,
+// once, whatever finds it, and each deleted by an expiry given in the past; a
+// key never made is none.
+TEST(CommandServer, InfoCountsExpiredKeysAsValkeys) {
+  using namespace std::chrono_literals;
+  for (const auto& [command, expected] : std::vector<std::pair<const char*, const char*>>{{"get e", "0 1 1"},
+                                                                                          {"set e 1", "0 0 1"},
+                                                                                          {"del e", "0 0 1"},
+                                                                                          {"exists e", "0 1 1"},
+                                                                                          {"incr e", "0 0 1"},
+                                                                                          {"expire e 100", "0 0 1"},
+                                                                                          {"scan 0", "0 0 1"},
+                                                                                          {"keys *", "0 0 1"},
+                                                                                          {"rename e f", "0 0 1"},
+                                                                                          {"getdel e", "0 1 1"},
+                                                                                          {"mget e e", "0 2 1"}}) {
+    Bed bed;
+    EXPECT_EQ(bed.run({"SET", "e", "1", "PX", "10"}), ok());
+    bed.wall.advance(20ms);
+    bed.run(words(command));
+    EXPECT_EQ(counted(bed), expected) << command;
+  }
+  for (const auto& [command, expected] : std::vector<std::pair<const char*, const char*>>{
+           {"expire e -1", "0 0 1"}, {"expireat e 1", "0 0 1"}, {"getex e exat 1", "1 0 1"}, {"set e 2 pxat 1", "0 0 1"}, {"set new 1 exat 1", "0 0 0"}}) {
+    Bed bed;
+    EXPECT_EQ(bed.run({"SET", "e", "1"}), ok());
+    bed.run(words(command));
+    EXPECT_EQ(counted(bed), expected) << command;
+  }
+  // Active expiry's too, and CONFIG RESETSTAT clears them.
+  Bed bed;
+  EXPECT_EQ(bed.run({"MSET", "a", "1", "b", "2"}), ok());
+  bed.run({"PEXPIRE", "a", "10"});
+  bed.run({"PEXPIRE", "b", "10"});
+  bed.wall.advance(20ms);
+  EXPECT_EQ(bed.database.expire_step(100), 2u);
+  bed.settle();
+  EXPECT_EQ(counted(bed), "0 0 2");
+  EXPECT_EQ(bed.run({"CONFIG", "RESETSTAT"}), ok());
+  EXPECT_EQ(counted(bed), "0 0 0");
+}
+
+// acl_access_denied_* as Valkey 8.1.1 counts them (probed): each AUTH or HELLO
+// refused, and each command refused, in a transaction as it is queued, in a
+// script for call and pcall alike. Asking whether one would be refused counts
+// none, and neither ACL LOG RESET nor CONFIG RESETSTAT clears them.
+TEST(CommandServer, InfoCountsAclDenialsAsValkeys) {
+  command::DatabaseSettings settings;
+  settings.auth_plaintext = true;
+  Bed bed(settings);
+  ASSERT_EQ(bed.run({"ACL", "SETUSER", "u", "on", ">p", "~a", "&c", "+@all", "-incr"}), ok());
+  command::Session other = bed.make_session();
+  const auto denied = [&bed] {
+    const std::string stats = bed.run({"INFO", "stats"});
+    std::string out;
+    for (const char* kind : {"auth", "cmd", "key", "channel"}) {
+      const std::string name = std::string("acl_access_denied_") + kind + ":";
+      const std::string line = info_line(stats, name);
+      out += (out.empty() ? "" : " ") + (line.empty() ? std::string("none") : line.substr(name.size()));
+    }
+    return out;
+  };
+  EXPECT_EQ(denied(), "0 0 0 0");
+  bed.run_as(other, {"AUTH", "u", "wrong"});
+  bed.run_as(other, {"AUTH", "nobody", "x"});
+  bed.run_as(other, {"HELLO", "3", "AUTH", "u", "wrong"});
+  EXPECT_EQ(denied(), "3 0 0 0");
+  ASSERT_EQ(bed.run_as(other, {"AUTH", "u", "p"}), ok());
+  bed.run_as(other, {"INCR", "a"});
+  EXPECT_EQ(denied(), "3 1 0 0");
+  bed.run_as(other, {"GET", "b"});
+  bed.run_as(other, {"MGET", "a", "b", "c"});
+  EXPECT_EQ(denied(), "3 1 2 0");
+  bed.run_as(other, {"PUBLISH", "d", "x"});
+  bed.run_as(other, {"SUBSCRIBE", "d"});
+  EXPECT_EQ(denied(), "3 1 2 2");
+  for (const auto& command : std::vector<std::vector<std::string>>{{"MULTI"}, {"INCR", "a"}, {"GET", "b"}, {"EXEC"}}) bed.run_as(other, command);
+  EXPECT_EQ(denied(), "3 2 3 2");
+  bed.run_as(other, {"EVAL", "return redis.call('get','b')", "0"});
+  bed.run_as(other, {"EVAL", "return redis.pcall('incr','a')", "0"});
+  EXPECT_EQ(denied(), "3 3 4 2");
+  bed.run_as(other, {"EVAL", "return server.acl_check_cmd('incr','a')", "0"});
+  bed.run({"ACL", "DRYRUN", "u", "INCR", "a"});
+  bed.run({"ACL", "DRYRUN", "u", "GET", "b"});
+  EXPECT_EQ(bed.run({"ACL", "LOG", "RESET"}), ok());
+  EXPECT_EQ(bed.run({"CONFIG", "RESETSTAT"}), ok());
+  EXPECT_EQ(denied(), "3 3 4 2");
 }
 
 // The clock steps 3 us at each reading: a read runs 3 us, a write 6. Each is

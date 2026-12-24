@@ -39,6 +39,7 @@ std::optional<std::string> look_up(Call& call, const std::string& pattern, const
   const std::string key_pattern = field ? pattern.substr(0, arrow) : pattern;
   std::string key = key_pattern.substr(0, star) + element + key_pattern.substr(star + 1);
   keyspace::Entry* entry = call.keys.find(key);
+  call.looked_up(entry != nullptr);
   if (!entry) return std::nullopt;
   if (field) {
     if (entry->type() != keyspace::Type::hash) return std::nullopt;

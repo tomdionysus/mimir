@@ -176,6 +176,10 @@ struct Call {
   // A keyspace notification for `key` in this call's database (Database::
   // notify_locked). Called after the change it announces.
   void notify(char cls, std::string_view event, std::string_view key);
+  // For INFO's counters: a name read beside those the command names (SORT's
+  // patterns), and a key deleted for an expiry given in the past.
+  void looked_up(bool found);
+  void expired();
 
   // A blocking command (BLPOP and its kin). Serving a waiter that a write woke
   // here (XREAD; a blocking write is proposed again instead), `ready_key` is

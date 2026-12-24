@@ -15,8 +15,8 @@
 
 namespace mimir::command {
 
-// What INFO's commandstats and errorstats count: each command's runs, and the
-// error replies by name. A value: whoever holds it guards it.
+// What INFO's commandstats, errorstats and keyspace counters count: each
+// command's runs, the error replies by name, and the keys reads looked up. A value: whoever holds it guards it.
 class CommandStats {
  public:
   struct Line {
@@ -41,6 +41,13 @@ class CommandStats {
   void failed(const std::string& command) { ++_commands[command].failed; }
   void rejected(const std::string& command) { ++_commands[command].rejected; }
 
+  // Names a read looked up, and what it found; keys whose time had passed.
+  void looked_up(uint64_t hits, uint64_t misses) {
+    _hits += hits;
+    _misses += misses;
+  }
+  void expired(uint64_t keys) { _expired_keys += keys; }
+
   // One error reply as sent ("-ERR no such key\r\n").
   void error(std::string_view reply) { count(error_name(reply), 1); }
 
@@ -53,6 +60,9 @@ class CommandStats {
       line.failed += more.failed;
     }
     _calls += other._calls;
+    _hits += other._hits;
+    _misses += other._misses;
+    _expired_keys += other._expired_keys;
     for (const auto& [name, times] : other._errors) count(name, times);
   }
 
@@ -60,6 +70,9 @@ class CommandStats {
   const std::map<std::string, uint64_t>& errors() const noexcept { return _errors; }
   uint64_t calls() const noexcept { return _calls; }
   uint64_t error_replies() const noexcept { return _error_replies; }
+  uint64_t hits() const noexcept { return _hits; }
+  uint64_t misses() const noexcept { return _misses; }
+  uint64_t expired_keys() const noexcept { return _expired_keys; }
 
  private:
   // The reply's first word, made safe for a line of INFO; ERR when it is all
@@ -83,6 +96,25 @@ class CommandStats {
   std::map<std::string, uint64_t> _errors;
   uint64_t _calls = 0;
   uint64_t _error_replies = 0;
+  uint64_t _hits = 0;
+  uint64_t _misses = 0;
+  uint64_t _expired_keys = 0;
+};
+
+// What ACL refused, by why: INFO's acl_access_denied lines. Kept from the
+// node's start, as Valkey's: CONFIG RESETSTAT leaves them.
+struct AclDenials {
+  uint64_t auth = 0;
+  uint64_t command = 0;
+  uint64_t key = 0;
+  uint64_t channel = 0;
+
+  void merge(const AclDenials& other) {
+    auth += other.auth;
+    command += other.command;
+    key += other.key;
+    channel += other.channel;
+  }
 };
 
 }  // namespace mimir::command
