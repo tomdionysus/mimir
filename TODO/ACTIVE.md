@@ -242,6 +242,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   on a develop holding 43958c3e, with the commit told). So Mimir
   repins once, at the tag, and keeps its carry and efd28c4f until
   then.
+  **Dannan's notice, 2026-12-24 about 01:35Z:** four landings are
+  on its develop at b7c66b27 (the timers with the relayed open, the
+  wire version tests, the sweep's mend, and its LLMS with the
+  catch_up() contract line: the store must not be voting), gated as
+  one tree, 2832 of 2832; 0.16.0 is not tagged. Still to land
+  before the tag, each told as it lands: the kit's <service>:admin
+  scope rule, the Codec chain call (narrow shape; MemoryStore asks
+  chain and still applies; the hold stands), the kit's password
+  sign-on. For Mimir: the catch_up() line agrees with 6c's fill (a
+  node whose store votes fills by Agreement::read, never by
+  catch_up); nothing here changes what is staged.
   6c, the finding (2026-12-23, by reading; told to the coordinating
   session and to Dannan): swapping the store is not the whole of 6c. A
   node that restarts with its DurableStore whole is ready() at once, so
