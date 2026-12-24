@@ -1542,6 +1542,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, how the large-request and large-reply logs are measured**
+  (this session's, by the probe of valkey-server 8.1.1). `Session::replied`
+  carries what an EXEC has answered so far, since Valkey logs each command in
+  it with the reply up to then; execute() resets it. A waiting command copies
+  its request's size and whether its reply is dropped when it starts to wait,
+  because a run of writes has several in flight on one session.
 - **2026-12-24, 0.3.0 ships joining first, on sets of 3** (the maintainer,
   "Sets of 3, ship joining first", relayed by the coordinating session). A
   set of 5 is a setting. A command across sets is refused with a named error
