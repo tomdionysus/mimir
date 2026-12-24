@@ -105,10 +105,14 @@ processes. In order:
         which adds the setting's name to Dannan's refusal), README, the
         manual page and CHANGELOG.
       - Queued: build/native/tls-run.sh, in the background, waits for two
-        cores on node-a or node-c (only those have hiredis), runs the eight
-        red on build/native/red-src, then every client test and the suite
-        once on the mended tree, pulls the formatted files back and releases.
-        The worktree is not edited until it ends. Then commit and push.
+        cores on any build server, installs libhiredis-dev there if it is
+        missing (node-b and node-d lack it; the coordinating session asked
+        for it on every build server and wants the package and version),
+        runs the eight red on build/native/red-src, then every client test
+        and the suite once on the mended tree, pulls the formatted files back
+        and releases. The worktree is not edited until it ends. Then commit
+        and push, and install hiredis on whichever server still lacks it, one
+        core claimed.
       - The negotiated group in INFO (`Stream::group()`) is a commit of its
         own, after.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
@@ -1582,7 +1586,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   operator's own ECDSA or Ed25519 certificate, and a client's classical
   certificate each under its own named relaxation, refused when unset, a WARN
   at each use; the refusal of a certificate names its setting; no RSA; made
-  once in the root for the RESP and admin listeners. The admin listener's
+  once in the root for the RESP and admin listeners. The client-certificate
+  relaxation needs no ruling of its own: the same ruling covers it (the
+  coordinating session). The admin listener's
   packaged P-256 pair keeps its ruled exception. The settings are spelt as
   Dannan's develop spells them (`tls.relaxations.<name>.refuse`), so the
   repin renames nothing. The cost: an ordinary client without ML-KEM and
