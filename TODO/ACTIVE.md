@@ -123,7 +123,13 @@ processes. In order:
       both share. One run proves them with the listener: listen-run.sh's
       snapshots now hold all three (red: the routes and the root unwired),
       and build/native/listen-e is the listener alone, for its own commit.
-      Next the changes, each with its audit line. `persistence` waits for
+      Next the changes, each with its audit line, in this order: the
+      reads' ETag moved from the ballot to `serial` (UsersInfo,
+      acl_routes, the test) before listen-run.sh starts, its snapshots
+      refreshed; `Session::internal` and mimir/admin/internal_client; PUT and
+      DELETE of a user; config PATCH; client kill; the two log resets. The
+      design is build/designs/admin-api.md, "The internal client".
+      `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
       progress exist only there.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
@@ -1581,14 +1587,30 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   has none of them yet. A slow log filter cannot name the arguments, so a
   caller without `mimir:data.read` cannot guess at them. `persistence`
   follows feature/durable-store, where what it reports exists.
-- **2026-12-24, a user's ETag is the users' agreed version** (this
-  session's). A digest of the user would hold its passwords' hashes, and let
-  whoever has `mimir:read` try guesses against it; leaving them out would
-  miss a password changed meanwhile. The version is Dannan's ballot: the same
-  on every node, changed by every change. A change to another user changes it
-  too, so an If-Match may be refused needlessly, never accepted wrongly.
-  The refusals' log leaves out channels as well as keys without
-  `mimir:data.read`: both are users' data.
+- **2026-12-24, a user's ETag is the count of the users' committed changes**
+  (this session's; it replaces Dannan's ballot, chosen earlier the same day
+  and never built). The count is `Record::serial` of the users' register: the
+  same on every node, 0 before the first change, and in the record each
+  proposal is given, so If-Match is compared where the change is made and
+  cannot race another. The ballot moves on a strict read too, and is not known
+  inside the change. A digest of the user would let whoever has `mimir:read`
+  try guesses against its passwords; leaving them out would miss a password
+  changed meanwhile. A change to another user changes the tag too: refused
+  needlessly at worst, never accepted wrongly. The refusals' log leaves out
+  channels as well as keys without `mimir:data.read`: both are users' data.
+- **2026-12-24, who runs an admin change** (this session's). A session marked
+  internal: it is in no list of connections, is asked for neither
+  authentication nor the ACL, and CLIENT PAUSE does not hold it, since this
+  API is the way back; the route's scope is its gate. The rest is a
+  connection's: arity, agreement, the slow log with its masking. It needs no
+  timer: no such command blocks, agreement ends itself, and past the route's
+  deadline the kit answers `timed_out` while the audit line still tells the
+  true outcome.
+- **2026-12-24, what PUT of a user takes** (this session's). `enabled` and
+  `rules` (as GET shows them) replace what was there; `password`, when given,
+  replaces every password, and without it they are kept, since a reader cannot
+  send back what it is never shown. A password, a hash or a flag inside
+  `rules` is refused, so no secret stands in a field this API shows.
 - **2026-12-24, how the admin listener is wired** (this session's). A
   member's version is the one it already advertises under Mimir's own name,
   so no new advert. An admin certificate that cannot be read refuses the
