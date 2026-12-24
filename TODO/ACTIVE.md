@@ -108,11 +108,7 @@ processes. In order:
         mimir/test/client/tls_client.h (openssl's client, shared with
         tls_test.cpp), mimir-node(1). Read against the
         pinned headers, documented (README "The admin API", CHANGELOG,
-        mimir-node(1)), never compiled. It is the fourth commit. Its run is
-        ready and not started: build/native/listen-run.sh (snapshots
-        listen-red, the root without the wiring and a stub
-        `cluster_members`, and listen-green), started once the run under c
-        has ended, since both use the same tree on the server.
+        mimir-node(1)), never compiled. It is the fourth commit.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
       Then the other routes. Written, never compiled: the lists `keyspace`,
@@ -120,11 +116,8 @@ processes. In order:
       admin_lists_test.cpp, 8 tests), the fifth commit; `acl/users`, one
       user and `acl/log` (reading: mimir/admin/acl_routes,
       admin_acl_test.cpp, 5 tests), the sixth. mimir/admin/values holds what
-      both share. One run proves them with the listener: listen-run.sh's
-      snapshots now hold all three (red: the routes and the root unwired),
-      and build/native/listen-e is the listener alone, for its own commit.
-      The changes, the seventh commit, are begun in build/wt-admin and kept
-      out of listen-run.sh's snapshots. Written, never compiled: the
+      both share.
+      The changes, the seventh commit, are written in build/wt-admin. Written, never compiled: the
       internal session (`Session::internal`, `users_serial`,
       `users_changed`); mimir/admin/changes.{h,cpp}, one class for all the
       changes (in place of the internal_client the design names) that runs a
@@ -134,10 +127,14 @@ processes. In order:
       config/{name}`, client kill and the two log resets
       (mimir/admin/node_changes.cpp) are written with their tests
       (admin_node_changes_test.cpp, 8, on fixtures/changes_bed.h) and the
-      README's table. None of it has been compiled. Next: the CHANGELOG line,
-      a red snapshot (the write routes, `internal`'s effect and the two
-      later-change checks taken out) and a run of its own after
-      listen-run.sh's; then the `events` route.
+      README's table. None of it has been compiled.
+      The listener, the lists, the ACL reads and the changes are proved by one
+      run, build/native/admin-run.sh (snapshots admin-red, with the routes, the
+      root's wiring and the two later-change checks taken out, and
+      admin-green), so that the suite is built and run once for the four, not
+      twice. Not started: it follows the run under c, on the same tree on the
+      server. Their commits stay apart (listen-e and listen-green show the
+      earlier states). Next after it: the `events` route.
       The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
