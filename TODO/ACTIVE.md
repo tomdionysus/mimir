@@ -98,19 +98,29 @@ processes. In order:
         as JSON from its model; `Database::info` (the reader that takes the
         lock); mimir/test/admin_info_test.cpp (3 tests) on
         mimir/test/fixtures/admin_bed.h, the bed for every later route.
-      Neither is wired into the root yet. Next: the listener in the root,
-      worked out but not written (build/designs/admin-api.md, "The listener
-      in the root, worked out": its parts, order, tests), then the other
-      routes.
+      - Written after the snapshots, so **not** in that run: the listener in
+        the root. mimir/admin/listener.{h,cpp} (the kit's fixed routes,
+        Dannan's and `info` on one HTTP server; `cluster_members`), its
+        wiring in tools/mimir_node.cpp (settings read before the node starts,
+        `admin_port` in the listening line, stopped first and waited for in
+        the same two seconds), mimir/test/admin_listener_test.cpp (2 tests),
+        mimir/test/client/admin_test.cpp (9, by the real binary),
+        mimir/test/client/tls_client.h (openssl's client, shared with
+        tls_test.cpp), mimir-node(1). It is the fourth commit. To do: its own
+        run, red first (the red is the root without the wiring), then green.
+      Known at this pin: with no plugin the manifest is answered `200 {}`,
+      where the kit's document says `404 not_found`; it goes with the plugin.
+      Then the other routes.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
       InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
-      build/native/next-run.sh is queued in the background (two cores, any
-      server): it runs c and b's new tests red from build/native/next-red,
+      build/native/next-run.sh is running in the background (two cores,
+      node-c): it runs c and b's new tests red from build/native/next-red,
       then next-green with every client test and the suite once, and pulls the
       formatted files back into next-green. When it passes: copy them into
       build/wt-admin (layout only may differ), then commit three times, by
-      explicit paths: the group in INFO; the admin settings; the info route
+      explicit paths and split hunks (the CMakeLists and tls_test.cpp hold
+      the listener's too): the group in INFO; the admin settings; the info route
       with Database::info and the bed. Push both remotes.
    d. libhiredis-dev is on node-a, node-c and node-d; node-b is unchecked:
       next-run.sh installs it if it runs there, else with one core claimed,
@@ -1547,6 +1557,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, how the admin listener is wired** (this session's). A
+  member's version is the one it already advertises under Mimir's own name,
+  so no new advert. An admin certificate that cannot be read refuses the
+  start, naming admin.tls.certificate, never a node running without the
+  API it was told to serve. Its TLS groups are the Suite's alone, whatever
+  the RESP port's relaxations allow: a console is a current browser.
+  `/api/v1/cluster`'s id is `mimir`, the space's name, since a cluster has
+  no id of its own.
 - **2026-12-24, the admin info route** (this session's). It answers every
   section INFO has, `commandstats` and the rest included, and adds no
   `cluster` section of its own: catching up, damaged records and repairs are
