@@ -130,10 +130,14 @@ processes. In order:
       changes (in place of the internal_client the design names) that runs a
       command on an internal session, answers its refusal and writes the
       audit line; PUT and DELETE of a user, with their tests
-      (mimir/test/admin_changes_test.cpp, 11). Next: `GET` and `PATCH
-      config/{name}`, client kill and the two log resets, tests first; then a
-      red snapshot (the routes and `internal`'s effect taken out) and a run of
-      its own after listen-run.sh's.
+      (mimir/test/admin_changes_test.cpp, 11). `GET` and `PATCH
+      config/{name}`, client kill and the two log resets
+      (mimir/admin/node_changes.cpp) are written with their tests
+      (admin_node_changes_test.cpp, 8, on fixtures/changes_bed.h) and the
+      README's table. None of it has been compiled. Next: the CHANGELOG line,
+      a red snapshot (the write routes, `internal`'s effect and the two
+      later-change checks taken out) and a run of its own after
+      listen-run.sh's; then the `events` route.
       The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
