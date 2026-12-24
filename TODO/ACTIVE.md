@@ -13,17 +13,24 @@ feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
 1. **Running:** admin step 0, red then green, on node-c, one core, the
-   claim named "admin0" (background task bhh37plgg; logs d16/Sadm.log
-   and Sadm-suite.log). adm/run.sh stops when its red run is not a red
-   run; dev16-run.sh now exits 4 when a build fails and takes JOBS.
+   claim named "admin0" (background task b000oegp5; logs d16/Sadm.log
+   and Sadm-suite.log). The first red run failed as predicted, then
+   crashed: a test indexed an empty result. The test now checks sizes
+   first, and the whole script runs again. adm/run.sh stops when its
+   red run is not a red run; dev16-run.sh now exits 4 when a build
+   fails and takes JOBS.
    When it ends: release the claim, pull the formatted files into
    build/wt-admin, commit on feature/admin-api, push.
 2. INFO persistence shows the store and the fill, and SAVE's refusal
    says what the node keeps: written with its docs in build/wt-durable,
-   uncommitted, never compiled ("In hand: 6c").
-3. The repin once, at Dannan 0.16.0's tag.
-Waiting on the maintainer: what SAVE, BGSAVE, BGREWRITEAOF and LASTSAVE
-answer on a durable node (to be asked). On Dannan: 0.16.0's tag. On the
+   uncommitted, never compiled ("In hand: 6c"). Staged on node-c; a
+   wait named "info" is queued for one core there, then
+   `JOBS=1 sh /root/mimir-work/d16/runinfo.sh <cpu>` (red, then the
+   suite and the client tests once; summary d16/Sinfo.log).
+3. SAVE, BGSAVE, BGREWRITEAOF and LASTSAVE answer as Valkey on a
+   durable node (Decisions), tests first, after 2's gate.
+4. The repin once, at Dannan 0.16.0's tag.
+Nothing in this list waits on the maintainer. On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Version steps (tags, bumps, packages, staging,
@@ -210,20 +217,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     and DBSIZE answer LOADING; only the log and the `caught_up` event
     say when it ends. `mimir_view_whole` is the field for it, in the
     same step.
-  - **Found 2026-12-24, a question for the maintainer (not blocking
-    6c's gate):** SAVE, BGSAVE and BGREWRITEAOF are refused with "Mimir
-    persists in Dagda, which this node does not use yet"
-    (server_commands.cpp, no_persistence), which is false on a node
-    with a DurableStore once item 3 lands. Ruling 31 refuses them
-    "until Dagda", so what they answer on a durable node is his to
-    rule. Recommendation to put: SAVE answers OK (every write a
-    durable cluster answered is already on disk at a majority, so
-    there is nothing left to save), BGSAVE and BGREWRITEAOF answer
-    Valkey's started lines, LASTSAVE the time of the store's last
-    sync, and a node without state keeps the refusal, saying it keeps
-    nothing on disk. Until he rules, 6c's docs step only makes the
-    refusal's text true on a durable node (it stays a refusal), with
-    the test's string changed to match.
+  - **SAVE and friends on a durable node (ruled 2026-12-24, see
+    Decisions):** not written yet. It comes after the INFO step's gate,
+    tests first. DurableStore::Figures has no last-sync time, so
+    LASTSAVE needs a source for it.
   - To check at the repin: the top CMakeLists.txt says the pinned
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
     the comment is corrected with the pin (its store does write and
@@ -1721,6 +1718,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the maintainer ruled "Answer as Valkey" for SAVE,
+  BGSAVE, BGREWRITEAOF and LASTSAVE on a node that keeps its data on
+  disk.** SAVE says OK, since every answered write is on disk at a
+  majority; BGSAVE and BGREWRITEAOF give Valkey's started lines;
+  LASTSAVE gives the time of the store's last sync. No RDB or AOF file
+  appears. A node with no state directory goes on refusing. This ends
+  ruling 31's "until Dagda" for durable nodes.
 - **2026-12-24, INFO's store figures come through a function in
   DatabaseSettings, given by the root,** as MIMIR NODES' addresses do.
   Reason: the cluster's Agreements knows only Dannan's AcceptorStore,
