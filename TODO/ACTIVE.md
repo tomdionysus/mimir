@@ -24,13 +24,17 @@ processes. In order:
    recorded in joining.md's section 11: its default, given the hook for the
    ephemeral writes. Its paper (Dannan's TODO/2026-12-24-placement.md, read
    2026-12-24, nothing built) carries Mimir's points, and goes to the
-   coordinating session and then the maintainer. Sent back: a dead node could
-   never become retired while a holder cannot answer for it; a weight changed
-   after the join (Mimir would call set_weight at start); a slot written
-   faster than it is copied. The paper puts the paged slot move in the design
-   that Dannan 0.16.0 waits for; Dannan is asked to confirm. If so the
-   4096-name bound is gone before 0.3.0 ships, and the CHANGELOG's line on it
-   comes out when the move lands, not before.
+   coordinating session and then the maintainer. Mimir's
+   three findings are in it: a dead node is retired once no committed set
+   names it (safe to wipe is a separate answer, which needs Mimir's holder or
+   an operator's accept_loss); Mimir calls set_weight at start when its
+   configured number differs from the agreed one; a slot written faster than
+   it is copied has its writes refused as "moving", retryable, for at most
+   2 s. Mimir retries that inside the command's deadline, so a client sees a
+   delay and never the refusal (a test for joining's list).
+   Dannan confirms the paged slot move is in 0.16.0, which 0.3.0 waits for:
+   the 4096-name bound goes then, and the CHANGELOG's line on it comes out
+   when the move lands, not before.
    Nothing of it is built yet. What it found, by reading and a model, not by
    runs:
    - Dannan's transfer() refuses a slot of more than 4096 names (max_names,
