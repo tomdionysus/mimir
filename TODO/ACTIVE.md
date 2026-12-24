@@ -8,14 +8,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 02:15Z. 6b landed (b1ebe79) and 6c item 2,
-the fill (3946b62; COMPLETED). **Running:** 6c items 4 and 3 on
-node-c, cpus 2 and 3, on the claim named "durable34" (granted
-02:14Z, until 03:14Z; `sh /root/mimir-work/d16/run6c34.sh 2,3`,
-background task bzcgzu7jq of the session that started it; log
-d16/S6c34.log; the committed root is kept as d16/r6c/old.cpp). When
-it ends: release the claim at once and read the log (its "error"
-lines first: a failed compile leaves the old binary).
+State at 2026-12-24, 02:24Z. 6b landed (b1ebe79) and 6c item 2,
+the fill (3946b62; COMPLETED). 6c items 4 and 3: the first run
+(d16/S6c34.log) formatted the files and built the new root, and on
+it the 26 existing client tests passed and the differential showed
+185, as before; but node_restart_test.cpp did not compile (a dangling
+else, mended), so its red and green ran no test. **Running:** the red
+and then the client tests whole, the restart tests among them, on
+node-c, one core, the claim named "durable34" (until 03:02Z;
+`JOBS=1 sh /root/mimir-work/d16/run6c34b.sh 3`, background task
+bx78xblyb; log d16/S6c34b.log). dev16-client.sh now exits 4 when a
+build fails. Release the claim when it ends.
 Then: copy formatted files back, commit items 4 and 3, their docs,
 INFO persistence showing the store; the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
