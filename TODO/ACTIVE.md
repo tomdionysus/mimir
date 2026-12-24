@@ -65,9 +65,10 @@ processes. In order:
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand, build/wt-admin, uncommitted, one job queued for node-c**
-      (red, then the whole suite once, 585 expected to pass; logs
-      Sadm-mark-red.log and Sadm-mark-green.log; it releases its own claim):
+   a. **In hand, build/wt-admin, uncommitted, one job queued for any
+      server** (red, then the whole suite once, 585 expected to pass; logs
+      S-mark-red.log and S-mark-green.log in /root/mimir-work/adm; it releases
+      its own claim):
       - The secret mark: Spec::secret in table.h drives `redacted`; AUTH, ACL,
         HELLO and MIGRATE carry it. Test:
         CommandServer.EveryMarkedSecretIsHidden walks the table.
@@ -75,8 +76,23 @@ processes. In order:
         there (Keyspace::random_key, the shrinking size again). Test:
         KeyspaceKeyspace.ARandomKeyIsFoundPastManyExpired. Its own commit,
         before the mark's.
-      Next after it: the INFO and CLIENT LIST models (item 3 under "Next for
-      step 0"), whose text the existing tests hold byte for byte.
+      The hosted site never calls RANDOMKEY (its develop, searched
+      2026-12-24), so no patch question arises.
+      Then the INFO and CLIENT LIST models (item 3 under "Next for step 0"),
+      begun: mimir/command/info.h and info.cpp are written, not compiled and
+      not wired. Still to do, in order: command_info_test.cpp; info.cpp and
+      the test into the two CMakeLists; connection.cpp's `info` and
+      `client_line` made calls to them (client_line stays, for ACL LOG).
+      The existing INFO tests look only for fragments, so a test of the
+      whole text of INFO everything and of CLIENT INFO comes first: it must
+      pass on the old code and again after the split. JSON is rendered with
+      the admin `info` route, its first consumer, by Dannan's json.
+      Leave database.cpp alone until the mark is committed.
+      This build is the first **native** one (no container), cold once, on
+      any server; the mimir-dev image stays as the way back until it passes.
+      Then valkey-server 8.1.1 goes on node-a and node-b (apt with
+      --no-upgrade, one core each, a board note first; check that its
+      service does not start), and the coordinating session is told.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
@@ -403,7 +419,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the build tree against them exist only there, and a cold build of a
   pin about to be left would be wasted. After the repin Mimir builds
   against the shared prefix and waits on any machine. The coordinating
-  session accepted the reason. Dagda's branch will be a shared
+  session accepted the reason then. **Ended 2026-12-24:** it was never the
+  maintainer's exception (their 2026-11-23 ruling: take any free server,
+  build cold), so the pins, the source and the build tree are now copied to
+  /root/mimir-work/adm on all four servers and every wait names any machine.
+  All four have Docker and the build's packages at the same versions, so
+  Mimir's builds go native from the next one (Mimir's choice, agreed by the
+  coordinating session, 2026-12-24: one step fewer). Dagda's branch will be a shared
   read-only prefix on every build server, /root/dagda-0160/dagda-prefix/usr
   (Release, against /root/dagda-0160/prefix/usr, with a COMMIT file);
   Dagda says when it is there and each time it is rebuilt. Link both,
