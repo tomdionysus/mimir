@@ -1184,36 +1184,44 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     output_bytes, total_reads_processed and writes_processed, the
     four acl_access_denied counters. CONFIG RESETSTAT counts itself
     after the reset.
-  **From the probe, in hand 2026-12-24 00:30Z (build/wt-admin,
-  uncompiled, NOT yet synced to the build server):**
-  (a) written: CommandServer.SlowLogEntriesAsValkeys in
-  command_server_test.cpp, one test for the refused and failed
-  commands, MULTI and the queued commands, a script's calls, the
-  name at the time of the entry, the secrets of AUTH, HELLO and
-  ACL SETUSER, GETUSER and DELUSER, max-len 0, the count errors,
-  the two CONFIG SET refusals and the two names of one setting.
-  It runs on a clock that stands still, so every entry is 0 us.
-  To check before it is synced: that the reply helpers it uses
-  (`simple`, `error`, `bulks`, `ok`, `array`, `integer`, `bulk`)
-  exist in that file under those names; that Mimir has ACL
-  GETUSER and DELUSER and the WRONGPASS text; that a TickingTime
-  of 0 is allowed.
-  (b) one code line changed: `redacted` in database.cpp hides
-  everything after ACL SETUSER, GETUSER and DELUSER (it hid only
-  SETUSER's from the third). This is a mend file: it goes to
-  d16/adm/mend, never adm/src.
-  (c) still to do, in order: read what Mimir does for a queued
-  command, MULTI and EXEC in `execute_one`'s LatencyRun, for the
-  two setting names as one, the CONFIG SET bounds and the count
-  errors, and mend each; AUTH's every argument, CONFIG SET's
-  secret values (masterauth, primaryauth, masteruser,
-  requirepass, and `admin.users` forms) and MIGRATE's AUTH and
-  AUTH2 in `redacted`, with a test for the last three; MONITOR's
-  use of `redacted` checked against Valkey's; then the table's
-  mark for secret arguments so `redacted` is driven from it.
-  Then sync (the test to adm/src, database.cpp to adm/mend), add
-  `CommandServer.SlowLogEntries*` to run.sh's red filter, the
-  runs, and commandstats and the counters from the lines above.
+  **From the probe, written and synced 2026-12-24 00:55Z
+  (build/wt-admin, uncompiled; tests in d16/adm/src, code in
+  d16/adm/mend):**
+  - Tests, both under run.sh's red filter `CommandServer.SlowLog*`:
+    SlowLogEntriesAsValkeys (refused and failed commands, MULTI and
+    the queued commands, a script's calls, the name at the time of
+    the entry, the secrets of AUTH, HELLO and ACL SETUSER, GETUSER
+    and DELUSER, max-len 0 with no number used, the count errors,
+    the two CONFIG SET refusals, the two names of each slow-log
+    setting, the other two logs' four settings and defaults) and
+    SlowLogHidesMigratesSecrets (AUTH, AUTH2, and AUTH before
+    KEYS). Both run on a clock of 1 ns ticks, so every entry is
+    0 us. Checked by reading: the reply helpers, MIGRATE's NOKEY
+    with AUTH, EXEC's skip_slowlog flag, a queued command not timed
+    when queued, each inner command told by `run_locked`.
+  - Code: `redacted` (database.cpp) hides everything after ACL
+    SETUSER, GETUSER and DELUSER and MIGRATE's AUTH and AUTH2;
+    `_config` has Valkey 8.1's six commandlog-* names;
+    `checked_setting` (server_commands.cpp) bounds the thresholds
+    at -1 and the lengths at 0 in Valkey's words; CONFIG SET writes
+    each slow-log setting under both its names.
+  - Not written, with the reason: CONFIG SET's secret values
+    (requirepass, masterauth, primaryauth, masteruser) are not
+    Mimir settings, so such a CONFIG SET is refused and never
+    logged; `admin.users` is redacted with the admin listener's
+    settings, test first, when they exist. The lower bounds of the
+    four large-request and large-reply settings are not probed
+    (only that -1 and 0 are taken for a threshold): they go in the
+    next probe, with item 4 (COMMANDLOG large-request and
+    large-reply).
+  - Expected at the gate: red, the old code fails the five
+    CommandLog tests, the two Latency tests, the four SlowLog tests
+    and ARunMadeAgainCountsWhatItCalledOnce; green, 6a's 579 and
+    eleven new tests: 590 ran, 35 skipped, none failed.
+  - Next for step 0, after the runs: the table's mark for secret
+    arguments so `redacted` is driven from it; commandstats,
+    errorstats and the stats counters from the lines above; the
+    INFO model.
   **Written after the staging and synced, 2026-12-24 00:00Z:** the
   retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
@@ -1256,8 +1264,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   CommandLog tests, LatencyHistogramAsValkeysTracking,
   LatencyCountsAWritesRunInItsAgreement and the two SlowLog
   tests); then the real command_log.cpp and the three mend files
-  copied in and touched, and the whole suite once (expected 588
-  run: 6a's 579 and nine new, five CommandLog, three
+  copied in and touched, and the whole suite once (expected 590
+  run: 6a's 579 and eleven new, five CommandLog, five
   CommandServer and one CommandAgreement; 35 skipped, none
   failed). (2) Sync
   to node-c: the test files, both CMakeLists and command_log.*
