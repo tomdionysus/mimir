@@ -1690,6 +1690,32 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the command logs hide what Valkey 8.1.1 hides, and
+  nothing is written for a secret Mimir cannot hold.** `redacted`
+  covers AUTH, HELLO's AUTH, everything after ACL SETUSER, GETUSER and
+  DELUSER, and MIGRATE's AUTH and AUTH2, each from the probe and each
+  with a test. CONFIG SET's secret values (requirepass, masterauth,
+  primaryauth, masteruser) get no code: they are not Mimir settings,
+  the CONFIG SET is refused and never logged, and code no test can
+  reach is not written. `admin.users` is redacted, test first, when
+  the admin listener's settings exist.
+- **2026-12-24, the slow log's two settings are one each under
+  Valkey 8.1's two names, and the other two logs' four settings exist
+  now** (commandlog-request-larger-than and the rest, at Valkey's
+  defaults), before those logs do. Reason: CONFIG GET and SET of a
+  name Valkey has must not be refused; the logs themselves are step
+  0's item 4.
+- **2026-12-24, a test written ahead of its code stays out of the
+  staged tree until the gate before it is green**
+  (build/admin/pending-commandstats-test.cpp). Reason: a gate runs
+  once, and a test with no code in the tree would fail the slow log's
+  green run for a reason that is not the slow log's.
+- **2026-12-24, the new command-log tests run on a clock of 1 ns
+  ticks** where what is tested is what is logged and not for how
+  long. Reason: every entry is then 0 us whatever path the command
+  took, so the test does not rest on tick counts that are only read,
+  never yet run.
+
 - **2026-12-24, Dagda 0.9.0 is held for keep-both (the maintainer, about
   00:40Z, relayed by the coordinating session: "Hold 0.9.0 for it").**
   It is not tagged until no acknowledged register write is dropped when
