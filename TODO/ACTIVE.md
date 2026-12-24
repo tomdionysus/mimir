@@ -124,17 +124,15 @@ processes. In order:
       snapshots now hold all three (red: the routes and the root unwired),
       and build/native/listen-e is the listener alone, for its own commit.
       The changes, the seventh commit, are begun in build/wt-admin and kept
-      out of listen-run.sh's snapshots. Done: the reads' ETag is `serial`
-      (in the snapshots too); `Session::internal` and `users_serial`
-      (table.h), execute_one and speculate_acl using them (database.cpp);
-      it does not compile until `users_changed` is defined and
-      `acl_refusal_locked` lets an internal session pass. Next, tests first:
-      those two; mimir/admin/changes.{h,cpp}, one class for all the changes
-      (in place of the internal_client the design names) that runs a command
-      on an internal session, answers its refusal and writes the audit line;
-      PUT and DELETE of a user; config PATCH; client kill; the two log
-      resets. The design is build/designs/admin-api.md, "The internal
-      client".
+      out of listen-run.sh's snapshots. Written, never compiled: the
+      internal session (`Session::internal`, `users_serial`,
+      `users_changed`); mimir/admin/changes.{h,cpp}, one class for all the
+      changes (in place of the internal_client the design names) that runs a
+      command on an internal session, answers its refusal and writes the
+      audit line; PUT and DELETE of a user. Next: their tests
+      (mimir/test/admin_changes_test.cpp, in the CMakeLists already) and a
+      red snapshot; then config PATCH, client kill and the two log resets.
+      The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
       progress exist only there.
