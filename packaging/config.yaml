@@ -10,11 +10,13 @@
 # package), never here; with none, the default user may do everything, as
 # Valkey's does. Every setting is described in mimir-node(1).
 #
+# Before the service's first start the node's id and its key custody are made,
+# once: mimir-node(1), KEY CUSTODY.
+#
 # To join or found a cluster of several nodes, give every node the same
-# cluster key, list the founders' ids under cluster.genesis (each made first
-# with mimir-node --config /etc/mimir/config.yaml --init-state, run as the
-# mimir user before the service's first start), name the other nodes under
-# cluster.bootstrap, and listen (cluster.listen.address) on an address the other nodes can reach.
+# cluster key, list the founders' ids under cluster.genesis (each printed when
+# its node's id is made), name the other nodes under cluster.bootstrap, and
+# listen (cluster.listen.address) on an address the other nodes can reach.
 
 listen:
   host: 127.0.0.1
@@ -23,6 +25,10 @@ databases: 16
 cluster:
   key: /etc/mimir/cluster.key
   state: /var/lib/mimir
+  # What opens the node's key custody, which what it keeps is sealed under:
+  # the systemd credential the service loads.
+  custody:
+    credential: mimir-custody
   listen:
     address: 127.0.0.1
     port: 16379

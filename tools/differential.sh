@@ -68,9 +68,12 @@ start_cluster() {
   mkdir -p "$work/c"
   head -c 32 /dev/urandom >"$work/c/cluster.key"
   printf 'log:\n  level: ERROR\n' >"$work/c/config.yaml"
+  # A node that keeps state has key custody: under a passphrase here, as a
+  # throwaway cluster's is.
+  export DIFFERENTIAL_CUSTODY="differential"
   ids=""
   for i in $(seq 0 $((nodes - 1))); do
-    id=$("$node_bin" --config "$work/c/config.yaml" --cluster-state "$work/c/node-$i" --init-state 2>/dev/null | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p')
+    id=$("$node_bin" --config "$work/c/config.yaml" --cluster-state "$work/c/node-$i" --cluster-custody-passphrase-env DIFFERENTIAL_CUSTODY --init-state 2>/dev/null | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p')
     [ -n "$id" ] || return 1
     ids="$ids --genesis $id"
   done
@@ -82,7 +85,7 @@ start_cluster() {
     # shellcheck disable=SC2086
     "$node_bin" --config "$work/c/config.yaml" --cluster-state "$work/c/node-$i" --listen 127.0.0.1 --port $((mimir_port + i)) --databases 16 \
       --auth-plaintext --cluster-key "$work/c/cluster.key" --cluster-listen-address 127.0.0.1 --cluster-listen-advertise 127.0.0.1 \
-      --cluster-listen-port $((mimir_port + 100 + i)) --cluster-name "node-$i" $ids $others >"$work/c/node-$i.log" 2>&1 &
+      --cluster-listen-port $((mimir_port + 100 + i)) --cluster-name "node-$i" --cluster-custody-passphrase-env DIFFERENTIAL_CUSTODY $ids $others >"$work/c/node-$i.log" 2>&1 &
     pids="$pids $!"
   done
   for i in $(seq 0 $((nodes - 1))); do

@@ -14,6 +14,7 @@ mimir-node \- one node of a Mimir cluster, a Redis-compatible distributed databa
 .B mimir-node
 .B \-\-cluster\-state
 .I dir
+.RI [ custody ]
 .B \-\-init\-state
 .br
 .B mimir-node \-\-version
@@ -23,7 +24,8 @@ serves the Redis protocol (RESP2 and RESP3) on its port and is one node of a
 Mimir cluster. A client may connect to any node, and every command works
 whichever node it talks to: every write commits by agreement on a majority of
 the cluster, with no leader. Without a state directory the node is a
-throwaway cluster of one, its cluster port on loopback.
+throwaway cluster of one, its cluster port on loopback. With one, it needs
+its key custody (see KEY CUSTODY).
 .PP
 It reports what it does as one JSON object per line on standard output:
 .B listening
@@ -90,6 +92,15 @@ Where the node listens for other nodes (0.0.0.0:16379 by default) and the
 host they dial. Before 0.3.0 these were \-\-cluster\-listen, \-\-cluster\-port
 and \-\-cluster\-advertise; the old names are refused, naming the new.
 .TP
+.BR \-\-cluster\-custody\-credential " \fIname\fR, " \-\-cluster\-custody\-passphrase\-env " \fIvariable\fR"
+(cluster.custody.credential, cluster.custody.passphrase_env)
+What opens the node's key custody: a systemd credential, or an environment
+variable holding a passphrase. A node with a state directory needs one of
+them; a node without takes neither. cluster.custody.credentials_dir names the
+directory a credential is read from, where
+.B $CREDENTIALS_DIRECTORY
+does not.
+.TP
 .BR \-\-genesis " \fIid\fR (cluster.genesis, a list)"
 The founding nodes' ids. Without it, a node with no bootstrap peers founds a
 cluster alone.
@@ -104,8 +115,8 @@ The shard count, 1 to 8192, the same on every node; 256 by default.
 This node's name and failure domain.
 .TP
 .B The other cluster.* settings
-Every other cluster.* setting is Dannan's (its TLS, custody, identity and
-timing settings); each has a flag made from its key, as
+Every other cluster.* setting is Dannan's (its TLS, identity and timing
+settings); each has a flag made from its key, as
 \-\-cluster\-heartbeat\-ms for cluster.heartbeat_ms, and a variable, as
 MIMIR_CLUSTER_HEARTBEAT_MS.
 .TP
@@ -116,14 +127,46 @@ ALL, DEBUG, INFO, WARN or ERROR; text or JSON lines.
 Run for this long, 0 (the default) until SIGTERM or SIGINT.
 .TP
 .B \-\-init\-state
-Make the state directory and this node's id, print
+Make the state directory, this node's id and its key custody, print
 .B {"event":"initialised","id":"..."}
 and exit. A cluster of several founders names each founder's id in every
 founder's genesis list, so each id is made first. The state votes as new on
-its first start only.
+its first start only. A state that already has its id, as a node from before
+0.3.0 has, gains its custody and is otherwise left as it was; one that has
+both is refused. With a credential the new root is all that standard output
+carries, and the event goes to standard error (see KEY CUSTODY).
 .TP
 .B \-\-version
 Print the version and exit.
+.SH KEY CUSTODY
+A node that keeps state seals it under its key custody, in the state
+directory, which one root opens. Each node has its own; it is made once,
+before the first start, and a node with a state directory and no custody does
+not start.
+.PP
+The packaged service takes the root from the systemd credential
+.BR mimir\-custody .
+As root, with the configuration in place:
+.PP
+.nf
+.RS
+runuser \-u mimir \-\- mimir\-node \-\-config /etc/mimir/config.yaml \-\-init\-state |
+  systemd\-creds encrypt \-\-name=mimir\-custody \- /etc/credstore.encrypted/mimir\-custody
+.RE
+.fi
+.PP
+The root is printed once and kept nowhere else. It is sealed to this machine:
+a node moved to another needs the root sealed again there, so keep a copy
+offline if its state is to outlive the machine. Custody that exists is never
+replaced; to begin again on a node that has never served, remove
+.IR /var/lib/mimir/identity/custody .
+.PP
+Outside systemd,
+.B cluster.custody.passphrase_env
+names an environment variable holding a passphrase, in place of
+.BR cluster.custody.credential ;
+.B \-\-init\-state
+is then run with it set, and prints the event alone.
 .SH FILES
 .TP
 .I /etc/mimir/config.yaml
@@ -136,7 +179,12 @@ The users, mode 600.
 The cluster key, made by the package; every node of a cluster has the same one.
 .TP
 .I /var/lib/mimir
-The node's state directory.
+The node's state directory: its id and its key custody.
+.TP
+.I /etc/credstore.encrypted/mimir\-custody
+The root that opens the custody, sealed to this machine by
+.BR systemd\-creds (1).
 .SH SEE ALSO
 .BR redis-cli (1),
+.BR systemd\-creds (1),
 .B https://github.com/tomdionysus/mimir

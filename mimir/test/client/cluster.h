@@ -9,6 +9,7 @@
 
 #include <hiredis/hiredis.h>
 #include <signal.h>
+#include <unistd.h>
 
 #include <chrono>
 #include <cstdint>
@@ -85,6 +86,27 @@ class Client {
   std::unique_ptr<redisContext, FreeContext> _context;
 };
 
+// The variable every test node's key custody passphrase is in: a node that
+// keeps state seals it under its custody (the maintainer, 2026-12-23).
+inline constexpr const char* custody_variable = "NODE_TEST_CUSTODY";
+inline constexpr const char* custody_passphrase = "a passphrase for the tests";
+
+// How a test's node is started: this process's environment with `variables`
+// ("NAME=value" each) added, and the custody passphrase unless one of them
+// gives it.
+inline dannan::test::ChildOptions child_environment(const std::vector<std::string>& variables = {}) {
+  const std::string custody = std::string(custody_variable) + "=";
+  bool given = false;
+  for (const auto& variable : variables) given = given || variable.compare(0, custody.size(), custody) == 0;
+  std::vector<std::string> out;
+  for (char** at = environ; *at; ++at) out.emplace_back(*at);
+  if (!given) out.push_back(custody + custody_passphrase);
+  out.insert(out.end(), variables.begin(), variables.end());
+  dannan::test::ChildOptions options;
+  options.environment = std::move(out);
+  return options;
+}
+
 inline std::string text(const redisReply* reply) { return reply && reply->str ? std::string(reply->str, reply->len) : std::string(); }
 
 // A real Mimir cluster: `size` mimir-node processes on loopback, every one a
@@ -146,13 +168,14 @@ class Cluster {
   std::filesystem::path log_path(size_t i) const { return _dir.path() / ("node-" + std::to_string(i) + ".log"); }
 
   std::vector<std::string> common(size_t i) const {
-    return {MIMIR_NODE_BINARY, "--config", (_dir.path() / "config.yaml").string(), "--cluster-state", state(i).string()};
+    return {MIMIR_NODE_BINARY, "--config", (_dir.path() / "config.yaml").string(), "--cluster-state", state(i).string(), "--cluster-custody-passphrase-env",
+            custody_variable};
   }
 
   std::string init_state(size_t i) {
     auto argv = common(i);
     argv.push_back("--init-state");
-    dannan::test::ChildProcess child(argv, log_path(i));
+    dannan::test::ChildProcess child(argv, log_path(i), child_environment());
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     const auto line = child.line(deadline);
     const auto code = child.wait(deadline);
@@ -178,7 +201,7 @@ class Cluster {
         argv.push_back("--cluster-bootstrap");
         argv.push_back("127.0.0.1:" + std::to_string(_cluster_ports[j]));
       }
-    _nodes[i] = std::make_unique<dannan::test::ChildProcess>(argv, log_path(i));
+    _nodes[i] = std::make_unique<dannan::test::ChildProcess>(argv, log_path(i), child_environment());
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     for (;;) {
       const auto line = _nodes[i]->line(deadline);

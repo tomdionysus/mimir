@@ -56,20 +56,30 @@ Only builds of a tag are released.
 - The `mimir` system user is made by systemd-sysusers.
 - The postinst makes, only if absent, `/etc/mimir/secrets.yaml` (the users)
   and `/etc/mimir/cluster.key` (32 random bytes), both mode 600 for the
-  `mimir` user, and `/var/lib/mimir`, the state directory. They are the
+  `mimir` user, `/var/lib/mimir`, the state directory, and
+  `/etc/credstore.encrypted` (mode 700) if the host has none. They are the
   site's, never the package's.
+- The node's key custody is not made by the package: its root is sealed to
+  the machine with `systemd-creds` and shown once, so the operator makes it,
+  before the first start (`mimir-node(1)`, KEY CUSTODY). Until then the
+  service refuses to start and says why.
 - `mimir.service` runs `mimir-node --config /etc/mimir/config.yaml` as
-  `mimir`, sandboxed. It is installed disabled and not started; an upgrade
-  restarts it if it is enabled or running.
-- `apt remove` keeps `/etc/mimir` and `/var/lib/mimir`; `apt purge` deletes
-  them.
+  `mimir`, sandboxed, with the credential `mimir-custody`. It is installed
+  disabled and not started; an upgrade restarts it if it is enabled or
+  running.
+- `apt remove` keeps `/etc/mimir`, `/var/lib/mimir` and the sealed
+  credential; `apt purge` deletes them.
 
 ## Upgrading to 0.3.0
 
-0.3.0 reads the node's cluster settings by Dannan's names. Change
-`/etc/mimir/config.yaml` before the upgrade, since the upgrade restarts a
-running service and a node given an old name refuses to start, naming the
-new one in its log:
+0.3.0 changes two things an operator must act on, one node at a time: the
+names of the node's cluster settings, and key custody, which a node that
+keeps state now needs. A node given an old name, or with no custody, refuses
+to start and says which in its log; its state is not touched.
+
+### The cluster settings
+
+0.3.0 reads the node's cluster settings by Dannan's names:
 
 | Before 0.3.0 | From 0.3.0 |
 |---|---|
@@ -81,9 +91,40 @@ new one in its log:
 | `--bootstrap` | `--cluster-bootstrap` |
 
 `cluster.bootstrap`, `cluster.key`, `cluster.state`, `cluster.genesis` and
-`cluster.shards` keep their names. 0.2.3 does not read
-the new names, so the file is changed with the service stopped, or in the
-same step as the upgrade, one node at a time.
+`cluster.shards` keep their names. 0.2.3 does not read the new names, so
+the file is changed with the service stopped.
+
+### Key custody
+
+A node with `cluster.state` seals what it keeps under its key custody, and
+does not start without it. A node from before 0.3.0 has none. Its
+configuration gains the source:
+
+```yaml
+cluster:
+  custody:
+    credential: mimir-custody
+```
+
+and `--init-state`, run once with 0.3.0 installed, makes the custody on the
+state the node already has. Its node id is kept, and the node still catches
+up before it votes, as any restarted node does.
+
+### The order, on each node in turn
+
+```sh
+systemctl stop mimir
+apt install ./mimir_0.3.0_arm64.deb
+# /etc/mimir/config.yaml: the new cluster names, and cluster.custody.credential
+runuser -u mimir -- mimir-node --config /etc/mimir/config.yaml --init-state |
+  systemd-creds encrypt --name=mimir-custody - /etc/credstore.encrypted/mimir-custody
+systemctl start mimir
+```
+
+The package keeps a changed `/etc/mimir/config.yaml` and asks before
+replacing it. If the upgrade starts the service before the last two steps,
+it refuses to start until they are done. Wait for the node to catch up
+before the next (the README, "Run a cluster").
 
 ## Releasing
 

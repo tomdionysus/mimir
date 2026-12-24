@@ -54,6 +54,14 @@ Changed:
   in a transaction, now answer `ERR Mimir does not yet support KEYS, SCAN, DBSIZE or
   RANDOMKEY on a strict connection` instead of a plain, possibly stale, answer. This is
   a gap, not a design: it closes when Dannan 0.16.0 can list a slot's committed names.
+- A node that keeps state (`cluster.state`) now needs key custody, the key everything it
+  keeps is sealed under, and refuses to start without it. `mimir-node --init-state`, run
+  once before the first start, makes the node's id and its custody; the configuration
+  names where the custody's root comes from, `cluster.custody.credential` (a systemd
+  credential, what the package's service uses) or `cluster.custody.passphrase_env`. A
+  node with no `cluster.state` keeps nothing and needs none. So a fresh package install
+  does not start until `--init-state` has been run: `mimir-node(1)`, KEY CUSTODY, and
+  the README have the commands.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.
@@ -71,6 +79,9 @@ Upgrading:
 - From 0.2.1 or 0.2.2 there is no rolling upgrade: Dannan 0.15.0 speaks a new wire version
   and refuses the old one. Stop every node, install 0.3.0, found a new cluster and restore
   the data from an export (the restore tool, below). The steps come with the release.
+- Each node needs its key custody made before its first start on 0.3.0: stop the node,
+  install, add `cluster.custody` to its configuration, run `mimir-node --init-state`
+  once, then start it. A node whose state has no custody refuses to start and says so.
 
 Still to land before the release (removed then):
 

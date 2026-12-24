@@ -32,6 +32,14 @@
 // {"event":"initialised","id":"..."} and exits. Its state stays new (its
 // acceptors vote at once) until its first start, and never again after.
 //
+// A node that keeps state seals it under its key custody (the maintainer,
+// 2026-12-23), which --init-state also makes, from cluster.custody.*: a
+// systemd credential, whose new root is then all that stdout carries (for
+// `systemd-creds encrypt`; the event goes to stderr), or a passphrase in a
+// variable. A state that already has an id (a node from before 0.3.0) gains
+// its custody and is not made new. A node with cluster.state and no custody
+// does not start.
+//
 // Every setting is also a key in a YAML file (--config PATH, $MIMIR_CONFIG, or
 // /usr/local/etc/mimir/config.yaml when it exists), in secrets.yaml beside
 // it, or a MIMIR_* variable, the flags winning: `--port 6379` is
@@ -80,10 +88,13 @@
 #include "dannan/crypto/algorithm.h"
 #include "dannan/crypto/openssl/adapters.h"
 #include "dannan/crypto/openssl/standard.h"
+#include "dannan/identity/clock_ceiling.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/crypto.h"
 #include "dannan/identity/durable_file.h"
+#include "dannan/identity/key_custody.h"
 #include "dannan/identity/node_identity.h"
+#include "dannan/identity/sealed_counters.h"
 #include "dannan/listen/listener.h"
 #include "dannan/node.h"
 #include "dannan/ports.h"
@@ -147,7 +158,7 @@ dannan::config::Reader reader(const dannan::config::Environment& environment) {
       Setting{"seconds", Setting::Kind::value, "--seconds", "", "seconds to run, 0 for ever"},
       Setting{"log.level", Setting::Kind::value, "--log-level", "MIMIR_LOG_LEVEL", "ALL, DEBUG, INFO, WARN or ERROR"},
       Setting{"log.format", Setting::Kind::value, "--log-format", "MIMIR_LOG_FORMAT", "text or json"},
-      Setting{"init_state", Setting::Kind::toggle, "--init-state", "", "make cluster.state and the node's id, print the id, and exit"},
+      Setting{"init_state", Setting::Kind::toggle, "--init-state", "", "make cluster.state, the node's id and its key custody, print the id, and exit"},
       Setting{"version", Setting::Kind::toggle, "--version", "", "print the version and exit"},
   };
   // Every node setting under cluster.* is Dannan's, its keys, flags and
@@ -181,6 +192,11 @@ dannan::config::Settings read_settings(const dannan::config::Environment& enviro
 // Beside the node id of a state made by --init-state and never started: the
 // node is new, and votes at once, on its first start alone.
 inline constexpr const char* never_started = "never-started";
+
+// What a node that keeps state is told when nothing says how its custody opens.
+inline constexpr const char* no_custody_source =
+    "a node with cluster.state seals what it keeps under its key custody: set cluster.custody.credential (a systemd credential) or "
+    "cluster.custody.passphrase_env (a variable holding a passphrase); mimir-node(1), KEY CUSTODY";
 
 std::mutex output;
 
@@ -253,16 +269,47 @@ int main(int argc, char** argv) {
       std::cout << "mimir-node " << mimir::version << std::endl;
       return 0;
     }
+    const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
+    const auto read_key = [&](const std::filesystem::path& path) {
+      return dannan::identity::load_cluster_key(files, path, hash, cluster_kdf(), dannan::identity::cluster_key_v2);
+    };
     if (settings.toggle("init_state").value_or(false)) {
       const auto named = settings.path_of("cluster.state");
       if (!named) throw dannan::config::ConfigError("--init-state needs cluster.state");
       const std::filesystem::path state = *named;
-      if (std::filesystem::exists(state / "node-id")) throw dannan::config::ConfigError("cluster.state already holds a node id: " + state.string());
+      const auto source = dannan::config::node_config(settings, environment, read_key).custody;
+      if (!source) throw dannan::config::ConfigError(no_custody_source);
+      const bool has_id = std::filesystem::exists(state / "node-id");
+      const bool has_custody = has_id && dannan::identity::KeyCustody::exists(files, state);
+      if (has_custody) throw dannan::config::ConfigError("cluster.state already holds a node id and its key custody: " + state.string());
       // The id first: a crash between the two leaves a node that counts as
-      // restarted, which catches up before it votes, never the reverse.
+      // restarted, which catches up before it votes, never the reverse. A
+      // state that had its id has started before, and is not made new.
       const auto id = dannan::identity::load_or_create_node_id(state, files, suite.entropy);
-      dannan::identity::durable_replace_file(state / never_started, "", files);
-      std::cout << "{\"event\":\"initialised\",\"id\":\"" << dannan::identity::to_string(id) << "\"}" << std::endl;
+      if (!has_id) dannan::identity::durable_replace_file(state / never_started, "", files);
+      const std::string initialised = "{\"event\":\"initialised\",\"id\":\"" + dannan::identity::to_string(id) + "\"}";
+      if (dannan::identity::KeyCustody::exists(files, state)) {
+        std::cout << initialised << std::endl;
+        return 0;
+      }
+      // Custody last: a credential's new root exists nowhere but here until
+      // it is printed, so nothing that can fail stands between the two but
+      // the clock's ceiling.
+      auto [custody, root] = dannan::identity::KeyCustody::create_and_open(files, state, *source, suite);
+      // Without custody Dannan keeps the clock's ceiling in a file, with it in
+      // the sealed counters: a node that gains custody takes its ceiling
+      // along, or its clock could issue a stamp it issued before.
+      if (const auto ceiling = dannan::identity::read_clock_ceiling(files, state)) {
+        dannan::identity::SealedCounters counters(files, state, custody.derive(dannan::identity::counters_label), suite.entropy);
+        if (counters.read(dannan::identity::clock_ceiling_label) < *ceiling) counters.advance(dannan::identity::clock_ceiling_label, *ceiling);
+      }
+      if (root) {
+        // The root is all stdout carries, as it is piped to be sealed.
+        std::cout << dannan::identity::hex(root->reveal()) << std::endl;
+        std::cerr << initialised << std::endl;
+      } else {
+        std::cout << initialised << std::endl;
+      }
       return 0;
     }
     const auto level = dannan::status::parse_log_level(settings.text("log.level").value_or("INFO"));
@@ -289,11 +336,19 @@ int main(int argc, char** argv) {
     if (stateful && !settings.find("cluster.key")) throw dannan::config::ConfigError("cluster.state needs cluster.key");
     // Dannan's reading of every cluster.* setting; what none gave keeps
     // NodeConfig's default, except the cluster port, Mimir's 16379.
-    const dannan::crypto::openssl::EvpHash hash(dannan::crypto::algorithm::sha384);
-    auto node_config = dannan::config::node_config(settings, environment, [&](const std::filesystem::path& path) {
-      return dannan::identity::load_cluster_key(files, path, hash, cluster_kdf(), dannan::identity::cluster_key_v2);
-    });
+    auto node_config = dannan::config::node_config(settings, environment, read_key);
     if (!settings.find("cluster.listen.port")) node_config.port = 16379;
+    // A node that keeps state has custody, made once by --init-state; one
+    // that keeps none has nothing to seal.
+    if (stateful) {
+      if (!node_config.custody) throw dannan::config::ConfigError(no_custody_source);
+      if (!dannan::identity::KeyCustody::exists(files, node_config.state_path))
+        throw dannan::config::ConfigError(
+            "cluster.state holds no key custody: run mimir-node --init-state once, with this configuration, before the node starts (" +
+            node_config.state_path.string() + ")");
+    } else if (node_config.custody) {
+      throw dannan::config::ConfigError("cluster.custody is the custody of a node that keeps state: it needs cluster.state");
+    }
     // Read before the node starts, so a bad file refuses the start.
     const auto revocations = dannan::config::node_revocations(settings);
     std::optional<TemporaryState> temporary;

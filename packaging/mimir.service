@@ -7,9 +7,9 @@
 
 # One mimir-node as a systemd service, as the mimir user. Its settings are
 # /etc/mimir/config.yaml and, beside it, secrets.yaml (mode 600: the users);
-# its state (the node's id) is /var/lib/mimir. The data is in memory: a
-# restarted node catches up from the others, and a cluster of one starts
-# empty.
+# its state (the node's id and its key custody) is /var/lib/mimir. The data
+# is in memory: a restarted node catches up from the others, and a cluster of
+# one starts empty.
 
 [Unit]
 Description=Mimir node
@@ -23,6 +23,10 @@ Group=mimir
 ExecStart=/usr/bin/mimir-node --config /etc/mimir/config.yaml
 StateDirectory=mimir
 StateDirectoryMode=0700
+# The root that opens the node's key custody (cluster.custody.credential),
+# sealed in /etc/credstore.encrypted/mimir-custody. Without it the node says
+# so and does not start: mimir-node(1), KEY CUSTODY.
+ImportCredential=mimir-custody
 # Always: a node stopped by a signal exits cleanly and is still wanted (an
 # operator's `systemctl stop` is not restarted).
 Restart=always

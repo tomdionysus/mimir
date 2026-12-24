@@ -76,14 +76,27 @@ Started like this, with no state directory, it is a throwaway cluster of one: it
 go through agreement as a larger cluster's do, and nothing outside the host can join it.
 The packaged service is a cluster of one with a state directory, so its node id lasts.
 
+A node with a state directory seals what it keeps under its key custody, made once
+before its first start. For the packaged service, as root:
+
+```
+runuser -u mimir -- mimir-node --config /etc/mimir/config.yaml --init-state |
+  systemd-creds encrypt --name=mimir-custody - /etc/credstore.encrypted/mimir-custody
+systemctl enable --now mimir
+```
+
+The first command makes the node's id and its custody, and prints the custody's root
+once, for `systemd-creds` to seal to this machine; the node's id is in the
+`initialised` event it prints beside it. `mimir-node(1)`, KEY CUSTODY, has the rest,
+and the passphrase a node outside systemd uses instead.
+
 ## Run a cluster
 
 Every node of a cluster has the same cluster key file, a state directory of its own, the
 ids of the founding nodes, and the same shard count, fixed for the cluster's life. Make
-each founder's state and id first; each command prints the node's id:
+each founder's id and custody first, as above; each prints its node's id:
 
 ```
-sudo -u mimir mimir-node --config /etc/mimir/config.yaml --init-state
 {"event":"initialised","id":"0123456789abcdef0123456789abcdef"}
 ```
 
@@ -98,6 +111,8 @@ listen:
 cluster:
   key: /etc/mimir/cluster.key
   state: /var/lib/mimir
+  custody:
+    credential: mimir-custody
   listen:
     address: 0.0.0.0
     port: 16379
