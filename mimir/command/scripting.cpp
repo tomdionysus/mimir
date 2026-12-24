@@ -896,6 +896,8 @@ void run_script(Call& call, const std::string& sha, const std::string& body, siz
   run.session.authenticated = run.session.welcomed = true;
   run.session.db = call.session.db;
   run.session.scripted = true;
+  run.session.request_bytes = call.session.request_bytes;
+  run.session.replied = call.session.replied;
   lua_pushlightuserdata(L, &run);
   lua_setfield(L, LUA_REGISTRYINDEX, run_key);
   // The handler under the function on the stack.
@@ -1225,6 +1227,8 @@ void run_function(Call& call, bool read_only_command) DANNAN_NO_THREAD_SAFETY_AN
   run.session.authenticated = run.session.welcomed = true;
   run.session.db = call.session.db;
   run.session.scripted = true;
+  run.session.request_bytes = call.session.request_bytes;
+  run.session.replied = call.session.replied;
   lua_pushlightuserdata(L, &run);
   lua_setfield(L, LUA_REGISTRYINDEX, run_key);
   lua_getfield(L, LUA_REGISTRYINDEX, "mimir.on_error");

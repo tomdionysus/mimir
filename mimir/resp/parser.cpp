@@ -172,6 +172,9 @@ std::optional<std::vector<std::string>> RequestParser::next_inline() {
     fail(_restricted ? "Protocol error: unauthenticated multibulk length" : "Protocol error: invalid multibulk length");
   }
   _position = newline + 1;
+  // Each word with the byte after it, the last one's being the line end's first.
+  _request_bytes = 1;
+  for (const auto& word : words) _request_bytes += word.size() + 1;
   return words;
 }
 
@@ -190,10 +193,12 @@ std::optional<std::vector<std::string>> RequestParser::next_array() {
     if (cr - _position > _limits.max_inline) fail(too_big);
     std::string_view text(_buffer.data() + _position + 1, cr - _position - 1);
     _position = cr + 2;
+    _request_bytes += text.size() + 3;
     return text;
   };
 
   if (!_count) {
+    _request_bytes = 0;
     auto text = header("Protocol error: too big mbulk count string");
     if (!text) return std::nullopt;
     auto count = header_number(*text);
@@ -234,6 +239,7 @@ std::optional<std::vector<std::string>> RequestParser::next_array() {
     if (available < *_bulk + 2) return std::nullopt;
     _arguments.emplace_back(_buffer, _position, *_bulk);
     _position += *_bulk + 2;
+    _request_bytes += *_bulk + 2;
     _bulk.reset();
   }
   _count.reset();

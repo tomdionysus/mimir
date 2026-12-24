@@ -75,6 +75,7 @@ struct Session {
   bool reply_off = false;
   bool reply_skip = false;
   bool reply_skip_next = false;
+  bool silent() const noexcept { return reply_off || reply_skip; }
   // MONITOR: every command the node runs is pushed to it.
   bool monitoring = false;
   // Client-side caching (CLIENT TRACKING): its mode, where its invalidations
@@ -109,6 +110,11 @@ struct Session {
   uint64_t last_ms = 0;
   std::string last_command;
   uint64_t commands = 0;
+  // The size of the request being run, as its bytes came (RequestParser), and
+  // what the client has been answered of it before the command now running: in
+  // an EXEC or a script, for COMMANDLOG's large-request and large-reply.
+  size_t request_bytes = 0;
+  size_t replied = 0;
   // Closes the connection from any thread (CLIENT KILL); none in tests.
   std::function<void()> kill;
 
@@ -204,6 +210,9 @@ struct Call {
   // The error it answers was counted already, by the command inside a script
   // that made it (CommandStats).
   bool error_counted = false;
+  // The bytes it pushed to its own connection (a subscription's confirmation,
+  // a message published to itself): part of its reply's size.
+  size_t pushed = 0;
 };
 
 using Handler = void (*)(Call&);

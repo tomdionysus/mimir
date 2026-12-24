@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <ostream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -590,6 +591,316 @@ TEST(Server, ClientKillClosesTheOtherConnection) {
   killer.send("CLIENT KILL " + info.substr(at, info.find(' ', at) - at) + "\r\n");
   EXPECT_EQ(killer.read(5), "+OK\r\n");
   EXPECT_EQ(old.read_to_end(), "");
+}
+
+// COMMANDLOG's large-request and large-reply, as Valkey 8.1.1 counts them
+// (probed): bytes on the wire, so asked over the wire.
+using Words = std::vector<std::string>;
+
+std::string wire(const Words& args) {
+  std::string out = "*" + std::to_string(args.size()) + "\r\n";
+  for (const auto& arg : args) out += "$" + std::to_string(arg.size()) + "\r\n" + arg + "\r\n";
+  return out;
+}
+
+// One whole reply's bytes, whatever it nests.
+std::string whole(Client& client) {
+  std::string out = client.line();
+  if (out.size() < 3) return out;
+  const std::string rest = out.substr(1, out.size() - 3);
+  if (out[0] == '$' || out[0] == '=') {
+    if (rest != "-1") out += client.read(std::stoul(rest) + 2);
+  } else if (out[0] == '*' || out[0] == '>' || out[0] == '%') {
+    const long count = std::stol(rest) * (out[0] == '%' ? 2 : 1);
+    for (long i = 0; i < count; ++i) out += whole(client);
+  }
+  return out;
+}
+
+std::string ask(Client& client, const Words& args) {
+  client.send(wire(args));
+  return whole(client);
+}
+
+struct Logged {
+  uint64_t value;
+  Words args;
+  bool operator==(const Logged&) const = default;
+};
+
+void PrintTo(const Logged& logged, std::ostream* out) {
+  *out << logged.value << ":";
+  for (const auto& arg : logged.args) *out << " '" << arg.substr(0, 60) << "'";
+}
+
+// A bed whose every request and reply is logged, and a second connection that
+// reads the logs; what that one ran itself is left out by its name.
+struct LogBed {
+  ServerBed bed;
+  Client reader{bed.listener.port()};
+
+  LogBed() {
+    ask(reader, {"CLIENT", "SETNAME", "reader"});
+    EXPECT_EQ(ask(reader, {"CONFIG", "SET", "commandlog-request-larger-than", "0", "commandlog-reply-larger-than", "0", "slowlog-log-slower-than", "-1"}),
+              "+OK\r\n");
+    EXPECT_EQ(ask(reader, {"SET", "text", std::string(40, 'v')}), "+OK\r\n");
+    reset();
+  }
+
+  void reset() {
+    EXPECT_EQ(ask(reader, {"COMMANDLOG", "RESET", "large-request"}), "+OK\r\n");
+    EXPECT_EQ(ask(reader, {"COMMANDLOG", "RESET", "large-reply"}), "+OK\r\n");
+  }
+
+  std::string bulk() {
+    const std::string size = reader.line();
+    std::string text = reader.read(std::stoul(size.substr(1)) + 2);
+    text.resize(text.size() - 2);
+    return text;
+  }
+
+  // The log's entries, the oldest first.
+  std::vector<Logged> log(const std::string& type) {
+    reader.send(wire({"COMMANDLOG", "GET", "-1", type}));
+    std::vector<Logged> out;
+    const size_t count = std::stoul(reader.line().substr(1));
+    for (size_t i = 0; i < count; ++i) {
+      EXPECT_EQ(reader.line(), "*6\r\n");
+      reader.line();
+      reader.line();
+      Logged entry{std::stoull(reader.line().substr(1)), {}};
+      const size_t words = std::stoul(reader.line().substr(1));
+      for (size_t w = 0; w < words; ++w) entry.args.push_back(bulk());
+      bulk();
+      if (bulk() != "reader") out.insert(out.begin(), std::move(entry));
+    }
+    return out;
+  }
+  std::vector<Logged> requests() { return log("large-request"); }
+  std::vector<Logged> replies() { return log("large-reply"); }
+};
+
+TEST(ServerCommandLog, CountsARequestsAndAReplysBytesOnTheWire) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  const std::string value(100, 'v');
+  EXPECT_EQ(ask(client, {"SET", "k", value}), "+OK\r\n");
+  EXPECT_EQ(ask(client, {"GET", "k"}).size(), 108u);
+  EXPECT_EQ(ask(client, {"GET", "none"}), "$-1\r\n");
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{128, {"SET", "k", value}}, {20, {"GET", "k"}}, {23, {"GET", "none"}}}));
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{5, {"SET", "k", value}}, {108, {"GET", "k"}}, {5, {"GET", "none"}}}));
+}
+
+// Each of a pipeline has its own size, a run of writes to one key and what is
+// read ahead of it included.
+TEST(ServerCommandLog, CountsEachOfAPipelineApart) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  client.send(wire({"SET", "k", "1"}) + wire({"SET", "k", "1000"}) + wire({"INCR", "k"}) + wire({"GET", "text"}) + wire({"INCR", "other"}));
+  EXPECT_EQ(client.read(68), "+OK\r\n+OK\r\n:1001\r\n$40\r\n" + std::string(40, 'v') + "\r\n:1\r\n");
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{wire({"SET", "k", "1"}).size(), {"SET", "k", "1"}},
+                                                  {wire({"SET", "k", "1000"}).size(), {"SET", "k", "1000"}},
+                                                  {21, {"INCR", "k"}},
+                                                  {23, {"GET", "text"}},
+                                                  {25, {"INCR", "other"}}}));
+  EXPECT_EQ(logs.replies(),
+            (std::vector<Logged>{{5, {"SET", "k", "1"}}, {5, {"SET", "k", "1000"}}, {7, {"INCR", "k"}}, {47, {"GET", "text"}}, {4, {"INCR", "other"}}}));
+}
+
+TEST(ServerCommandLog, CountsARequestThatCameInPieces) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  const std::string request = wire({"SET", "k", std::string(200000, 'v')});
+  for (size_t at = 0; at < request.size(); at += 50000) client.send(request.substr(at, 50000));
+  EXPECT_EQ(whole(client), "+OK\r\n");
+  const auto requests = logs.requests();
+  ASSERT_EQ(requests.size(), 1u);
+  EXPECT_EQ(requests[0].value, 200031u);
+}
+
+// An inline command counts its words, one byte between each two and two for
+// the line's end, however it was spaced or ended.
+TEST(ServerCommandLog, CountsAnInlineCommandByItsWords) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  client.send("GET text\r\n  GET   text  \r\nPING\n");
+  EXPECT_EQ(client.read(101).size(), 101u);
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{10, {"GET", "text"}}, {10, {"GET", "text"}}, {6, {"PING"}}}));
+}
+
+TEST(ServerCommandLog, ARefusedCommandIsNotLoggedAndAFailedOneIs) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  for (const Words& refused : {Words{"NOSUCH", "a"}, Words{"GET"}, Words{"CONFIG", "BOGUS"}, Words{"CONFIG", "GET"}, Words{"CONFIG"}})
+    EXPECT_EQ(ask(client, refused).front(), '-');
+  const std::string failed = ask(client, {"INCR", "text"});
+  const std::string wrong = ask(client, {"LPUSH", "text", "a"});
+  EXPECT_EQ(failed.front(), '-');
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{24, {"INCR", "text"}}, {32, {"LPUSH", "text", "a"}}}));
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{failed.size(), {"INCR", "text"}}, {wrong.size(), {"LPUSH", "text", "a"}}}));
+}
+
+// Inside EXEC each command has EXEC's request, and as its reply all EXEC has
+// answered so far; EXEC itself is not logged.
+TEST(ServerCommandLog, ATransactionsCommandsAreLoggedAsExecAnswersThem) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  const std::string value(100, 'v');
+  // By agreement, and one that only reads.
+  for (const Words& queued : {Words{"MULTI"}, Words{"SET", "k", value}, Words{"GET", "k"}, Words{"INCR", "k"}}) ask(client, queued);
+  const std::string wrote = ask(client, {"EXEC"});
+  for (const Words& queued : {Words{"MULTI"}, Words{"GET", "text"}, Words{"GET", "none"}}) ask(client, queued);
+  EXPECT_EQ(ask(client, {"EXEC"}).size(), 56u);
+  for (const Words& queued : {Words{"MULTI"}, Words{"GET", "text"}, Words{"DISCARD"}}) ask(client, queued);
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{15, {"MULTI"}},
+                                                  {14, {"SET", "k", value}},
+                                                  {14, {"GET", "k"}},
+                                                  {14, {"INCR", "k"}},
+                                                  {15, {"MULTI"}},
+                                                  {14, {"GET", "text"}},
+                                                  {14, {"GET", "none"}},
+                                                  {15, {"MULTI"}},
+                                                  {17, {"DISCARD"}}}));
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{5, {"MULTI"}},
+                                                 {9, {"SET", "k", value}},
+                                                 {117, {"GET", "k"}},
+                                                 {wrote.size(), {"INCR", "k"}},
+                                                 {5, {"MULTI"}},
+                                                 {51, {"GET", "text"}},
+                                                 {56, {"GET", "none"}},
+                                                 {5, {"MULTI"}},
+                                                 {5, {"DISCARD"}}}));
+}
+
+// A script's calls have the script's request, and as their reply what the
+// client had been answered before it.
+TEST(ServerCommandLog, AScriptsCallsAreLoggedWithTheScriptsRequest) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  const Words writes{"EVAL", "redis.call('set',KEYS[1],'abc') return redis.call('get',KEYS[1])", "1", "k"};
+  const Words reads{"EVAL", "return redis.call('get','text')", "0"};
+  EXPECT_EQ(ask(client, writes), "$3\r\nabc\r\n");
+  EXPECT_EQ(ask(client, reads).size(), 47u);
+  ask(client, {"MULTI"});
+  ask(client, reads);
+  EXPECT_EQ(ask(client, {"EXEC"}).size(), 51u);
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{wire(writes).size(), {"set", "k", "abc"}},
+                                                  {wire(writes).size(), {"get", "k"}},
+                                                  {wire(writes).size(), writes},
+                                                  {59, {"get", "text"}},
+                                                  {59, reads},
+                                                  {15, {"MULTI"}},
+                                                  {14, {"get", "text"}},
+                                                  {14, reads}}));
+  EXPECT_EQ(
+      logs.replies(),
+      (std::vector<Logged>{
+          {0, {"set", "k", "abc"}}, {0, {"get", "k"}}, {9, writes}, {0, {"get", "text"}}, {47, reads}, {5, {"MULTI"}}, {4, {"get", "text"}}, {51, reads}}));
+}
+
+TEST(ServerCommandLog, SecretsAreRedacted) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  EXPECT_EQ(ask(client, {"ACL", "SETUSER", "bob", "on", ">pw"}), "+OK\r\n");
+  EXPECT_EQ(ask(client, {"HELLO", "2", "AUTH", "bob", "no"}).front(), '-');
+  const Words user{"ACL", "SETUSER", "(redacted)", "(redacted)", "(redacted)"};
+  const Words hello{"HELLO", "2", "AUTH", "(redacted)", "(redacted)"};
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{52, user}, {49, hello}}));
+  const auto replies = logs.replies();
+  ASSERT_EQ(replies.size(), 2u);
+  EXPECT_EQ(replies[0], (Logged{5, user}));
+  EXPECT_EQ(replies[1].args, hello);
+}
+
+// What a command pushes to its own connection is its reply too; an
+// invalidation is not.
+TEST(ServerCommandLog, CountsWhatACommandPushesToItsOwnConnection) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  ask(client, {"HELLO", "3"});
+  logs.reset();
+  EXPECT_EQ(ask(client, {"HSET", "h", "a", "1", "b", "2"}), ":2\r\n");
+  EXPECT_EQ(ask(client, {"HGETALL", "h"}).size(), 32u);
+  EXPECT_EQ(ask(client, {"SUBSCRIBE", "ch"}).size(), 31u);
+  const std::string text(50, 'm');
+  client.send(wire({"PUBLISH", "ch", text}));
+  EXPECT_EQ(whole(client).size() + whole(client).size(), 86u);
+  const std::string left = ask(client, {"UNSUBSCRIBE", "ch"});
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{4, {"HSET", "h", "a", "1", "b", "2"}},
+                                                 {32, {"HGETALL", "h"}},
+                                                 {31, {"SUBSCRIBE", "ch"}},
+                                                 {86, {"PUBLISH", "ch", text}},
+                                                 {left.size(), {"UNSUBSCRIBE", "ch"}}}));
+  ask(client, {"CLIENT", "TRACKING", "ON"});
+  ask(client, {"GET", "text"});
+  logs.reset();
+  EXPECT_EQ(ask(client, {"SET", "text", "w"}), "+OK\r\n");
+  whole(client);
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{5, {"SET", "text", "w"}}}));
+}
+
+// A command that waited is logged once, when it is answered, with its own
+// sizes.
+TEST(ServerCommandLog, ABlockedOrPausedCommandIsLoggedOnceWhenAnswered) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  const auto parked = [&] { return ServerBed::wait_until([&] { return logs.bed.database.waiting() == 1; }); };
+  client.send(wire({"BLPOP", "list", "0"}) + wire({"PING"}));
+  ASSERT_TRUE(parked());
+  EXPECT_TRUE(logs.requests().empty());
+  EXPECT_EQ(ask(logs.reader, {"RPUSH", "list", std::string(30, 'e')}), ":1\r\n");
+  EXPECT_EQ(whole(client).size(), 51u);
+  EXPECT_EQ(whole(client), "+PONG\r\n");
+  EXPECT_EQ(ask(logs.reader, {"CLIENT", "PAUSE", "100000", "WRITE"}), "+OK\r\n");
+  client.send(wire({"SET", "k", "v"}));
+  ASSERT_TRUE(parked());
+  EXPECT_EQ(ask(logs.reader, {"CLIENT", "UNPAUSE"}), "+OK\r\n");
+  EXPECT_EQ(whole(client), "+OK\r\n");
+  EXPECT_EQ(logs.requests(), (std::vector<Logged>{{32, {"BLPOP", "list", "0"}}, {14, {"PING"}}, {27, {"SET", "k", "v"}}}));
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{51, {"BLPOP", "list", "0"}}, {7, {"PING"}}, {5, {"SET", "k", "v"}}}));
+}
+
+TEST(ServerCommandLog, AReplyNotSentCountsNothing) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  client.send(wire({"CLIENT", "REPLY", "OFF"}) + wire({"GET", "text"}) + wire({"SET", "k", "v"}) + wire({"CLIENT", "REPLY", "ON"}));
+  EXPECT_EQ(whole(client), "+OK\r\n");
+  client.send(wire({"CLIENT", "REPLY", "SKIP"}) + wire({"SET", "k", "w"}) + wire({"PING"}));
+  EXPECT_EQ(whole(client), "+PONG\r\n");
+  EXPECT_EQ(logs.replies(), (std::vector<Logged>{{0, {"CLIENT", "REPLY", "OFF"}},
+                                                 {0, {"GET", "text"}},
+                                                 {0, {"SET", "k", "v"}},
+                                                 {5, {"CLIENT", "REPLY", "ON"}},
+                                                 {0, {"CLIENT", "REPLY", "SKIP"}},
+                                                 {0, {"SET", "k", "w"}},
+                                                 {7, {"PING"}}}));
+  EXPECT_EQ(logs.requests().size(), 7u);
+}
+
+// At the threshold is logged, below it not, and -1 logs nothing; each log has
+// its own threshold and length.
+TEST(ServerCommandLog, KeepsToItsThresholdAndLength) {
+  LogBed logs;
+  Client client(logs.bed.listener.port());
+  const auto set = [&](const std::string& name, const std::string& value) { EXPECT_EQ(ask(logs.reader, {"CONFIG", "SET", name, value}), "+OK\r\n"); };
+  const std::vector<Logged> one{{23, {"GET", "text"}}};
+  set("commandlog-request-larger-than", "23");
+  ask(client, {"GET", "text"});
+  EXPECT_EQ(logs.requests(), one);
+  for (const std::string over : {"24", "-1"}) {
+    set("commandlog-request-larger-than", over);
+    ask(client, {"GET", "text"});
+    EXPECT_EQ(logs.requests(), one);
+  }
+  EXPECT_EQ(logs.replies().size(), 3u);
+  set("commandlog-large-request-max-len", "0");
+  set("commandlog-request-larger-than", "0");
+  ask(client, {"PING"});
+  EXPECT_EQ(logs.requests(), one);
+  set("commandlog-large-request-max-len", "1");
+  ask(client, {"PING"});
+  EXPECT_EQ(ask(logs.reader, {"COMMANDLOG", "LEN", "large-request"}), ":1\r\n");
+  EXPECT_NE(ask(logs.reader, {"COMMANDLOG", "LEN", "large-reply"}), ":1\r\n");
 }
 
 }  // namespace

@@ -58,6 +58,10 @@ class RequestParser {
   // bytes that are not a request; the parser is then spent and throws the
   // same error again.
   std::optional<std::vector<std::string>> next();
+  // The size of the command next() last returned, as Valkey counts a request:
+  // an array's bytes as they came, and an inline command's words with one byte
+  // between each two and its line end's two, however it was spaced or quoted.
+  size_t request_bytes() const noexcept { return _request_bytes; }
 
   // While true, the restricted limits apply (an unauthenticated connection).
   void restrict(bool on) noexcept { _restricted = on; }
@@ -81,6 +85,8 @@ class RequestParser {
   std::vector<std::string> _arguments;
   // The current bulk string's length once its header is read.
   std::optional<size_t> _bulk;
+  // The size of the command being read, then of the one returned.
+  size_t _request_bytes = 0;
 };
 
 // Splits an inline command's line into words as Valkey does: spaces separate;

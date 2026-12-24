@@ -44,17 +44,20 @@ std::string confirmation(resp::Protocol protocol, std::string_view verb, const s
 }
 }  // namespace
 
-void PubSub::subscribe(Kind kind, int64_t id, const std::string& name, const Push& push, resp::Protocol protocol, std::string_view verb, size_t& count) {
+size_t PubSub::subscribe(Kind kind, int64_t id, const std::string& name, const Push& push, resp::Protocol protocol, std::string_view verb, size_t& count) {
   dannan::contract::Lock lock(_mutex);
   auto& subscribers = table(kind)[name];
   const bool first = subscribers.empty();
   if (subscribers.emplace(id, Subscriber{push, protocol}).second) ++count;
   if (first && _interest) _interest(kind, name, true);
-  push(confirmation(protocol, verb, &name, count));
+  std::string bytes = confirmation(protocol, verb, &name, count);
+  const size_t size = bytes.size();
+  push(std::move(bytes));
+  return size;
 }
 
-void PubSub::unsubscribe(Kind kind, int64_t id, const std::optional<std::string>& name, const Push& push, resp::Protocol protocol, std::string_view verb,
-                         size_t& count) {
+size_t PubSub::unsubscribe(Kind kind, int64_t id, const std::optional<std::string>& name, const Push& push, resp::Protocol protocol, std::string_view verb,
+                           size_t& count) {
   dannan::contract::Lock lock(_mutex);
   if (name) {
     auto& t = table(kind);
@@ -67,7 +70,10 @@ void PubSub::unsubscribe(Kind kind, int64_t id, const std::optional<std::string>
       }
     }
   }
-  push(confirmation(protocol, verb, name ? &*name : nullptr, count));
+  std::string bytes = confirmation(protocol, verb, name ? &*name : nullptr, count);
+  const size_t size = bytes.size();
+  push(std::move(bytes));
+  return size;
 }
 
 std::vector<std::string> PubSub::names_of(Kind kind, int64_t id) {
@@ -138,24 +144,24 @@ std::optional<std::string> PubSub::uncarried(Kind kind, const std::string& name)
   return uncarried(kind, name);
 }
 
-size_t PubSub::publish(const std::string& channel, const std::string& text) {
+size_t PubSub::publish(const std::string& channel, const std::string& text, Own* own) {
   Fanout fanout;
   size_t received = 0;
   {
     dannan::contract::Lock lock(_mutex);
-    received = deliver_locked(Kind::channel, channel, text);
+    received = deliver_locked(Kind::channel, channel, text, own);
     fanout = _fanout;
   }
   if (fanout) fanout(Kind::channel, channel, text);
   return received;
 }
 
-size_t PubSub::spublish(const std::string& channel, const std::string& text) {
+size_t PubSub::spublish(const std::string& channel, const std::string& text, Own* own) {
   Fanout fanout;
   size_t received = 0;
   {
     dannan::contract::Lock lock(_mutex);
-    received = deliver_locked(Kind::shard, channel, text);
+    received = deliver_locked(Kind::shard, channel, text, own);
     fanout = _fanout;
   }
   if (fanout) fanout(Kind::shard, channel, text);
@@ -164,7 +170,7 @@ size_t PubSub::spublish(const std::string& channel, const std::string& text) {
 
 size_t PubSub::deliver(Kind kind, const std::string& channel, const std::string& text) {
   dannan::contract::Lock lock(_mutex);
-  return deliver_locked(kind, channel, text);
+  return deliver_locked(kind, channel, text, nullptr);
 }
 
 void PubSub::set_fanout(Fanout fanout) {
@@ -172,25 +178,30 @@ void PubSub::set_fanout(Fanout fanout) {
   _fanout = std::move(fanout);
 }
 
-size_t PubSub::deliver_locked(Kind kind, const std::string& channel, const std::string& text) {
+size_t PubSub::deliver_locked(Kind kind, const std::string& channel, const std::string& text, Own* own) {
+  const auto send = [own](int64_t id, const Subscriber& subscriber, std::initializer_list<std::string_view> parts) {
+    std::string bytes = message(subscriber.protocol, parts);
+    if (own && own->id == id) own->bytes += bytes.size();
+    subscriber.push(std::move(bytes));
+  };
   size_t received = 0;
   if (kind == Kind::shard) {
     auto found = _shard.find(channel);
     if (found == _shard.end()) return 0;
-    for (const auto& [id, subscriber] : found->second) subscriber.push(message(subscriber.protocol, {"smessage", channel, text}));
+    for (const auto& [id, subscriber] : found->second) send(id, subscriber, {"smessage", channel, text});
     return found->second.size();
   }
   auto found = _channels.find(channel);
   if (found != _channels.end()) {
     for (const auto& [id, subscriber] : found->second) {
-      subscriber.push(message(subscriber.protocol, {"message", channel, text}));
+      send(id, subscriber, {"message", channel, text});
       ++received;
     }
   }
   for (const auto& [pattern, subscribers] : _patterns) {
     if (!keyspace::glob_match(pattern, channel)) continue;
     for (const auto& [id, subscriber] : subscribers) {
-      subscriber.push(message(subscriber.protocol, {"pmessage", pattern, channel, text}));
+      send(id, subscriber, {"pmessage", pattern, channel, text});
       ++received;
     }
   }

@@ -355,18 +355,20 @@ struct LatencyRun {
   const Session& session;
   const std::vector<std::string>& args;
   const Executed& executed;
-  // What it answered; empty while it waits, or for a timeout's answer.
+  // What it answered; empty while it waits.
   const resp::Reply& reply;
   dannan::contract::TimePoint started;
   bool counted = true;
   bool error_counted = false;
+  // What it pushed to its own connection (Call's).
+  size_t pushed = 0;
   ~LatencyRun() DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     if (!counted) return;
     const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(database.latency_now() - started);
     if (executed.wait && !executed.postponed)
       database.add_run_locked(*executed.wait, time);
     else
-      database.ran_locked(session, args, time, reply.bytes(), error_counted);
+      database.ran_locked(session, args, time, reply.bytes(), error_counted, {session.request_bytes, (session.silent() ? 0 : reply.bytes().size()) + pushed});
   }
 };
 
@@ -700,17 +702,17 @@ std::string Database::timeout_reply(resp::Protocol protocol, bool null_bulk) {
 
 Executed Database::execute(Session& session, const std::vector<std::string>& args, std::string& out, Wake wake) {
   const size_t before = out.size();
+  session.replied = 0;
   // CLIENT REPLY: OFF drops every reply; SKIP drops the reply of the command
   // after the one that set it. Read without the lock: only this connection's
   // own commands change them. A reply given later (by agreement) is silenced
   // as one given now.
-  const bool silent = session.reply_off || session.reply_skip;
-  if (silent && wake) {
+  if (session.silent() && wake) {
     auto given = std::move(wake);
     wake = [given = std::move(given)](std::string reply) { given(reply.empty() ? std::move(reply) : std::string()); };
   }
   Executed executed = execute_one(session, args, out, std::move(wake));
-  if (session.reply_off || session.reply_skip) out.resize(before);
+  if (session.silent()) out.resize(before);
   session.reply_skip = false;
   if (session.reply_skip_next) {
     session.reply_skip = true;
@@ -874,8 +876,26 @@ void Database::refused_locked(const std::vector<std::string>& args, std::string_
   stats.error(reply);
 }
 
+namespace {
+// Each command log's threshold (off below zero, everything at zero) and length,
+// in LogType's order.
+struct LogSettings {
+  const char* threshold;
+  const char* length;
+};
+constexpr std::array<LogSettings, log_types> log_settings{{{"slowlog-log-slower-than", "slowlog-max-len"},
+                                                           {"commandlog-request-larger-than", "commandlog-large-request-max-len"},
+                                                           {"commandlog-reply-larger-than", "commandlog-large-reply-max-len"}}};
+}  // namespace
+
+size_t Database::log_length_locked(LogType type) const {
+  const auto found = _config.find(log_settings[static_cast<size_t>(type)].length);
+  const auto length = found == _config.end() ? std::nullopt : parse_integer(found->second);
+  return length && *length > 0 ? static_cast<size_t>(*length) : 0;
+}
+
 void Database::ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time, std::string_view reply,
-                          bool error_counted) {
+                          bool error_counted, Sizes sizes) {
   if (args.empty()) return;
   const std::string name = Acl::full_name(args);
   const bool failed = !reply.empty() && reply.front() == '-';
@@ -897,24 +917,32 @@ void Database::ran_locked(const Session& session, const std::vector<std::string>
     // Valkey's bounds: a run is at least 1,024 ns and at most a second.
     (held ? held->latency : _latency)[name].add(static_cast<uint64_t>(std::clamp<int64_t>(time.count(), 1024, 1'000'000'000)));
   }
-  // The slow log: off below zero, everything at zero. EXEC asks not to be
-  // logged, as each command it ran was.
+  // The command logs. EXEC asks not to be logged, as each command it ran was.
   const Spec* spec = find_spec(args[0]);
   if (!spec || spec->flags.find("skip_slowlog") != std::string_view::npos) return;
-  const auto threshold = parse_integer(setting("slowlog-log-slower-than"));
-  const auto length = parse_integer(setting("slowlog-max-len"));
-  const int64_t usec = time.count() / 1000;
-  if (!threshold || *threshold < 0 || usec < *threshold || !length || *length <= 0) return;
-  const size_t max_len = static_cast<size_t>(*length);
-  CommandLog::Entry entry{0, _wall.unix_ms() / 1000, static_cast<uint64_t>(usec), CommandLog::kept(args), session.address, session.name};
+  const std::array<uint64_t, log_types> measured{static_cast<uint64_t>(std::max<int64_t>(time.count(), 0) / 1000), sizes.request, sizes.reply};
+  std::array<size_t, log_types> lengths{};
+  for (size_t i = 0; i < log_types; ++i) {
+    const auto threshold = parse_integer(setting(log_settings[i].threshold));
+    if (threshold && *threshold >= 0 && measured[i] >= static_cast<uint64_t>(*threshold)) lengths[i] = log_length_locked(static_cast<LogType>(i));
+  }
+  if (std::all_of(lengths.begin(), lengths.end(), [](size_t length) { return length == 0; })) return;
+  CommandLog::Entry entry{0, _wall.unix_ms() / 1000, 0, CommandLog::kept(args), session.address, session.name};
   // A secret is logged as MONITOR shows it; the place that stands for the
   // arguments cut off is no argument.
   const bool cut = args.size() > entry.args.size();
   for (size_t i = 0; i + (cut ? 1 : 0) < entry.args.size(); ++i)
     if (redacted(args, i)) entry.args[i] = "(redacted)";
-  if (!held) return _slow.add(std::move(entry), max_len);
-  held->slow.push_back(std::move(entry));
-  while (held->slow.size() > max_len) held->slow.pop_front();
+  for (size_t i = 0; i < log_types; ++i) {
+    if (lengths[i] == 0) continue;
+    entry.value = measured[i];
+    if (!held) {
+      _logs[i].add(entry, lengths[i]);
+      continue;
+    }
+    held->logged[i].push_back(entry);
+    while (held->logged[i].size() > lengths[i]) held->logged[i].pop_front();
+  }
 }
 
 void Database::add_run_locked(uint64_t wait, std::chrono::nanoseconds time) {
@@ -1397,7 +1425,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
           for (const auto& named : names) empty = empty && !_dbs[named.db]->contains(named.key);
           if (empty) {
             const auto blocking = blocking_locked(*spec, args, session, db);
-            out.append(timeout_reply(session.protocol, blocking.null_bulk));
+            reply.raw(timeout_reply(session.protocol, blocking.null_bulk));
+            out.append(reply.bytes());
             return executed;
           }
         }
@@ -1476,6 +1505,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     }
     count_look_ups_locked(look_ups, reply.bytes());
     timed.error_counted = call.error_counted;
+    timed.pushed = call.pushed;
     for (auto& released : _released) woken.push_back(std::move(released));
     _released.clear();
     if (call.migrate) {
@@ -1505,7 +1535,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         return executed;
       }
       // Nowhere to wait: the answer is the timeout's, at once.
-      out.append(timeout_reply(session.protocol, call.block_null_bulk));
+      reply.raw(timeout_reply(session.protocol, call.block_null_bulk));
+      out.append(reply.bytes());
     } else {
       out.append(reply.bytes());
       track_reads_locked(session, *spec, args);
@@ -3000,20 +3031,22 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
   // Inside a transaction or a script MIGRATE cannot wait for its target: on
   // Mimir it would hold every other client meanwhile.
   if (call.migrate) reply.error("ERR MIGRATE cannot run inside a transaction or a script on Mimir");
-  ran_locked(session, args, time, reply.bytes(), call.error_counted);
+  // Inside a transaction a blocking command does not wait.
+  if (call.blocked) reply.raw(timeout_reply(session.protocol, call.block_null_bulk));
+  // A transaction's command is logged with all its EXEC has answered so far, and
+  // a script's with what its caller had been answered before the script, whose
+  // own answer is still to come.
+  size_t sent = session.replied + call.pushed;
+  if (!session.scripted) {
+    session.replied = sent;
+    if (!session.silent()) sent += reply.bytes().size();
+  }
+  ran_locked(session, args, time, reply.bytes(), call.error_counted, {session.request_bytes, sent});
   // Each command's events go out as it ends, inside a transaction or a script
   // as outside, as Valkey sends them.
   publish_events();
-  if (call.migrate) {
-    out.raw(reply.bytes());
-    return;
-  }
-  // Inside a transaction a blocking command does not wait.
-  if (call.blocked) {
-    out.raw(timeout_reply(session.protocol, call.block_null_bulk));
-    return;
-  }
   out.raw(reply.bytes());
+  if (call.migrate || call.blocked) return;
   // A transaction's or a script's reads are its caller's to track, as are the
   // changes its writes make.
   if (_current) track_reads_locked(*_current, *spec, args);
@@ -3141,12 +3174,13 @@ void Database::forget_waiter(uint64_t id, const std::string* reply, bool stands)
       for (const auto& [name, counted] : found->second.called.latency) _latency[name].merge(counted);
       _stats.merge(found->second.called.stats);
       _denials.merge(found->second.called.denials);
-      const auto length = _config.find("slowlog-max-len");
-      const auto max_len = length == _config.end() ? std::nullopt : parse_integer(length->second);
-      if (max_len && *max_len > 0)
-        for (auto& entry : found->second.called.slow) _slow.add(std::move(entry), static_cast<size_t>(*max_len));
+      for (size_t i = 0; i < log_types; ++i) {
+        const size_t length = log_length_locked(static_cast<LogType>(i));
+        for (auto& entry : found->second.called.logged[i]) _logs[i].add(std::move(entry), length);
+      }
     }
-    ran_locked(*found->second.session, found->second.args, found->second.ran, *reply, stands && found->second.called.error_counted);
+    ran_locked(*found->second.session, found->second.args, found->second.ran, *reply, stands && found->second.called.error_counted,
+               {found->second.request_bytes, found->second.silent ? 0 : reply->size()});
   }
   for (const auto& key : found->second.keys) {
     auto queue = _waiting_on.find(key);

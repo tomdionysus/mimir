@@ -36,12 +36,13 @@ class PubSub {
   // Subscribes connection `id` to `name`, counts it in `count` when new, and
   // pushes the confirmation [verb, name, count], all under the hub's lock, so
   // no message on `name` can reach the connection before its confirmation.
-  // `push` and `protocol` say how it is told. Thread-safe.
-  void subscribe(Kind kind, int64_t id, const std::string& name, const Push& push, resp::Protocol protocol, std::string_view verb, size_t& count);
+  // `push` and `protocol` say how it is told; the confirmation's size is
+  // returned. Thread-safe.
+  size_t subscribe(Kind kind, int64_t id, const std::string& name, const Push& push, resp::Protocol protocol, std::string_view verb, size_t& count);
   // Ends it, and pushes [verb, name, count] the same way; a null name when
   // `name` is none (an UNSUBSCRIBE of nothing).
-  void unsubscribe(Kind kind, int64_t id, const std::optional<std::string>& name, const Push& push, resp::Protocol protocol, std::string_view verb,
-                   size_t& count);
+  size_t unsubscribe(Kind kind, int64_t id, const std::optional<std::string>& name, const Push& push, resp::Protocol protocol, std::string_view verb,
+                     size_t& count);
   // The names connection `id` holds of `kind`, sorted.
   std::vector<std::string> names_of(Kind kind, int64_t id);
   // A connection's protocol changed (HELLO).
@@ -49,10 +50,16 @@ class PubSub {
   // Ends every subscription of connection `id` (its close, RESET).
   void drop(int64_t id);
 
+  // The publisher's own connection, and the bytes a publish pushed to it.
+  struct Own {
+    int64_t id = 0;
+    size_t bytes = 0;
+  };
   // Delivers `message` on `channel` to its subscribers and the patterns that
-  // match it; how many received it. Waits on nothing but the hub's lock.
-  size_t publish(const std::string& channel, const std::string& message);
-  size_t spublish(const std::string& channel, const std::string& message);
+  // match it; how many received it. What goes to the publisher itself is added
+  // to `own`, when given. Waits on nothing but the hub's lock.
+  size_t publish(const std::string& channel, const std::string& message, Own* own = nullptr);
+  size_t spublish(const std::string& channel, const std::string& message, Own* own = nullptr);
 
   // The cluster's fan-out (stage 3): told, once the lock is let go, of every
   // message published here (keyspace notifications included), to carry it to
@@ -97,7 +104,7 @@ class PubSub {
   };
   using Table = std::map<std::string, std::map<int64_t, Subscriber>>;
   Table& table(Kind kind) DANNAN_REQUIRES(_mutex);
-  size_t deliver_locked(Kind kind, const std::string& channel, const std::string& message) DANNAN_REQUIRES(_mutex);
+  size_t deliver_locked(Kind kind, const std::string& channel, const std::string& message, Own* own) DANNAN_REQUIRES(_mutex);
   static std::string message(resp::Protocol protocol, std::initializer_list<std::string_view> parts);
 
   dannan::contract::Mutex _mutex;

@@ -57,8 +57,16 @@ void exec(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     call.reply.null_array();
     return;
   }
+  // What the client has been answered so far, for COMMANDLOG's large-reply.
+  size_t counted = 0;
+  const auto count = [&call, &counted] {
+    const size_t written = call.reply.bytes().size();
+    if (!call.session.silent()) call.session.replied += written - counted;
+    counted = written;
+  };
   call.reply.array(queued.size());
   for (const auto& args : queued) {
+    count();
     // Permissions are checked again as each runs: they may have changed since
     // it was queued, as Valkey checks them, in Valkey's words.
     Denial denial = Denial::none;

@@ -16,11 +16,14 @@
 
 namespace mimir::command {
 
-// One of Valkey's command logs: COMMANDLOG's slow, large-request and
-// large-reply, the first of them SLOWLOG by its older name. It keeps the
-// newest commands whose measure met the log's threshold, each under a number
-// that only ever rises. A plain value, per node and in memory: whoever holds
-// it guards it, decides what is logged and tells it the time.
+// Valkey's command logs, as COMMANDLOG names them; the slow one is SLOWLOG by
+// its older name.
+enum class LogType : uint8_t { slow, large_request, large_reply };
+inline constexpr size_t log_types = 3;
+
+// One of those logs. It keeps the newest commands whose measure met the log's
+// threshold, each under a number that only ever rises. A plain value, per node
+// and in memory: whoever holds it guards it, decides what is logged and tells it the time.
 class CommandLog {
  public:
   struct Entry {

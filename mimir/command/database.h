@@ -256,13 +256,14 @@ class Database {
     uint64_t percentile(double percent) const;
   };
   const std::map<std::string, LatencyHistogram>& latency_locked() DANNAN_REQUIRES(_mutex) { return _latency; }
-  // SLOWLOG, and COMMANDLOG's slow: per node and in memory, as Valkey's.
-  CommandLog& slow_log_locked() DANNAN_REQUIRES(_mutex) { return _slow; }
+  // COMMANDLOG's three logs, the slow one SLOWLOG's too: per node and in
+  // memory, as Valkey's.
+  CommandLog& log_locked(LogType type) DANNAN_REQUIRES(_mutex) { return _logs[static_cast<size_t>(type)]; }
   // What a handler's commands cost in one run by agreement: their counts, and
-  // the slow ones as the log would keep them (the newest slowlog-max-len).
+  // what each command log would keep of them (its newest, up to its length).
   struct Called {
     std::map<std::string, LatencyHistogram> latency;
-    std::deque<CommandLog::Entry> slow;
+    std::array<std::deque<CommandLog::Entry>, log_types> logged;
     CommandStats stats;
     AclDenials denials;
     // The handler's own error is among those in `stats` (Call's).
@@ -289,15 +290,23 @@ class Database {
   // defines the figure: what this node spent running the command's own code
   // (accepting it, and each run of its handler), and no wait for an
   // agreement, a majority or a key. Told once for each command, here; counted
-  // for LATENCY HISTOGRAM while latency-tracking is on, and logged as slow at
-  // slowlog-log-slower-than microseconds or more. One that a handler called
+  // for LATENCY HISTOGRAM while latency-tracking is on, and logged as slow, a
+  // large request or a large reply when its time or `sizes` meet that log's
+  // threshold. One that a handler called
   // while it ran by agreement is kept with that run instead (Waiter's
   // `called`), since the run may be made again. `reply` is what it answered:
   // an error makes it a failed call, and is counted unless `error_counted`
   // (the command a script called counted it). A subcommand's handler refusing
   // its arity or its name is a refusal, not a run.
-  void ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time, std::string_view reply, bool error_counted)
-      DANNAN_REQUIRES(_mutex);
+  struct Sizes {
+    // The request's (Session::request_bytes), and what the client was sent for
+    // it: in an EXEC, all the EXEC has written so far; none when its replies
+    // are off.
+    size_t request = 0;
+    size_t reply = 0;
+  };
+  void ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time, std::string_view reply, bool error_counted,
+                  Sizes sizes) DANNAN_REQUIRES(_mutex);
   // More of a waiting command's run: told when its wait ends.
   void add_run_locked(uint64_t wait, std::chrono::nanoseconds time) DANNAN_REQUIRES(_mutex);
   dannan::contract::TimePoint latency_now() const noexcept { return _time.now(); }
@@ -496,7 +505,9 @@ class Database {
           null_bulk(null_bulk_),
           wake(std::move(wake_)),
           postponed(postponed_),
-          proposal(proposal_) {}
+          proposal(proposal_),
+          request_bytes(session_->request_bytes),
+          silent(session_->silent()) {}
 
     Session* session;
     std::vector<std::string> args;
@@ -507,6 +518,10 @@ class Database {
     bool postponed = false;
     // A write waiting for its agreement: answered by its commit.
     bool proposal = false;
+    // Its request's size, and whether its reply is dropped (CLIENT REPLY): its
+    // own, as a run of writes has several waiting on one session.
+    size_t request_bytes;
+    bool silent;
     // A blocking pop by agreement (stage 3): proposed again when its key is
     // written, never run here. `in_flight` while an attempt is proposed; a
     // timeout then waits for it (an element it popped is delivered), and
@@ -764,7 +779,9 @@ class Database {
   // Settings CONFIG SET may change, as text.
   std::map<std::string, std::string> _config DANNAN_GUARDED_BY(_mutex);
   std::map<std::string, LatencyHistogram> _latency DANNAN_GUARDED_BY(_mutex);
-  CommandLog _slow DANNAN_GUARDED_BY(_mutex);
+  std::array<CommandLog, log_types> _logs DANNAN_GUARDED_BY(_mutex);
+  // How many entries a log keeps, by its setting; none, it keeps nothing.
+  size_t log_length_locked(LogType type) const DANNAN_REQUIRES(_mutex);
   CommandStats _stats DANNAN_GUARDED_BY(_mutex);
   AclDenials _denials DANNAN_GUARDED_BY(_mutex);
   // Per key, the sessions watching it.

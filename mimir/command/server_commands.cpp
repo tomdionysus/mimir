@@ -375,11 +375,11 @@ void slowlog(Call& call) {
       if (!count || *count < -1) throw CommandError("ERR count should be greater than or equal to -1");
       asked = *count;
     }
-    reply_logged(call, call.database.slow_log_locked(), asked);
+    reply_logged(call, call.database.log_locked(LogType::slow), asked);
   } else if (sub == "len") {
-    call.reply.integer(static_cast<int64_t>(call.database.slow_log_locked().size()));
+    call.reply.integer(static_cast<int64_t>(call.database.log_locked(LogType::slow).size()));
   } else if (sub == "reset") {
-    call.database.slow_log_locked().reset();
+    call.database.log_locked(LogType::slow).reset();
     call.reply.simple("OK");
   } else {
     throw CommandError("ERR unknown subcommand '" + call.args[1] + "'. Try SLOWLOG HELP.");
@@ -424,9 +424,10 @@ constexpr std::string_view cluster_subcommands[] = {"addslots",
                                                     "slots",
                                                     "slot-stats"};
 
-std::string_view commandlog_type(const std::string& type) {
-  for (std::string_view known : {"slow", "large-request", "large-reply"})
-    if (iequals(type, known)) return known;
+LogType commandlog_type(const std::string& type) {
+  if (iequals(type, "slow")) return LogType::slow;
+  if (iequals(type, "large-request")) return LogType::large_request;
+  if (iequals(type, "large-reply")) return LogType::large_reply;
   throw CommandError("ERR type should be one of the following: slow, large-request, large-reply");
 }
 
@@ -532,8 +533,7 @@ void latency(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   }
 }
 
-// Valkey 8.1's command log. Its slow log is SLOWLOG's; large requests and
-// large replies are not logged yet.
+// Valkey 8.1's command logs. Its slow log is SLOWLOG's.
 void commandlog(Call& call) {
   if (help::reply_help(call, "commandlog")) return;
   const std::string sub = lower(call.args[1]);
@@ -542,16 +542,13 @@ void commandlog(Call& call) {
     if (argc != 4) throw CommandError("ERR wrong number of arguments for 'commandlog|get' command");
     auto count = parse_integer(call.args[2]);
     if (!count || *count < -1) throw CommandError("ERR count should be greater than or equal to -1");
-    if (commandlog_type(call.args[3]) == "slow")
-      reply_logged(call, call.database.slow_log_locked(), *count);
-    else
-      call.reply.array(0);
+    reply_logged(call, call.database.log_locked(commandlog_type(call.args[3])), *count);
   } else if (sub == "len") {
     if (argc != 3) throw CommandError("ERR wrong number of arguments for 'commandlog|len' command");
-    call.reply.integer(commandlog_type(call.args[2]) == "slow" ? static_cast<int64_t>(call.database.slow_log_locked().size()) : 0);
+    call.reply.integer(static_cast<int64_t>(call.database.log_locked(commandlog_type(call.args[2])).size()));
   } else if (sub == "reset") {
     if (argc != 3) throw CommandError("ERR wrong number of arguments for 'commandlog|reset' command");
-    if (commandlog_type(call.args[2]) == "slow") call.database.slow_log_locked().reset();
+    call.database.log_locked(commandlog_type(call.args[2])).reset();
     call.reply.simple("OK");
   } else {
     throw CommandError("ERR unknown subcommand '" + call.args[1] + "'. Try COMMANDLOG HELP.");

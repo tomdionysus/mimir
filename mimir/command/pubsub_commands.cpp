@@ -32,7 +32,8 @@ void subscribe_generic(Call& call, Kind kind, std::string_view verb) {
   if (!call.session.push) throw CommandError("ERR this connection cannot subscribe");
   refuse_uncarried(call, kind, 1, call.args.size());
   for (size_t i = 1; i < call.args.size(); ++i) {
-    call.database.pubsub().subscribe(kind, call.session.id, call.args[i], call.session.push, call.session.protocol, verb, counter(call.session, kind));
+    call.pushed +=
+        call.database.pubsub().subscribe(kind, call.session.id, call.args[i], call.session.push, call.session.protocol, verb, counter(call.session, kind));
   }
 }
 
@@ -42,11 +43,11 @@ void unsubscribe_generic(Call& call, Kind kind, std::string_view verb) {
   std::vector<std::string> names(call.args.begin() + 1, call.args.end());
   if (names.empty()) names = hub.names_of(kind, call.session.id);
   if (names.empty()) {
-    hub.unsubscribe(kind, call.session.id, std::nullopt, call.session.push, call.session.protocol, verb, counter(call.session, kind));
+    call.pushed += hub.unsubscribe(kind, call.session.id, std::nullopt, call.session.push, call.session.protocol, verb, counter(call.session, kind));
     return;
   }
   for (const auto& name : names) {
-    hub.unsubscribe(kind, call.session.id, name, call.session.push, call.session.protocol, verb, counter(call.session, kind));
+    call.pushed += hub.unsubscribe(kind, call.session.id, name, call.session.push, call.session.protocol, verb, counter(call.session, kind));
   }
 }
 
@@ -61,12 +62,16 @@ void sunsubscribe(Call& call) { unsubscribe_generic(call, Kind::shard, "sunsubsc
 
 void publish(Call& call) {
   refuse_uncarried(call, Kind::channel, 1, 2);
-  call.reply.integer(static_cast<int64_t>(call.database.pubsub().publish(call.args[1], call.args[2])));
+  PubSub::Own own{call.session.id};
+  call.reply.integer(static_cast<int64_t>(call.database.pubsub().publish(call.args[1], call.args[2], &own)));
+  call.pushed += own.bytes;
 }
 
 void spublish(Call& call) {
   refuse_uncarried(call, Kind::shard, 1, 2);
-  call.reply.integer(static_cast<int64_t>(call.database.pubsub().spublish(call.args[1], call.args[2])));
+  PubSub::Own own{call.session.id};
+  call.reply.integer(static_cast<int64_t>(call.database.pubsub().spublish(call.args[1], call.args[2], &own)));
+  call.pushed += own.bytes;
 }
 
 void pubsub(Call& call) {

@@ -56,8 +56,12 @@ Fixed:
 - `SLOWLOG` kept nothing: `GET` was always empty and `LEN` 0. A command that runs for
   `slowlog-log-slower-than` microseconds or more is now logged as Valkey 8.1 logs it, as is
   `COMMANDLOG`'s slow log, which is the same log. It is each node's own, in memory, and holds
-  `slowlog-max-len` entries. `COMMANDLOG`'s `large-request` and `large-reply` logs still
-  keep nothing.
+  `slowlog-max-len` entries.
+- `COMMANDLOG`'s `large-request` and `large-reply` logs were always empty. They now hold the
+  commands whose request or reply is at least `commandlog-request-larger-than` or
+  `commandlog-reply-larger-than` bytes on the wire (1 MiB unless set; -1 turns one off), as
+  Valkey 8.1 counts them. Each is the node's own, in memory, and holds up to
+  `commandlog-large-request-max-len` or `commandlog-large-reply-max-len` entries.
 - `LATENCY HISTOGRAM` left out the time a write's own code ran, and could count a script's
   commands twice when the write was tried again. It now counts that time, and each command
   once. The wait for the other nodes is not part of a command's time.
