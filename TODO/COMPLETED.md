@@ -2,6 +2,28 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: COMMANDLOG's large-request and large-reply logs (admin step 0)
+
+feature/admin-api 3775e4d.
+
+- Both logs were always empty. They now keep the commands whose request or
+  reply is at least the log's threshold in bytes on the wire, by the rules a
+  probe of valkey-server 8.1.1 gave: a request is its bytes as an array, or
+  an inline command's words; in EXEC each command has EXEC's request and all
+  EXEC has answered so far; a script's calls have the script's request; a
+  push to the command's own connection counts; a reply not sent counts
+  nothing; refused before running is not logged; a blocked or paused command
+  is logged once, when answered. Secrets are redacted.
+- Known and left: MIGRATE with keys to move is logged with a reply of 0
+  bytes, as it is answered after its run is told. It matters only at a
+  threshold of a few bytes.
+- Red, on node-a: 12 ran, 12 failed for want of entries. One read 70 bytes
+  where 68 come, a fault of the test's own, mended before the green run.
+- The whole suite, once, natively on node-c: 638 ran, 603 passed, 0 failed,
+  35 skipped (Differential), 13 disabled: the 591 before and twelve new tests.
+- Not run: the client tests, the differential gate, sanitizers (owed once on
+  the whole branch).
+
 ## 2026-12-24: INFO and CLIENT INFO as values, on the first native build (admin step 0)
 
 feature/admin-api 17c1ebf.

@@ -61,7 +61,7 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 17c1ebf pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 3775e4d pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
@@ -70,43 +70,14 @@ processes. In order:
       Dannan's json. The native build passed, so builds no longer need the
       mimir-dev image: build/native/any-green.sh is the pattern (two cores on
       any server; /root/mimir-work/native there is warm on node-d).
-      **In hand: COMMANDLOG's large-request and large-reply.** The tests
-      (ServerCommandLog, over a socket, as the values are bytes on the wire)
-      were seen red on node-a, natively: 12 ran, 12 failed for want of
-      entries. One had a fault of its own, mended: it read 70 bytes where 68
-      come, and so waited out its deadline. The code and the CHANGELOG's line
-      are written, in the admin worktree, not committed until the whole suite
-      has run once: build/native/cl-green.sh, queued (it stages from that
-      worktree, so nothing there is edited until it has started, and pulls the
-      formatted files back). Then: read its log, commit, push, move this to
-      COMPLETED with the counts. The values come from the probe of
-      valkey-server 8.1.1, build/native/commandlog-probe.py, its answer
-      commandlog-probe.out beside it (untracked).
-      Known and left: MIGRATE with keys to move is logged with a reply of 0
-      bytes, its answer coming after its run is told; it matters only at a
-      threshold of a few bytes.
-      Found while reading, not yet mended: after CLIENT REPLY SKIP, a command
-      that is held to run again (CLIENT PAUSE, an EVALSHA looked up in the
-      cluster, a SUBSCRIBE waiting for its routes) spends the skip on being
-      held, and is answered when it runs; CLIENT CACHING is spent the same
-      way. Database::execute clears both on a postponed command too. Next
-      after this item, its test first.
-      What Valkey does:
-      - Each log numbers its own entries from 0, on through RESET; at or over
-        the threshold is logged, -1 is off; max-len 0 adds and trims nothing.
-      - A request's value is its bytes on the wire as an array. Inline it is
-        the words' bytes, one between each two, and 2, whatever was sent.
-      - A reply's value is its bytes on the wire in the connection's protocol;
-        0 under CLIENT REPLY OFF or SKIP. PUBLISH to itself in RESP3 counts
-        the push; a tracking invalidation is not counted.
-      - Refused before running is not logged; run and failed is. Blocking and
-        paused commands are logged once, when answered, with their own sizes.
-      - In EXEC each command has EXEC's request bytes, and as its reply all
-        EXEC has written so far, the array header included; EXEC itself is
-        not logged, MULTI and DISCARD are. A script's calls have the EVAL's
-        request bytes and what the client had before the EVAL (0, or EXEC's
-        so far); the EVAL then has its own.
-      - Secrets are redacted as in the slow log.
+      COMMANDLOG's large-request and large-reply are done too (3775e4d,
+      COMPLETED).
+      **In hand: CLIENT REPLY SKIP over a held command.** Found by reading:
+      a command that is held to run again (CLIENT PAUSE, an EVALSHA looked up
+      in the cluster, a SUBSCRIBE waiting for its routes) spends the skip on
+      being held, and is answered when it runs; CLIENT CACHING is spent the
+      same way. Database::execute clears both on a postponed command too. Its
+      test first, seen red, then its own commit.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
