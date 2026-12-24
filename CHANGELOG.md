@@ -109,6 +109,12 @@ Still to land before the release (removed then):
 - A value over the measured safe size is refused at once, with an error naming the limit.
 - The restore tool and its digest command.
 - The service waits for clock synchronisation (`time-sync.target`).
+- Nodes joining a running cluster, each key kept on three nodes (five as a setting). Its
+  known limits, both Dannan's and to be closed there: a shard of more than 4,096 keys
+  cannot move, so a cluster past about a million keys (at 256 shards) cannot take in a node
+  or repair a lost copy until Dannan moves a shard in pages; and a command over keys that
+  no one node set holds is refused, with an error saying so, until Dannan's forwarded
+  transactions.
 - Fixed, tests first: in a cluster, MIGRATE answering OK when removing the moved key failed;
   DBSIZE, KEYS, SCAN and RANDOMKEY inside a writing EXEC answering for its keys alone.
 
