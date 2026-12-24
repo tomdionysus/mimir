@@ -253,6 +253,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   sign-on. For Mimir: the catch_up() line agrees with 6c's fill (a
   node whose store votes fills by Agreement::read, never by
   catch_up); nothing here changes what is staged.
+  **Landed after it, 57a7fb25:** the kit's scope rule
+  (`<service>:admin` passes every route of that service's Api;
+  step-up is still asked; Verifier, Verdict and Principal
+  unchanged), gated 2835 of 2835. Mimir writes no scope inclusion
+  of its own (as planned); its admin routes name their scopes and
+  the kit lets `mimir:admin` through. The Codec chain call is
+  next, then the password sign-on.
   6c, the finding (2026-12-23, by reading; told to the coordinating
   session and to Dannan): swapping the store is not the whole of 6c. A
   node that restarts with its DurableStore whole is ready() at once, so
