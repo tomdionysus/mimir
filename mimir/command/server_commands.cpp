@@ -230,7 +230,7 @@ void config(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     }
     call.reply.simple("OK");
   } else if (sub == "resetstat") {
-    call.database.reset_latency_locked();
+    call.database.reset_stats_locked();
     call.reply.simple("OK");
   } else if (sub == "rewrite") {
     throw CommandError("ERR The server is running without a config file");

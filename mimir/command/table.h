@@ -197,6 +197,9 @@ struct Call {
   // MIGRATE with keys to move writes no reply: its job goes to the
   // connection.
   std::optional<MigrateJob> migrate;
+  // The error it answers was counted already, by the command inside a script
+  // that made it (CommandStats).
+  bool error_counted = false;
 };
 
 using Handler = void (*)(Call&);

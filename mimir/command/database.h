@@ -31,6 +31,7 @@
 #include "mimir/command/agreements.h"
 #include "mimir/command/args.h"
 #include "mimir/command/command_log.h"
+#include "mimir/command/command_stats.h"
 #include "mimir/command/pubsub.h"
 #include "mimir/command/scripting.h"
 #include "mimir/command/table.h"
@@ -234,11 +235,19 @@ class Database {
   // nanoseconds (1,031, 2,063, 4,127 ...), shown as that over a thousand
   // microseconds. A run is counted at least 1,024 ns and at most a second.
   static constexpr size_t latency_steps = 21;
+  static uint64_t latency_step_ns(size_t step) noexcept { return (uint64_t{1024} << step) + (uint64_t{8} << step) - 1; }
   struct LatencyHistogram {
     uint64_t calls = 0;
     std::array<uint64_t, latency_steps> steps{};
+    // The same runs to two significant digits, for INFO's latencystats: the
+    // longest run each bucket holds, in nanoseconds, and how many it has.
+    std::map<uint64_t, uint64_t> fine;
+
+    void add(uint64_t ns);
+    void merge(const LatencyHistogram& other);
+    // The time `percent` of the runs took at most, as its bucket's longest.
+    uint64_t percentile(double percent) const;
   };
-  static uint64_t latency_step_ns(size_t step) noexcept { return (uint64_t{1024} << step) + (uint64_t{8} << step) - 1; }
   const std::map<std::string, LatencyHistogram>& latency_locked() DANNAN_REQUIRES(_mutex) { return _latency; }
   // SLOWLOG, and COMMANDLOG's slow: per node and in memory, as Valkey's.
   CommandLog& slow_log_locked() DANNAN_REQUIRES(_mutex) { return _slow; }
@@ -247,9 +256,21 @@ class Database {
   struct Called {
     std::map<std::string, LatencyHistogram> latency;
     std::deque<CommandLog::Entry> slow;
+    CommandStats stats;
+    // The handler's own error is among those in `stats` (Call's).
+    bool error_counted = false;
   };
+  // INFO's commandstats, errorstats and command counters: per node and in
+  // memory, as Valkey's.
+  const CommandStats& stats_locked() DANNAN_REQUIRES(_mutex) { return _stats; }
   // CONFIG RESETSTAT.
-  void reset_latency_locked() DANNAN_REQUIRES(_mutex) { _latency.clear(); }
+  void reset_stats_locked() DANNAN_REQUIRES(_mutex) {
+    _latency.clear();
+    _stats = {};
+  }
+  // A command refused before it ran, with that error reply: no call. One that
+  // is no command (`args` names none) counts its error alone.
+  void refused_locked(const std::vector<std::string>& args, std::string_view reply) DANNAN_REQUIRES(_mutex);
   // A command's run has ended. `time` is its execution time, as Valkey
   // defines the figure: what this node spent running the command's own code
   // (accepting it, and each run of its handler), and no wait for an
@@ -257,8 +278,12 @@ class Database {
   // for LATENCY HISTOGRAM while latency-tracking is on, and logged as slow at
   // slowlog-log-slower-than microseconds or more. One that a handler called
   // while it ran by agreement is kept with that run instead (Waiter's
-  // `called`), since the run may be made again.
-  void ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time) DANNAN_REQUIRES(_mutex);
+  // `called`), since the run may be made again. `reply` is what it answered:
+  // an error makes it a failed call, and is counted unless `error_counted`
+  // (the command a script called counted it). A subcommand's handler refusing
+  // its arity or its name is a refusal, not a run.
+  void ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time, std::string_view reply, bool error_counted)
+      DANNAN_REQUIRES(_mutex);
   // More of a waiting command's run: told when its wait ends.
   void add_run_locked(uint64_t wait, std::chrono::nanoseconds time) DANNAN_REQUIRES(_mutex);
   dannan::contract::TimePoint latency_now() const noexcept { return _time.now(); }
@@ -639,9 +664,11 @@ class Database {
   // key, until a pass serves nothing; each served one's wake and reply go to
   // `woken`, to be called after the lock is let go.
   void serve_ready(Woken& woken) DANNAN_REQUIRES(_mutex);
-  // Ends a wait, telling the command's run if it was timed; `committed` when
-  // its agreement committed, so that what its handler called is told too.
-  void forget_waiter(uint64_t id, bool committed = false) DANNAN_REQUIRES(_mutex);
+  // Ends a wait, telling the command's run if it was timed and answered:
+  // `reply` is its answer, none for one held to run again or whose client has
+  // gone. `stands` when its handler's last run is what answered (its agreement
+  // committed), so that what the handler called is told too.
+  void forget_waiter(uint64_t id, const std::string* reply, bool stands = false) DANNAN_REQUIRES(_mutex);
   // Marks the watchers of the keys a write named; every watcher for a flush.
   // `modifier` is the connection whose command it was, for NOLOOP.
   void touch(const Spec& spec, const std::vector<std::string>& args, size_t db, const Session* modifier) DANNAN_REQUIRES(_mutex);
@@ -713,6 +740,7 @@ class Database {
   std::map<std::string, std::string> _config DANNAN_GUARDED_BY(_mutex);
   std::map<std::string, LatencyHistogram> _latency DANNAN_GUARDED_BY(_mutex);
   CommandLog _slow DANNAN_GUARDED_BY(_mutex);
+  CommandStats _stats DANNAN_GUARDED_BY(_mutex);
   // Per key, the sessions watching it.
   std::unordered_map<std::string, std::vector<Session*>> _watchers DANNAN_GUARDED_BY(_mutex);
   Scripting _scripting DANNAN_GUARDED_BY(_mutex);

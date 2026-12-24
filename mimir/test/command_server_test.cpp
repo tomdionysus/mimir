@@ -553,6 +553,80 @@ TEST(CommandServer, SlowLogHidesMigratesSecrets) {
                                                      logged(1, {"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH", hidden})}));
 }
 
+// INFO's commandstats, errorstats and command counters as Valkey 8.1.1 keeps
+// them (probed). A command that ran is a call, one that ran and failed a
+// failed call as well; one refused before it ran (its arity) is a rejected
+// call of that command and no call; an unknown command has no line. usec is
+// the time its runs took, as LATENCY HISTOGRAM measures a run. Every error
+// reply is counted under its first word, the refusals and the unknown
+// command's with the failures. total_commands_processed counts the commands
+// that ran. CONFIG RESETSTAT empties all of it and is the first call after.
+// On the 3 us clock a write runs for 6 us and a read for 3.
+TEST(CommandServer, InfoCountsCommandsAsValkeys) {
+  TickingTime ticks(std::chrono::microseconds(3));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  Bed bed(settings);
+  // The line of `stats` that starts with `name`, without its end.
+  const auto line = [](const std::string& stats, const std::string& name) {
+    const size_t at = stats.find("\r\n" + name);
+    if (at == std::string::npos) return std::string();
+    const size_t end = stats.find("\r\n", at + 2);
+    return stats.substr(at + 2, end - at - 2);
+  };
+  bed.run({"SET", "before", "v"});
+  bed.run({"GET", "before", "extra"});
+  EXPECT_EQ(bed.run({"CONFIG", "RESETSTAT"}), ok());
+  EXPECT_EQ(bed.run({"SET", "k", "v"}), ok());
+  EXPECT_EQ(bed.run({"SET", "k", "v2"}), ok());
+  EXPECT_EQ(bed.run({"GET", "k"}), bulk("v2"));
+  EXPECT_EQ(bed.run({"SET", "onlykey"}), error("ERR wrong number of arguments for 'set' command"));
+  EXPECT_EQ(bed.run({"INCR", "k"}), error("ERR value is not an integer or out of range"));
+  EXPECT_EQ(bed.run({"NOSUCHCOMMAND"}).substr(0, 21), "-ERR unknown command ");
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "hz"}), bulks({"hz", "10"}));
+
+  const std::string commands = bed.run({"INFO", "commandstats"});
+  EXPECT_NE(commands.find("# Commandstats\r\n"), std::string::npos) << commands;
+  EXPECT_EQ(line(commands, "cmdstat_set:"), "cmdstat_set:calls=2,usec=12,usec_per_call=6.00,rejected_calls=1,failed_calls=0") << commands;
+  EXPECT_EQ(line(commands, "cmdstat_get:"), "cmdstat_get:calls=1,usec=3,usec_per_call=3.00,rejected_calls=0,failed_calls=0") << commands;
+  EXPECT_EQ(line(commands, "cmdstat_config|get:"), "cmdstat_config|get:calls=1,usec=3,usec_per_call=3.00,rejected_calls=0,failed_calls=0") << commands;
+  const std::string incr = line(commands, "cmdstat_incr:");
+  EXPECT_TRUE(incr.starts_with("cmdstat_incr:calls=1,usec=")) << commands;
+  EXPECT_TRUE(incr.ends_with(",rejected_calls=0,failed_calls=1")) << commands;
+  const std::string reset = line(commands, "cmdstat_config|resetstat:");
+  EXPECT_TRUE(reset.starts_with("cmdstat_config|resetstat:calls=1,usec=")) << commands;
+  EXPECT_TRUE(reset.ends_with(",rejected_calls=0,failed_calls=0")) << commands;
+  // Nothing from before the reset, nothing for a name that is no command,
+  // and this INFO is counted only once it has answered.
+  EXPECT_EQ(line(commands, "cmdstat_nosuchcommand"), "") << commands;
+  EXPECT_EQ(line(commands, "cmdstat_info"), "") << commands;
+
+  const std::string errors = bed.run({"INFO", "errorstats"});
+  EXPECT_NE(errors.find("# Errorstats\r\nerrorstat_ERR:count=3\r\n"), std::string::npos) << errors;
+
+  // Eight ran: the reset, two SETs, the GET, the INCR, CONFIG GET and the two
+  // INFOs before this one.
+  const std::string stats = bed.run({"INFO", "stats"});
+  EXPECT_EQ(line(stats, "total_commands_processed:"), "total_commands_processed:8") << stats;
+  EXPECT_EQ(line(stats, "total_error_replies:"), "total_error_replies:3") << stats;
+  EXPECT_EQ(line(stats, "unexpected_error_replies:"), "unexpected_error_replies:0") << stats;
+  EXPECT_EQ(line(bed.run({"INFO", "commandstats"}), "cmdstat_info:").substr(0, 21), "cmdstat_info:calls=3,") << stats;
+}
+
+// The clock steps 3 us at each reading: a read runs 3 us, a write 6. Each is
+// told as the longest time its bucket holds, to two significant digits.
+TEST(CommandServer, InfoLatencyPercentiles) {
+  command::DatabaseSettings settings;
+  TickingTime ticking(std::chrono::microseconds(3));
+  settings.time = &ticking;
+  Bed bed(settings);
+  bed.run({"SET", "k", "v"});
+  bed.run({"GET", "k"});
+  const std::string info = bed.run({"INFO", "latencystats"});
+  EXPECT_NE(info.find("\r\nlatency_percentiles_usec_set:p50=6.015,p99=6.015,p99.9=6.015\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("\r\nlatency_percentiles_usec_get:p50=3.007,p99=3.007,p99.9=3.007\r\n"), std::string::npos) << info;
+}
+
 // CONFIG SET of the encoding thresholds and the script time limits, checked
 // as Valkey 8.1.1 checks them (probed): integers from 0, memory values (with
 // k, kb, m, mb, g, gb), and list-max-listpack-size's 32-bit range; the two

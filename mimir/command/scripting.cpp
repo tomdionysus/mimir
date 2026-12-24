@@ -65,6 +65,8 @@ struct Run {
   // redis.setresp: the protocol the script's own calls are answered in, and
   // whether its booleans are RESP3's. Every run starts at 2.
   int resp = 2;
+  // The error the run ended with was counted by the command that made it.
+  bool error_counted = false;
 };
 
 constexpr const char* run_key = "mimir.run";
@@ -76,12 +78,31 @@ Run& current(lua_State* L) {
   return *run;
 }
 
+// In an error's table: INFO has counted it, so the script that raises or
+// returns it does not count it again.
+constexpr const char* counted_field = "mimir_counted";
+
 // Pushes {err=message}: a server error as Lua holds it.
-void push_error(lua_State* L, std::string_view message) {
+void push_error(lua_State* L, std::string_view message, bool counted = false) {
   lua_newtable(L);
   lua_pushstring(L, "err");
   lua_pushlstring(L, message.data(), message.size());
   lua_settable(L, -3);
+  if (counted) {
+    lua_pushboolean(L, 1);
+    lua_setfield(L, -2, counted_field);
+  }
+}
+
+// Whether the error table at `t` is one INFO has counted. Read raw: a script's
+// own metatable must not run here, where nothing would catch its error.
+bool was_counted(lua_State* L, int t) {
+  if (t < 0) t = lua_gettop(L) + t + 1;
+  lua_pushstring(L, counted_field);
+  lua_rawget(L, t);
+  const bool counted = lua_toboolean(L, -1) != 0;
+  lua_pop(L, 1);
+  return counted;
 }
 
 // Lua 5.1 raises by longjmp, which must cross no live C++ object: a function
@@ -380,18 +401,18 @@ bool call_command(lua_State* L, Run& run) {
       refused = "ERR Write commands are not allowed from read-only scripts.";
     }
   }
-  if (refused) {
-    push_error(L, refused);
+  // Counted against the command it named, as one refused outside a script is.
+  const auto refuse = [&](const std::string& why) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
+    run.outer->database.refused_locked(args, "-" + why);
+    push_error(L, why, true);
     return false;
-  }
+  };
+  if (refused) return refuse(refused);
   // The script runs as its caller's user, each command checked as it is called.
   std::optional<std::string> denied = [&]() DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     return run.outer->database.acl_refusal_locked(run.outer->session, args, "lua");
   }();
-  if (denied) {
-    push_error(L, "ERR ACL failure in script: " + *denied);
-    return false;
-  }
+  if (denied) return refuse("ERR ACL failure in script: " + *denied);
   resp::Reply reply(run.resp == 3 ? resp::Protocol::resp3 : resp::Protocol::resp2);
   try {
     // Under the lock the script's own command holds.
@@ -402,7 +423,7 @@ bool call_command(lua_State* L, Run& run) {
   }
   const std::string& bytes = reply.bytes();
   if (!bytes.empty() && bytes[0] == '-') {
-    push_error(L, std::string_view(bytes).substr(1, bytes.size() - 3));
+    push_error(L, std::string_view(bytes).substr(1, bytes.size() - 3), true);
     return false;
   }
   size_t at = 0;
@@ -677,6 +698,7 @@ int on_error(lua_State* L) {
     lua_getfield(L, 1, "err");
     message = lua_isstring(L, -1) ? lua_tostring(L, -1) : "ERR unknown error";
     lua_pop(L, 1);
+    run.error_counted = was_counted(L, 1);
   } else {
     message = std::string("ERR ") + (lua_isstring(L, 1) ? lua_tostring(L, 1) : "unknown error");
   }
@@ -843,8 +865,10 @@ void run_script(Call& call, const std::string& sha, const std::string& body, siz
   if (status != 0) {
     std::string message = lua_isstring(L, -1) ? lua_tostring(L, -1) : "ERR script failed";
     lua_settop(L, 0);
+    call.error_counted = run.error_counted;
     throw CommandError(message);
   }
+  call.error_counted = lua_istable(L, -1) && was_counted(L, -1);
   write_reply(L, -1, call.reply, run.resp == 3);
   lua_settop(L, 0);
 }
@@ -1170,8 +1194,10 @@ void run_function(Call& call, bool read_only_command) DANNAN_NO_THREAD_SAFETY_AN
   if (lua_pcall(L, 2, 1, 1) != 0) {
     std::string message = lua_isstring(L, -1) ? lua_tostring(L, -1) : "ERR function failed";
     lua_settop(L, 0);
+    call.error_counted = run.error_counted;
     throw CommandError(message);
   }
+  call.error_counted = lua_istable(L, -1) && was_counted(L, -1);
   write_reply(L, -1, call.reply, run.resp == 3);
   lua_settop(L, 0);
 }

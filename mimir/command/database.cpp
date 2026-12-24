@@ -8,6 +8,7 @@
 #include "mimir/command/database.h"
 
 #include <algorithm>
+#include <bit>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -355,15 +356,18 @@ struct LatencyRun {
   const Session& session;
   const std::vector<std::string>& args;
   const Executed& executed;
+  // What it answered; empty while it waits, or for a timeout's answer.
+  const resp::Reply& reply;
   dannan::contract::TimePoint started;
   bool counted = true;
+  bool error_counted = false;
   ~LatencyRun() DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     if (!counted) return;
     const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(database.latency_now() - started);
     if (executed.wait && !executed.postponed)
       database.add_run_locked(*executed.wait, time);
     else
-      database.ran_locked(session, args, time);
+      database.ran_locked(session, args, time, reply.bytes(), error_counted);
   }
 };
 
@@ -655,7 +659,7 @@ void Database::unpause_locked() {
     if (waiter.postponed) held.push_back(id);
   for (uint64_t id : held) {
     _released.emplace_back(std::move(_waiters.at(id).wake), std::string());
-    forget_waiter(id);
+    forget_waiter(id, nullptr);
   }
 }
 
@@ -694,8 +698,8 @@ bool Database::unblock_locked(int64_t client, bool error) {
     } else {
       bytes = timeout_reply(waiter.session->protocol, waiter.null_bulk);
     }
-    _released.emplace_back(std::move(waiter.wake), std::move(bytes));
-    forget_waiter(id);
+    _released.emplace_back(std::move(waiter.wake), bytes);
+    forget_waiter(id, &bytes);
     return true;
   }
   return false;
@@ -770,22 +774,61 @@ bool redacted(const std::vector<std::string>& args, size_t i) {
 
 }  // namespace
 
-void Database::ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time) {
+void Database::LatencyHistogram::add(uint64_t ns) {
+  size_t step = 0;
+  while (step + 1 < latency_steps && ns > latency_step_ns(step)) ++step;
+  ++calls;
+  ++steps[step];
+  // Each doubling is 128 buckets, as an HDR histogram of two digits has them.
+  const int shift = std::max(0, static_cast<int>(std::bit_width(ns)) - 8);
+  ++fine[(((ns >> shift) + 1) << shift) - 1];
+}
+
+void Database::LatencyHistogram::merge(const LatencyHistogram& other) {
+  calls += other.calls;
+  for (size_t step = 0; step < latency_steps; ++step) steps[step] += other.steps[step];
+  for (const auto& [ns, runs] : other.fine) fine[ns] += runs;
+}
+
+uint64_t Database::LatencyHistogram::percentile(double percent) const {
+  const uint64_t wanted = std::max<uint64_t>(1, static_cast<uint64_t>(percent / 100 * static_cast<double>(calls) + 0.5));
+  uint64_t seen = 0;
+  for (const auto& [ns, runs] : fine) {
+    seen += runs;
+    if (seen >= wanted) return ns;
+  }
+  return 0;
+}
+
+void Database::refused_locked(const std::vector<std::string>& args, std::string_view reply) {
+  CommandStats& stats = _speculating ? _called.stats : _stats;
+  // A container named without its subcommand is refused by its own name.
+  if (!args.empty() && (Acl::known(args) || (args.size() == 1 && find_spec(args[0])))) stats.rejected(Acl::full_name(args));
+  stats.error(reply);
+}
+
+void Database::ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time, std::string_view reply,
+                          bool error_counted) {
   if (args.empty()) return;
-  const auto setting = [this](const char* name) {
-    const auto found = _config.find(name);
+  const std::string name = Acl::full_name(args);
+  const bool failed = !reply.empty() && reply.front() == '-';
+  // A container's handler checks its subcommand, which Valkey does before a
+  // command is run.
+  if (failed && (!Acl::known(args) || (name.find('|') != std::string::npos && reply == "-ERR wrong number of arguments for '" + name + "' command\r\n")))
+    return refused_locked(args, reply);
+  const auto setting = [this](const char* key) {
+    const auto found = _config.find(key);
     return found == _config.end() ? std::string_view() : std::string_view(found->second);
   };
   // What a speculating handler calls is kept with that run.
   Called* const held = _speculating ? &_called : nullptr;
+  CommandStats& stats = held ? held->stats : _stats;
+  stats.ran(name, static_cast<uint64_t>(time.count() / 1000));
+  if (failed) stats.failed(name);
+  if (failed && !error_counted) stats.error(reply);
   if (setting("latency-tracking") == "yes") {
     // Valkey's bounds: a run is at least 1,024 ns and at most a second.
-    const uint64_t ns = static_cast<uint64_t>(std::clamp<int64_t>(time.count(), 1024, 1'000'000'000));
-    size_t step = 0;
-    while (step + 1 < latency_steps && ns > latency_step_ns(step)) ++step;
-    auto& histogram = (held ? held->latency : _latency)[Acl::full_name(args)];
-    ++histogram.calls;
-    ++histogram.steps[step];
+    (held ? held->latency : _latency)[name].add(static_cast<uint64_t>(std::clamp<int64_t>(time.count(), 1024, 1'000'000'000)));
   }
   // The slow log: off below zero, everything at zero. EXEC asks not to be
   // logged, as each command it ran was.
@@ -993,6 +1036,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     session.multi_failed = session.multi_failed || session.in_multi;
     reply.error(unknown_command(args));
     out.append(reply.bytes());
+    dannan::contract::Lock lock(_mutex);
+    refused_locked(args, reply.bytes());
     return executed;
   }
   const int count = static_cast<int>(args.size());
@@ -1000,6 +1045,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     session.multi_failed = session.multi_failed || session.in_multi;
     reply.error("ERR wrong number of arguments for '" + std::string(spec->name) + "' command");
     out.append(reply.bytes());
+    dannan::contract::Lock lock(_mutex);
+    refused_locked(args, reply.bytes());
     return executed;
   }
   Woken woken;
@@ -1020,6 +1067,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     if (!no_auth && !session.authenticated && _acl.auth_required()) {
       session.multi_failed = session.multi_failed || session.in_multi;
       reply.error("NOAUTH Authentication required.");
+      refused_locked(args, reply.bytes());
       out.append(reply.bytes());
       return executed;
     }
@@ -1028,12 +1076,14 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     if (session.in_multi && (spec->name == "multi" || spec->name == "watch" || has_flag(spec->flags, "no_multi"))) {
       session.multi_failed = true;
       reply.error("ERR Command not allowed inside a transaction");
+      refused_locked(args, reply.bytes());
       out.append(reply.bytes());
       return executed;
     }
     if (auto refused = acl_refusal_locked(session, args, session.in_multi ? "multi" : "toplevel")) {
       session.multi_failed = session.multi_failed || session.in_multi;
       reply.error("NOPERM " + *refused);
+      refused_locked(args, reply.bytes());
       out.append(reply.bytes());
       return executed;
     }
@@ -1061,6 +1111,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     if (session.protocol == resp::Protocol::resp2 && (session.subscriptions > 0 || session.shard_subscriptions > 0) && !spec_allowed_subscribed(spec->name)) {
       reply.error("ERR Can't execute '" + std::string(spec->name) +
                   "': only (P|S)SUBSCRIBE / (P|S)UNSUBSCRIBE / PING / QUIT / RESET are allowed in this context");
+      refused_locked(args, reply.bytes());
       out.append(reply.bytes());
       return executed;
     }
@@ -1068,7 +1119,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     ++session.commands;
     // Its run is timed from here, its refusals past, as Valkey times a command
     // it calls; one held to run again is counted when it does.
-    LatencyRun timed{*this, session, args, executed, _time.now()};
+    LatencyRun timed{*this, session, args, executed, reply, _time.now()};
     // The database the command ran in, before it may change it (SELECT).
     const size_t db = session.db;
     // Every write naming a key commits by agreement, on every node, a
@@ -1084,6 +1135,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
           unwatch_locked(session);
         }
         reply.error(*refused);
+        timed.counted = false;
+        refused_locked(args, reply.bytes());
         out.append(reply.bytes());
         return executed;
       }
@@ -1353,6 +1406,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       reply = resp::Reply(session.protocol);
       reply.error(e.what());
     }
+    timed.error_counted = call.error_counted;
     for (auto& released : _released) woken.push_back(std::move(released));
     _released.clear();
     if (call.migrate) {
@@ -1602,6 +1656,7 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
     reply.error(e.what());
   }
   add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
+  _called.error_counted = call.error_counted;
   if (const auto waiting = _waiters.find(proposal.wait); waiting != _waiters.end()) waiting->second.called = std::move(_called);
   _called = {};
   // SWAPDB exchanged the scratch keyspaces: what each database holds now.
@@ -2033,7 +2088,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
       // This connection is answered: its wait ends before others are served.
       if (found != _waiters.end() && !result->blocked) {
         wake = std::move(found->second.wake);
-        forget_waiter(proposal->wait, true);
+        forget_waiter(proposal->wait, &bytes, true);
       }
       if (!_waiters.empty()) serve_ready(woken);
       publish_events();
@@ -2047,7 +2102,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
     const bool waits_on = result && result->blocked && found != _waiters.end() && found->second.blocked && !found->second.timed_out;
     if (!wake && _waiters.count(proposal->wait) && !waits_on) {
       wake = std::move(_waiters.at(proposal->wait).wake);
-      forget_waiter(proposal->wait);
+      forget_waiter(proposal->wait, &bytes);
     }
   }
   for (auto& [wake_one, reply] : woken) wake_one(std::move(reply));
@@ -2207,7 +2262,7 @@ void Database::find_script(uint64_t wait, std::string sha) {
       }
       found->second.session->script_looked_up = sha;
       wake = std::move(found->second.wake);
-      forget_waiter(wait);
+      forget_waiter(wait, nullptr);
     }
     // No bytes: the connection runs the command again.
     if (wake) wake(std::string());
@@ -2222,7 +2277,7 @@ void Database::subscribe_routed(uint64_t wait) {
     if (found == _waiters.end()) return;
     found->second.session->subscribe_routed = true;
     wake = std::move(found->second.wake);
-    forget_waiter(wait);
+    forget_waiter(wait, nullptr);
   }
   // No bytes: the connection runs the SUBSCRIBE again.
   if (wake) wake(std::string());
@@ -2363,7 +2418,7 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
       // This connection is answered: its wait ends before others are served.
       if (found != _waiters.end()) {
         wake = std::move(found->second.wake);
-        forget_waiter(proposal->wait, true);
+        forget_waiter(proposal->wait, &bytes, true);
       }
       if (!_waiters.empty()) serve_ready(woken);
       publish_events();
@@ -2376,7 +2431,7 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
     }
     if (!wake && _waiters.count(proposal->wait) && !(result && result->blocked && waiting)) {
       wake = std::move(_waiters.at(proposal->wait).wake);
-      forget_waiter(proposal->wait);
+      forget_waiter(proposal->wait, &bytes);
     }
   }
   for (auto& [wake_one, reply] : woken) wake_one(std::move(reply));
@@ -2711,6 +2766,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
           _current = previous;
           _confirmed.clear();
           Waiter& waiter = found->second;
+          waiter.called.error_counted = call.error_counted;
           if (call.blocked && !waiter.timed_out) {
             // Nothing to read yet: it waits on its keys from here, under the
             // lock that installed them, so no write falls between.
@@ -2730,7 +2786,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
         }
         if (!parked) {
           wake = std::move(found->second.wake);
-          forget_waiter(wait);
+          forget_waiter(wait, &bytes, true);
         }
       }
       for (auto& [wake_one, reply] : woken) wake_one(std::move(reply));
@@ -2776,7 +2832,7 @@ void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string>
           bytes = "-CLUSTERDOWN " + one_line(gathered->failure) + "\r\n";
         }
         wake = std::move(found->second.wake);
-        forget_waiter(wait);
+        forget_waiter(wait, &bytes);
       }
       if (wake) wake(std::move(bytes));
     });
@@ -2819,29 +2875,34 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
   resp::Reply reply(session.protocol);
   const size_t db = session.db;
   const auto keys = spec->find_keys ? spec->find_keys(args) : keys_of(*spec, args);
+  const auto refuse = [&](const std::string& why) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
+    reply.error(why);
+    refused_locked(args, reply.bytes());
+    out.raw(reply.bytes());
+  };
   if (_speculating) {
     // A script or an EXEC by agreement touches the keys it names, and
     // nothing else (ruling 36: a script declares every key it writes).
     for (const auto key : keys)
       if (!_scratch_names.count(scoped(db, key))) {
-        out.error("ERR Mimir runs a script or a transaction by agreement on the keys it names, and this command names another: '" + std::string(key) + "'");
+        refuse("ERR Mimir runs a script or a transaction by agreement on the keys it names, and this command names another: '" + std::string(key) + "'");
         return;
       }
     if (!_scratches.count(db) && has_flag(spec->flags, "write")) {
-      out.error("ERR Mimir runs a script or a transaction by agreement in the databases it names");
+      refuse("ERR Mimir runs a script or a transaction by agreement in the databases it names");
       return;
     }
   } else if (has_flag(spec->flags, "write") && !keys.empty()) {
     // A script that declared no key runs here, on this node's view: it
     // reads, and a write must be made by agreement on a declared key.
-    out.error("ERR a script that writes a key must declare it: Mimir commits the write by agreement on that key");
+    refuse("ERR a script that writes a key must declare it: Mimir commits the write by agreement on that key");
     return;
   } else if (!view_whole_locked()) {
     // Only what a majority confirmed for this run may be read here.
     bool confirmed = !reads_unnamed_keys(*spec, args);
     for (const auto key : keys) confirmed = confirmed && (key_settled_locked(key) || _confirmed.count(scoped(db, key)));
     if (!confirmed) {
-      out.error(loading_refusal_locked());
+      refuse(loading_refusal_locked());
       return;
     }
   }
@@ -2860,14 +2921,16 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
-  ran_locked(session, args, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
+  const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started);
+  // Inside a transaction or a script MIGRATE cannot wait for its target: on
+  // Mimir it would hold every other client meanwhile.
+  if (call.migrate) reply.error("ERR MIGRATE cannot run inside a transaction or a script on Mimir");
+  ran_locked(session, args, time, reply.bytes(), call.error_counted);
   // Each command's events go out as it ends, inside a transaction or a script
   // as outside, as Valkey sends them.
   publish_events();
-  // Inside a transaction or a script MIGRATE cannot wait for its target: on
-  // Mimir it would hold every other client meanwhile.
   if (call.migrate) {
-    out.error("ERR MIGRATE cannot run inside a transaction or a script on Mimir");
+    out.raw(reply.bytes());
     return;
   }
   // Inside a transaction a blocking command does not wait.
@@ -2990,27 +3053,24 @@ void Database::forget(Session& session) {
       gone.push_back(id);
     }
   }
-  for (const uint64_t id : gone) forget_waiter(id);
+  for (const uint64_t id : gone) forget_waiter(id, nullptr);
 }
 
-void Database::forget_waiter(uint64_t id, bool committed) {
+void Database::forget_waiter(uint64_t id, const std::string* reply, bool stands) {
   auto found = _waiters.find(id);
   if (found == _waiters.end()) return;
-  if (found->second.timed && found->second.session) {
+  if (reply && found->second.timed && found->second.session) {
     // What its handler called ended first, as it is told first; a run that
     // did not commit called nothing that happened.
-    if (committed) {
-      for (const auto& [name, counted] : found->second.called.latency) {
-        auto& histogram = _latency[name];
-        histogram.calls += counted.calls;
-        for (size_t step = 0; step < latency_steps; ++step) histogram.steps[step] += counted.steps[step];
-      }
+    if (stands) {
+      for (const auto& [name, counted] : found->second.called.latency) _latency[name].merge(counted);
+      _stats.merge(found->second.called.stats);
       const auto length = _config.find("slowlog-max-len");
       const auto max_len = length == _config.end() ? std::nullopt : parse_integer(length->second);
       if (max_len && *max_len > 0)
         for (auto& entry : found->second.called.slow) _slow.add(std::move(entry), static_cast<size_t>(*max_len));
     }
-    ran_locked(*found->second.session, found->second.args, found->second.ran);
+    ran_locked(*found->second.session, found->second.args, found->second.ran, *reply, stands && found->second.called.error_counted);
   }
   for (const auto& key : found->second.keys) {
     auto queue = _waiting_on.find(key);
@@ -3067,10 +3127,11 @@ void Database::serve_ready(Woken& woken) {
         add_run_locked(id, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
         // Not served from this key (another type now): the next key's turn.
         if (call.blocked) break;
-        woken.emplace_back(std::move(waiter.wake), reply.take());
+        const std::string bytes = reply.take();
+        woken.emplace_back(std::move(waiter.wake), bytes);
         const std::vector<std::string> served_args = waiter.args;
         const Session* served = waiter.session;
-        forget_waiter(id);
+        forget_waiter(id, &bytes);
         touch(*spec, served_args, db, served);
       }
     }
@@ -3081,6 +3142,11 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
   resp::Reply reply(session.protocol);
   if (outcome.unreachable) {
     reply.error("IOERR error or timeout writing to target instance");
+    {
+      dannan::contract::Lock lock(_mutex);
+      _stats.failed("migrate");
+      _stats.error(reply.bytes());
+    }
     done(reply.take());
     return;
   }
@@ -3155,6 +3221,11 @@ void Database::finish_migrate(Session& session, const MigrateJob& job, const Mig
       reply.simple("OK");
     }
     std::string bytes = reply.take();
+    // Its call was counted when it was accepted; that it failed is known now.
+    if (bytes.front() == '-') {
+      _stats.failed("migrate");
+      _stats.error(bytes);
+    }
     publish_events();
     flush_tracking_locked(&bytes);
     dannan::contract::Lock guard(gathered->mutex);
@@ -3176,8 +3247,9 @@ std::optional<std::string> Database::cancel_wait(uint64_t id) {
     return std::nullopt;
   }
   // A command CLIENT PAUSE held has no reply yet: no bytes, to be run again.
-  std::string bytes = found->second.postponed ? std::string() : timeout_reply(found->second.session->protocol, found->second.null_bulk);
-  forget_waiter(id);
+  const bool postponed = found->second.postponed;
+  std::string bytes = postponed ? std::string() : timeout_reply(found->second.session->protocol, found->second.null_bulk);
+  forget_waiter(id, postponed ? nullptr : &bytes);
   return bytes;
 }
 

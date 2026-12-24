@@ -8,6 +8,7 @@
 // The connection and server commands, as Valkey 8 documents them.
 
 #include <algorithm>
+#include <iomanip>
 #include <sstream>
 
 #include "mimir/command/args.h"
@@ -670,13 +671,15 @@ void command(Call& call) {
 
 void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   const DatabaseSettings& settings = call.database.settings();
-  // The sections asked for: none or "default" or "all" or "everything" is
-  // every section Mimir keeps; names are case-insensitive.
+  // The sections asked for: "all" or "everything" is every section Mimir
+  // keeps; none or "default" leaves out each command's counters and latencies,
+  // as Valkey does. Names are case-insensitive.
   std::vector<std::string> asked;
   for (size_t i = 1; i < call.args.size(); ++i) asked.push_back(lower(call.args[i]));
-  const bool every =
-      asked.empty() || std::any_of(asked.begin(), asked.end(), [](const std::string& s) { return s == "default" || s == "all" || s == "everything"; });
-  const auto wanted = [&](std::string_view section) { return every || std::find(asked.begin(), asked.end(), section) != asked.end(); };
+  const auto named = [&](std::string_view section) { return std::find(asked.begin(), asked.end(), section) != asked.end(); };
+  const bool everything = named("all") || named("everything");
+  const bool usual = everything || asked.empty() || named("default");
+  const auto wanted = [&](std::string_view section) { return usual || named(section); };
   const uint64_t now = call.keys.now_ms();
   const uint64_t uptime = (now - std::min(now, call.database.started_ms())) / 1000;
   std::ostringstream text;
@@ -734,13 +737,37 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   if (wanted("stats")) {
     section("Stats");
     const auto batched = call.database.batched();
-    text << "mimir_batched_changes:" << batched.changes << "\r\n"
+    const CommandStats& stats = call.database.stats_locked();
+    text << "total_commands_processed:" << stats.calls() << "\r\n"
+         << "unexpected_error_replies:0\r\n"
+         << "total_error_replies:" << stats.error_replies() << "\r\n"
+         << "mimir_batched_changes:" << batched.changes << "\r\n"
          << "mimir_batched_writes:" << batched.writes << "\r\n";
   }
   if (wanted("replication")) {
     section("Replication");
     text << "role:master\r\n"
          << "connected_slaves:0\r\n";
+  }
+  if (everything || named("commandstats")) {
+    section("Commandstats");
+    for (const auto& [name, line] : call.database.stats_locked().commands()) {
+      const double each = line.calls ? static_cast<double>(line.usec) / static_cast<double>(line.calls) : 0;
+      text << "cmdstat_" << name << ":calls=" << line.calls << ",usec=" << line.usec << ",usec_per_call=" << std::fixed << std::setprecision(2) << each
+           << ",rejected_calls=" << line.rejected << ",failed_calls=" << line.failed << "\r\n";
+    }
+  }
+  if (wanted("errorstats")) {
+    section("Errorstats");
+    for (const auto& [name, count] : call.database.stats_locked().errors()) text << "errorstat_" << name << ":count=" << count << "\r\n";
+  }
+  if (everything || named("latencystats")) {
+    section("Latencystats");
+    for (const auto& [name, histogram] : call.database.latency_locked()) {
+      const auto usec = [&](double percent) { return static_cast<double>(histogram.percentile(percent)) / 1000; };
+      text << "latency_percentiles_usec_" << name << std::fixed << std::setprecision(3) << ":p50=" << usec(50) << ",p99=" << usec(99) << ",p99.9=" << usec(99.9)
+           << "\r\n";
+    }
   }
   if (wanted("keyspace")) {
     section("Keyspace");
