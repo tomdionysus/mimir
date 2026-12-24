@@ -2,6 +2,31 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: a restarted node fills its view by a majority read (6c item 2)
+
+feature/durable-store, 3946b62, pushed. A node whose DurableStore kept
+its state is ready() at once; before this, nothing filled its view, which
+then read as whole and empty (a plain GET answered nil for a key that
+exists, DBSIZE 0). Agreements::recover now takes that node too: every
+shard is unsure until its names (the store's own and those of enough
+peers to meet every majority the node was not in) have been read at a
+majority by Agreement::read, in batches of up to 256 names, and what the
+read decided is in the view. Nothing is installed in the store (catch_up
+would write over an accept taken since). The simulated host calls recover
+for every node that started before.
+
+- Red: 6b's suite run on a build server, the three new ClusterDurable
+  tests failing against the old fill (582 ran, 544 passed, 35 skipped, 3
+  failed).
+- Green, run once, two cores: format exit 0 (no change to the three
+  files); mimir_tests 582 ran, 547 passed, 35 skipped, none failed, 13
+  disabled. The three: ANodeThatRestartsWithItsStoreAnswersPlainReadsFromIt,
+  PlainReadsFindEveryKeyAfterARestartOfTheWholeCluster,
+  ANodeThatMissedWritesWhileDownAnswersWithThemAfterItsRestart.
+- Not run: the client tests and the differential (the node's root is
+  unchanged by this commit; they run with items 3 and 4), sanitizers
+  (before the squash).
+
 ## 2026-12-24: a node that keeps state needs key custody (6b)
 
 feature/durable-store, b1ebe79.

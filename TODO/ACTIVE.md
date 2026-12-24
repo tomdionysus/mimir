@@ -8,14 +8,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 01:42Z. 6b landed (b1ebe79). **Running:**
-6c item 2's format and suite on node-c, cpus 2 and 3, on the claim
-named "durable" (granted 01:42Z, until 02:42Z; background task
-bz9rhan7k of the session that started it; log d16/S6c.log). When it
-ends: release the claim at once, read the log, copy the three
-formatted files back, commit item 2.
-Next in order: 6c item 2's commit; 6c item 4's red run, then item 3
-(the root, written) and the green run, then their docs;
+State at 2026-12-24, 01:46Z. 6b landed (b1ebe79) and 6c item 2,
+the fill (3946b62; COMPLETED). **Waiting for cores:** 6c items 4 and
+3 on node-c, the wait named "durable34" (two cores, node-c only, 60
+minutes; background task bc6by8urb of the session that queued it; a
+new session checks waits_list and queues its own if none is there).
+Items 4 and 3 and run6c34.sh are synced to node-c, the committed
+root kept as d16/r6c/old.cpp. When granted: pick two cpus nothing is
+pinned to, `ssh node-c sh /root/mimir-work/d16/run6c34.sh <cpus>` in
+the background, release the claim when it ends, read d16/S6c34.log.
+Then: copy formatted files back, commit items 4 and 3, their docs,
+INFO persistence showing the store;
 the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
 <cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
@@ -187,20 +190,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 - **In hand: 6c, the durable store in the node,** on
   feature/durable-store, built on node-c's d16 (the only server with
   the Dannan and Dagda installs; dev16-client.sh, dev16-run.sh and
-  dev16-diff.sh are there). Item 2, the fill: its red run was 6b's
-  suite run (the three new ClusterDurable tests failed, 582 ran);
-  agreements.h, agreements.cpp and sim_cluster.h are synced to
-  d16/src and run6c.sh to d16; the wait named "durable" (two cores,
-  node-c only, 60 minutes) was queued at 01:20Z on 2026-12-24. When
-  it is granted: `ssh node-c sh /root/mimir-work/d16/run6c.sh <cpus>`
-  in the background, release the claim when it ends, read
-  d16/S6c.log (expected: 582 ran, 547 passed, 35 skipped, none
-  failed), copy the formatted three files back, commit with
-  cluster_durable_test.cpp ONLY those four paths. Then items 3 and
-  4 below (written meanwhile in the worktree; synced to node-c only
-  after item 2's run has ended, so the run's tree is what was synced
-  at 01:20Z). Items 4 and 3 as they stand (written by 01:25Z,
-  uncommitted, not synced, never compiled):
+  dev16-diff.sh are there). Item 2, the fill, landed 2026-12-24
+  (3946b62, COMPLETED). Items 4 and 3 as they stand (written and
+  synced to node-c at 01:45Z, uncommitted, never compiled):
   - Item 4: cluster.h has a public restart(i) (start(i) again on the
     node's own state, ports and id) and wait_ready(i) moved to public;
     the client CMakeLists.txt builds node_restart_test.cpp.
