@@ -2,6 +2,19 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: a waiting BLMOVE answers its destination's type error
+
+feature/admin-api 27d7062. A parked BLMOVE or BRPOPLPUSH whose source is
+pushed to while its destination holds another type never answered; Valkey
+8.1.1 answers WRONGTYPE. A woken command run by agreement that answered
+-WRONGTYPE always stayed blocked: right for an awaited key of another
+type, wrong for the destination. It now ends with the error when its
+source is a list, which keeps its element.
+
+- Seen red by the counters' ABlockingCommandCountsWhenItEnds; its own test
+  is CommandBlocking.AMoveOntoAnotherTypeEndsTheWaitWithItsError.
+- CommandBlocking once: 13 of 13. The whole suite runs with the counters.
+
 ## 2026-12-24: the slow log, and a command's own run time (admin step 0)
 
 feature/admin-api. SLOWLOG and COMMANDLOG slow keep real entries, per

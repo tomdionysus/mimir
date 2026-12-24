@@ -29,22 +29,9 @@ processes. In order:
    the only machine with d16; rsync mimir/ to adm/src first); the full
    suite once; CHANGELOG; commit and push. Then the order under "Next
    for step 0".
-   **Found by the red run, not the counters':** a parked BLMOVE or
-   BRPOPLPUSH whose source is pushed to while its destination holds
-   another type never answered; Valkey 8.1.1 answers WRONGTYPE. Cause: a
-   woken command run by agreement that answered -WRONGTYPE always stayed
-   blocked, right for an awaited key of another type, wrong for the
-   destination (the path without agreement already told them apart).
-   Written, uncommitted, its run (CommandBlocking.* once, node-c, log
-   d16/Sadm-stats.log) started 2026-12-24; build/admin/blmove.patch is
-   that commit alone, to keep it apart from the counters' edits to the
-   same file: the fix in database.cpp (where
-   `proposal.woken` is read), its test
-   CommandBlocking.AMoveOntoAnotherTypeEndsTheWaitWithItsError, and its
-   CHANGELOG line. The counters' test ABlockingCommandCountsWhenItEnds
-   saw the fault red. It goes in as its own commit, ahead of the
-   counters'; add `CommandBlocking.*` to the filter of the green run,
-   and command_blocking_test.cpp to test-stats.sh's format list.
+   Its red run also found the parked BLMOVE that never answered: mended
+   by itself in 27d7062 (COMPLETED). `CommandBlocking.*` joins the green
+   run's filter.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
