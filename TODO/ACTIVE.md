@@ -1081,8 +1081,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   fail; nothing else); (4) the mend in database.cpp and the
   handlers; (5) the gate once. Not yet covered by a test: a
   retried speculation counting a script's inner commands twice
-  (needs two proposers on one key; look in
-  command_agreement_test.cpp for a fixture). What was read,
+  was not covered; it now is, see "Written after the staging"
+  below. What was read,
   not to be read again: a command that runs whole in execute_one
   ends at LatencyRun's destructor (database.cpp about 1010, which
   dies before the lock and before AfterUnlock proposes); every
@@ -1106,6 +1106,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/admin/run.sh) is the whole run, `sh run.sh <cpus>`, its
   log d16/Sadm.log and the suite's d16/Sadm-suite.log. Steps (1)
   and (2) below are done.
+  **Written after the staging, 2026-12-24 00:05Z, not yet synced:**
+  the retried-run test, CommandAgreement.
+  ARunMadeAgainCountsWhatItCalledOnce in
+  command_agreement_test.cpp, with a new fixture mode
+  `Registers::drop_next` (a change reported unknown and not kept,
+  so the retry runs the handler again on the record as it was).
+  It runs an EVAL calling INCR once through one dropped try and
+  expects LATENCY HISTOGRAM to count incr once and eval once. To
+  check before the run: that AgreementBed runs EVAL, the reply's
+  exact head, and that an unknown outcome is retried by running
+  the change again. Then sync the file, add
+  `CommandAgreement.ARunMadeAgain*` to run.sh's red filter (red
+  on the old code: incr counted twice) and sync run.sh.
   **Written, 2026-12-23 23:55Z, uncompiled, in build/wt-admin
   only:** the whole mend and the slow log. database.h and
   database.cpp: LatencyRun, ran_locked (the histogram and the
@@ -1134,9 +1147,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   CommandLog tests, LatencyHistogramAsValkeysTracking,
   LatencyCountsAWritesRunInItsAgreement and the two SlowLog
   tests); then the real command_log.cpp and the three mend files
-  copied in and touched, and the whole suite once (expected 587
-  run: 6a's 579 and eight new, five CommandLog and three
-  CommandServer; 35 skipped, none failed). (2) Sync
+  copied in and touched, and the whole suite once (expected 588
+  run: 6a's 579 and nine new, five CommandLog, three
+  CommandServer and one CommandAgreement; 35 skipped, none
+  failed). (2) Sync
   to node-c: the test files, both CMakeLists and command_log.*
   into adm/src; database.h, database.cpp, server_commands.cpp,
   the real command_log.cpp and the stub into adm/mend, never into
