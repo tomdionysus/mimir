@@ -2,6 +2,19 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: INFO's TLS groups, the admin settings, the info route (feature/admin-api e4df010, 26f2cb0, f15a24d)
+
+- `INFO clients` has `mimir_tls_groups`, the open TLS connections by key
+  exchange group.
+- The admin API's settings are read and checked; `GET /api/v1/info` answers
+  INFO as JSON through `Database::info`. Neither is served yet: the listener
+  comes next.
+- Red, without the code: 18 of 18 new suite tests failed as meant, and the
+  client tests failed as meant. Green, once, on the three together: the
+  suite 623 passed, 0 failed, 35 skipped (the differential tests); the client
+  tests 23 of 23. The three commits were not built one by one.
+- Not run: the differential gate, sanitizers (owed once on the whole branch).
+
 ## 2026-12-24: the TLS port post-quantum by default (feature/admin-api 60a8262)
 
 - On this branch's Dannan pin a node given `tls.port` could not start: the

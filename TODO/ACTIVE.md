@@ -136,26 +136,18 @@ processes. In order:
       proved by one run, build/native/admin-run.sh (snapshots admin-red, with
       the routes, the root's wiring, the stream settings and the two
       later-change checks taken out, and admin-green), so that the suite is
-      built and run once for the five. Not started: it follows the run under
-      c, on the same tree on the server. Their commits stay apart (listen-e
-      and listen-green show the earlier states).
+      built and run once for the five. Running in the background on two
+      cores. When it passes, commit from admin-green through the index
+      (`git --work-tree=<snapshot> add`), one commit a part; listen-e and
+      listen-green show the earlier states.
       The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
       progress exist only there.
-   c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
-      server.cpp, info.cpp, database's tests, tls_test.cpp's
-      InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
-      build/native/next-run.sh is running in the background (two cores,
-      node-c): it runs c and b's new tests red from build/native/next-red,
-      then next-green with every client test and the suite once, and pulls the
-      formatted files back into next-green. When it passes: copy them into
-      build/wt-admin (layout only may differ), then commit three times, by
-      explicit paths and split hunks (the CMakeLists and tls_test.cpp hold
-      the listener's too): the group in INFO; the admin settings; the info route
-      with Database::info and the bed. Push both remotes.
+   c. Landed 2026-12-24 (COMPLETED): the negotiated group in INFO, the admin
+      settings and the info route.
    d. libhiredis-dev is on node-a, node-c and node-d; node-b is unchecked:
-      next-run.sh installs it if it runs there, else with one core claimed,
+      install it there with one core claimed,
       and the coordinating session is told the version.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
