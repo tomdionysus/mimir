@@ -2,6 +2,23 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: INFO and CLIENT INFO as values, on the first native build (admin step 0)
+
+feature/admin-api 17c1ebf.
+
+- What INFO and CLIENT INFO answer is gathered as named figures and rendered
+  as Valkey's text after, for the admin API to read without parsing text. The
+  text is unchanged: two tests hold the whole of it.
+- Red, on the old code and a stub: 6 ran, the two whole-text tests passed and
+  the other four failed, as meant.
+- The first green build stopped on GCC 14's maybe-uninitialized warning over a
+  moved Info::Value; each figure is now made in place.
+- The whole suite, once, built on the server itself with no container: 626
+  ran, 591 passed, 0 failed, 35 skipped (Differential), 13 disabled: the 585
+  before and six new tests.
+- Not run: the client tests, the differential gate, sanitizers (owed once on
+  the whole branch).
+
 ## 2026-12-24: secret arguments marked, and RANDOMKEY past expired keys (admin step 0)
 
 feature/admin-api 99f7efc and 9708741, one gate for the two.

@@ -61,39 +61,26 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 9708741 pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 17c1ebf pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand, build/wt-admin, uncommitted; its green job is queued.**
-      The INFO and CLIENT LIST models (item 3 under "Next for step 0"),
-      written and wired on feature/admin-api, uncommitted:
-      mimir/command/info.h and info.cpp, connection.cpp calling them, and
-      command_info_test.cpp. Two of its six tests hold the whole text of INFO
-      everything and of CLIENT INFO, and must pass on the old code and the
-      new; the other four test the values and fail on a stub. The red run
-      was right on node-a (2 passed, 4 failed as meant, 2026-12-24,
-      N-info-red.log). The green build stopped there on GCC 14's
-      maybe-uninitialized warning over a moved Info::Value; each figure is
-      now made in place, not yet compiled. The job is
-      build/native/any-green.sh (two cores on any server, the whole suite
-      once, 591 expected to pass, the formatted files pulled back; log
-      N-info-green.log in
-      /root/mimir-work/native). JSON is rendered with the admin `info` route,
-      its first consumer, by Dannan's json.
-      This build is the first **native** one (no container), cold once, on
-      any server; the mimir-dev image stays as the way back until it passes.
+   a. The INFO and CLIENT INFO models are done (17c1ebf, COMPLETED); their
+      JSON is rendered with the admin `info` route, its first consumer, by
+      Dannan's json. The native build passed, so builds no longer need the
+      mimir-dev image: build/native/any-green.sh is the pattern (two cores on
+      any server; /root/mimir-work/native there is warm on node-d).
+      **In hand: COMMANDLOG's large-request and large-reply.** First,
       valkey-server 8.1.1 goes on node-b, then node-a, by
       build/native/valkey-install.sh <name>:<address> (one core, waits for
       that server only; the service is masked while it installs, then left
-      disabled, as on node-c and node-d; the board's note is posted). Neither
-      is queued: a session has one place in line, and the green job has it.
-      Queue both in one command when that job ends, then tell the
+      disabled, as on node-c and node-d; the board's note is posted). Both
+      are queued in one background command, node-b first; a session has one
+      place in line, so queue nothing else until it ends. Then tell the
       coordinating session.
       The same script runs build/native/commandlog-probe.py on Valkey once,
       after the first install; its answer is build/native/commandlog-probe.out.
-      **After that, COMMANDLOG's large-request and large-reply**, tests from
-      the probe first. Where it goes, by reading: Database::ran_locked is the
+      Then the tests, from the probe, then the code. Where it goes, by reading: Database::ran_locked is the
       one place a run is recorded, and today it keeps the slow log only; it
       has the reply but not the request's bytes on the wire, which are not
       kept anywhere (the parser drops them; an inline command's differ from
