@@ -149,6 +149,16 @@ struct Agreements::Recovery {
   std::vector<agree::Name> names;
   // The shards whose view has been filled from this node's store.
   size_t filled = 0;
+  // The store kept its state: nothing is installed in it, and the view is
+  // filled from what a majority holds. Of the shard's names, how many are
+  // read, how many a round reads, and those whose decided record did not
+  // decode; and the set that serves the shard, once a read was refused
+  // naming it.
+  bool kept = false;
+  size_t read = 0;
+  size_t batch = fill_batch;
+  std::vector<agree::Name> refused;
+  std::optional<agree::ReplicaSet> serving;
   // The stored names whose records did not decode, by shard, until each is
   // repaired, and when the repair began.
   std::map<agree::Slot, std::vector<agree::Name>> damaged;
@@ -162,6 +172,21 @@ void Agreements::recover(std::function<void()> done) {
   const auto& genesis = _space.context().agreement().table().genesis.nodes;
   for (const auto& node : genesis)
     if (node != self) recovery->peers.push_back(node);
+  if (_space.store().ready()) {
+    recovery->kept = true;
+    // A commit this node is not in is on a majority of the others: all of
+    // them but one fewer than a majority meet it (one of two others, of three).
+    const size_t majority = genesis.size() / 2 + 1;
+    recovery->enough = recovery->peers.size() >= majority ? recovery->peers.size() - majority + 1 : 0;
+    {
+      dannan::contract::Lock lock(_unsure_mutex);
+      for (uint32_t shard = 0; shard < _space.shards(); ++shard) _unsure.insert(shard);
+    }
+    _space.context().time().after(std::chrono::milliseconds(0), [this, open = _open, recovery] {
+      if (*open) recover_shard(recovery);
+    });
+    return;
+  }
   if (recovery->peers.empty()) return finish_recovery(recovery);
   // Of n nodes a majority is n/2 + 1; with this node in it, any n - n/2 of the
   // others include one more of it.
@@ -176,7 +201,79 @@ void Agreements::recover_shard(std::shared_ptr<Recovery> recovery) {
   recovery->answered = 0;
   recovery->after.reset();
   recovery->names.clear();
+  if (recovery->kept) return own_names(std::move(recovery));
   gather_names(std::move(recovery));
+}
+
+void Agreements::own_names(std::shared_ptr<Recovery> recovery) {
+  recovery->read = 0;
+  recovery->refused.clear();
+  recovery->serving.reset();
+  const auto shard = static_cast<agree::Slot>(recovery->shard);
+  _space.store().load(shard, {}, true, false, [this, open = _open, recovery](agree::Held held) {
+    if (!*open) return;
+    recovery->names = std::move(held.names);
+    gather_names(recovery);
+  });
+}
+
+void Agreements::read_batch(std::shared_ptr<Recovery> recovery) {
+  const auto shard = static_cast<agree::Slot>(recovery->shard);
+  if (recovery->read >= recovery->names.size()) {
+    if (recovery->refused.empty()) {
+      dannan::contract::Lock lock(_unsure_mutex);
+      _unsure.erase(shard);
+      _repair_failed.erase(shard);
+    } else {
+      _damaged_records += recovery->refused.size();
+      {
+        dannan::contract::Lock lock(_unsure_mutex);
+        _repair_failed.insert(shard);
+      }
+      _log.error("shard " + std::to_string(shard) + ": " + std::to_string(recovery->refused.size()) +
+                 " record(s) a majority holds did not decode and were left out of the view; its keys are read from a majority, and a read of the whole "
+                 "keyspace answers LOADING");
+    }
+    ++recovery->shard;
+    return recover_shard(std::move(recovery));
+  }
+  const size_t count = std::min(recovery->batch, recovery->names.size() - recovery->read);
+  const auto from = recovery->names.begin() + static_cast<std::ptrdiff_t>(recovery->read);
+  std::vector<agree::Name> names(from, from + static_cast<std::ptrdiff_t>(count));
+  const auto set = recovery->serving ? *recovery->serving : _registers.serving(shard);
+  auto& context = _space.context();
+  context.agreement().read(std::string(space), shard, names, set.nodes, set.version, {}, std::chrono::seconds(10), context.time().executor(),
+                           [this, open = _open, recovery, shard, names, count](agree::Outcome outcome) {
+                             if (!*open) return;
+                             if (!outcome.committed) {
+                               if (outcome.serving) recovery->serving = *outcome.serving;
+                               // Fewer names at the next try: a round carries what its names' values
+                               // come to, and one name's value is the least a round can carry.
+                               recovery->batch = std::max<size_t>(1, count / 2);
+                               _space.context().time().after(std::chrono::seconds(1), [this, open, recovery] {
+                                 if (*open) read_batch(recovery);
+                               });
+                               return;
+                             }
+                             Committed committed;
+                             {
+                               dannan::contract::Lock lock(_hook->mutex);
+                               committed = _hook->committed;
+                             }
+                             // What the read decided, at the read's ballot: a commit after it has a
+                             // higher one, and the view keeps the newer of the two whichever comes
+                             // first. A name with no value is a key that is not there.
+                             for (size_t i = 0; i < names.size() && i < outcome.values.size(); ++i) {
+                               if (!outcome.values[i]) continue;
+                               if (const auto why = fill(shard, names[i], outcome.ballot, *outcome.values[i], committed)) {
+                                 keep_aside(shard, names[i], *outcome.values[i], *why);
+                                 recovery->refused.push_back(names[i]);
+                               }
+                             }
+                             recovery->read += count;
+                             recovery->batch = std::min(fill_batch, recovery->batch * 2);
+                             read_batch(recovery);
+                           });
 }
 
 void Agreements::retry_shard(std::shared_ptr<Recovery> recovery) {
@@ -228,6 +325,11 @@ void Agreements::read_names(std::shared_ptr<Recovery> recovery) {
   auto& names = recovery->names;
   std::sort(names.begin(), names.end(), agree::name_before);
   names.erase(std::unique(names.begin(), names.end()), names.end());
+  if (recovery->kept) {
+    // A transaction's own record is Dannan's, and no key of the view's.
+    std::erase_if(names, [](const agree::Name& name) { return agree::is_reserved(name); });
+    return read_batch(std::move(recovery));
+  }
   auto& agreement = _space.context().agreement();
   const auto& genesis = agreement.table().genesis;
   agreement.catch_up(std::string(space), recovery->shard, names, genesis.nodes, genesis.version, std::chrono::seconds(10), _space.context().time().executor(),
@@ -240,6 +342,12 @@ void Agreements::read_names(std::shared_ptr<Recovery> recovery) {
 }
 
 void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
+  // A store that kept its state never stopped voting: there is nothing to
+  // fill from it and nothing to tell it.
+  if (recovery->kept) {
+    if (recovery->done) _space.context().time().after(std::chrono::milliseconds(0), recovery->done);
+    return;
+  }
   // This node's view, a shard at a time from what its store now holds; then
   // it votes.
   if (recovery->filled >= _space.shards()) {
@@ -270,7 +378,7 @@ void Agreements::finish_recovery(const std::shared_ptr<Recovery>& recovery) {
     for (size_t i = 0; committed && i < held.names.size() && i < held.states.size(); ++i) {
       const auto& state = held.states[i];
       if (!state.value || !agree::holds_value(state)) continue;
-      if (const auto why = fill(shard, held.names[i], state, committed)) {
+      if (const auto why = fill(shard, held.names[i], state.accepted, *state.value, committed)) {
         keep_aside(shard, held.names[i], *state.value, *why);
         refused.push_back(held.names[i]);
       }
@@ -359,18 +467,19 @@ void Agreements::keep_aside(agree::Slot shard, const agree::Name& name, const ag
 // damage: its kept value goes to the view and the key is read strictly, and
 // one this build cannot read is logged, never served (the transactions
 // addendum, sections 6 and 7).
-std::optional<std::string> Agreements::fill(agree::Slot shard, const agree::Name& name, const agree::AcceptorState& state, const Committed& committed) {
+std::optional<std::string> Agreements::fill(agree::Slot shard, const agree::Name& name, const agree::Ballot& ballot, const agree::Bytes& value,
+                                            const Committed& committed) {
   if (agree::is_reserved(name)) return std::nullopt;
   const auto parsed = parse_name(name);
   if (!parsed) return "the name does not parse";
   if (parsed->second.size() > max_key) return "the key is longer than proto-max-bulk-len";
   const auto& [db, key] = *parsed;
-  const auto version = version_text(state.accepted);
-  if (agree::is_intent(*state.value)) {
+  const auto version = version_text(ballot);
+  if (agree::is_intent(value)) {
     _hook->hold(db, key, version);
     std::optional<Record> kept;
     try {
-      const auto intent = agree::decode_intent(*state.value);
+      const auto intent = agree::decode_intent(value);
       if (intent && intent->kept) {
         kept = decode(*intent->kept);
         if (!kept) _log.warn("shard " + std::to_string(shard) + ": a key's intent keeps a value that is no record; the key is read strictly");
@@ -381,7 +490,7 @@ std::optional<std::string> Agreements::fill(agree::Slot shard, const agree::Name
     if (kept && committed) committed(db, key, version, *kept);
     return std::nullopt;
   }
-  const auto record = decode(*state.value);
+  const auto record = decode(value);
   if (!record) return "the record does not decode";
   if (committed) committed(db, key, version, *record);
   return std::nullopt;
@@ -445,7 +554,7 @@ void Agreements::repair(std::shared_ptr<Recovery> recovery) {
                          for (size_t i = 0; i < held.names.size() && i < held.states.size(); ++i) {
                            const auto& state = held.states[i];
                            if (!state.value || !agree::holds_value(state)) continue;
-                           if (fill(shard, held.names[i], state, committed)) still.push_back(held.names[i]);
+                           if (fill(shard, held.names[i], state.accepted, *state.value, committed)) still.push_back(held.names[i]);
                          }
                          if (!still.empty()) {
                            recovery->damaged[shard] = std::move(still);

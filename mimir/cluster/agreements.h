@@ -51,6 +51,9 @@ inline constexpr size_t shard_names_page = 1000;
 // name: past the deadline of every proposer that may count a promise this node
 // forgot, the longest a catch-up's own read at 10 s, and a margin.
 inline constexpr std::chrono::milliseconds recovery_wait = std::chrono::seconds(12);
+// How many names a node that restarted with its store reads at a majority in
+// one round, at most, as it fills its view.
+inline constexpr size_t fill_batch = 256;
 // How long a repair of stored records that did not decode keeps this node
 // abstaining before it is said to have failed, and how often it is tried
 // again after that (0.3.0's design, section 8).
@@ -104,6 +107,21 @@ class Agreements final : public command::Agreements {
   // A repair not finished in repair_wait is said in the log and INFO, and
   // tried again each repair_wait. `done` is posted once every shard is
   // caught up and repaired.
+  //
+  // A node whose store kept its state (it is ready) forgot no promise and
+  // votes at once, with no wait. Its view is not its store's to fill: a store
+  // cannot tell a value it accepted from one that was decided, and holds
+  // nothing written while the node was down. So no key is settled, and the
+  // view is not whole, until each shard's names (this store's, and those of
+  // enough peers to meet every majority this node was not in) have been read
+  // at a majority, a strict read of several names, and what the read decided
+  // put in the view. Nothing is installed in the store (catch_up would write
+  // over an accept taken since). A decided record that does not decode
+  // leaves its shard unsure: there is no majority to repair it from. `done`
+  // is posted once every shard has been read.
+  //
+  // Called once, before any command runs, by whoever made this, for a node
+  // that started before; never for a new one, which has nothing to recover.
   void recover(std::function<void()> done);
 
  private:
@@ -112,15 +130,17 @@ class Agreements final : public command::Agreements {
   void retry_shard(std::shared_ptr<Recovery> recovery);
   void gather_names(std::shared_ptr<Recovery> recovery);
   void read_names(std::shared_ptr<Recovery> recovery);
+  void own_names(std::shared_ptr<Recovery> recovery);
+  void read_batch(std::shared_ptr<Recovery> recovery);
   void finish_recovery(const std::shared_ptr<Recovery>& recovery);
   void repair(std::shared_ptr<Recovery> recovery);
   void repair_later(std::shared_ptr<Recovery> recovery);
   void notify(size_t db, const std::string& key, const std::string& version, const cluster::Record& record);
   void keep_aside(dannan::agree::Slot shard, const dannan::agree::Name& name, const dannan::agree::Bytes& value, std::string why);
-  // One stored register into the view as it is filled: none, or why it was
-  // refused (damage).
-  std::optional<std::string> fill(dannan::agree::Slot shard, const dannan::agree::Name& name, const dannan::agree::AcceptorState& state,
-                                  const Committed& committed);
+  // One register into the view as it is filled, at the ballot it is held or
+  // was read at: none, or why it was refused (damage).
+  std::optional<std::string> fill(dannan::agree::Slot shard, const dannan::agree::Name& name, const dannan::agree::Ballot& ballot,
+                                  const dannan::agree::Bytes& value, const Committed& committed);
 
   Space& _space;
   dannan::agree::Registers& _registers;
@@ -148,7 +168,8 @@ class Agreements final : public command::Agreements {
   // Shared with every callback given to Dannan: once closed (or destroyed),
   // none touches this or its caller again.
   std::shared_ptr<std::atomic<bool>> _open = std::make_shared<std::atomic<bool>>(true);
-  // The slots whose stored records did not all decode into the view, and
+  // The slots whose stored records did not all decode into the view or, on
+  // a node that restarted with its store, are not yet read at a majority; and
   // those whose repair has not finished in its bound.
   mutable dannan::contract::Mutex _unsure_mutex;
   std::set<dannan::agree::Slot> _unsure DANNAN_GUARDED_BY(_unsure_mutex);

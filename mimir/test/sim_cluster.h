@@ -50,7 +50,8 @@ inline std::string bulk(const std::string& value) { return "$" + std::to_string(
 enum class Acceptors { memory, durable };
 
 struct Host {
-  Host(sim::World& world, dannan::Node& node, std::shared_ptr<agree::AcceptorStore> acceptors)
+  // `fresh`: the node never started before, so it has nothing to recover.
+  Host(sim::World& world, dannan::Node& node, std::shared_ptr<agree::AcceptorStore> acceptors, bool fresh)
       : clock(world, 0, 0),
         store(std::move(acceptors)),
         space(node.context(), store),
@@ -62,7 +63,7 @@ struct Host {
     settings.entropy = &entropy;
     settings.latency_tracking = false;
     database = std::make_unique<command::Database>(clock, settings);
-    if (!space.store().ready()) agreements->recover([] {});
+    if (!fresh) agreements->recover([] {});
   }
   sim::NodeClock clock;
   dannan::test::SeededEntropy entropy{1};
@@ -84,7 +85,8 @@ class Cluster {
       config.agreement_slots = shards;
     };
     nodes.host = [this](size_t i, dannan::Node& node, bool) {
-      hosts[i] = std::make_unique<Host>(world, node, acceptors_for(i, node, !_started[i]));
+      const bool fresh = !_started[i];
+      hosts[i] = std::make_unique<Host>(world, node, acceptors_for(i, node, fresh), fresh);
       _started[i] = true;
     };
   }
