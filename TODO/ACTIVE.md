@@ -70,12 +70,17 @@ processes. In order:
       (command_agreement_test.cpp), TheKeysOfACountedReadAreTracked
       (command_tracking_test.cpp). They wait for one core on node-c, where
       the warm build tree is.
-      0.2.1 (live) and 0.2.2 have the same table: there too a strict read of
-      the five is served unconfirmed. Plain reads in 0.2.1 have no
-      catching-up check for any command. No live connection was strict when
-      looked at. Told the coordinating session, which puts a patch release
-      to the maintainer if it is wanted; recommended: none if the site
-      confirms it uses no strict connection with them.
+      **Worse, by the code:** inside an EXEC that writes, or a script by
+      agreement, they run on scratch keyspaces holding only the named keys,
+      so a key nothing else names reads as missing and the reply is silently
+      wrong, on any connection. Test:
+      ACountedReadInsideAWritingExecReadsItsKeys. MEMORY USAGE's key is not
+      named either: look at it next.
+      0.2.1 (live) and 0.2.2 have the same table and the same scratch
+      keyspaces, so both faults. The coordinating session is told and puts a
+      patch release to the maintainer. Recommended: a 0.2.x patch unless the
+      site's owner says it uses none of the five in MULTI or a script.
+      Nothing is started on a patch without the maintainer's yes.
       Then a, then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
