@@ -10,8 +10,11 @@
 // What they report of a single-node Mimir is true of it: one database, no
 // replicas, nothing evicted yet.
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <set>
 #include <string>
@@ -117,6 +120,28 @@ std::optional<uint64_t> memory_value(std::string_view text) {
   return number * scale;
 }
 
+// latency-tracking-info-percentiles: numbers with one space between, kept as
+// INFO shows them, to six decimals.
+std::optional<std::string> checked_percentiles(std::string& value) {
+  std::string out;
+  for (size_t at = 0; !value.empty() && at <= value.size();) {
+    const size_t end = std::min(value.find(' ', at), value.size());
+    const std::string word = value.substr(at, end - at);
+    at = end + 1;
+    char* rest = nullptr;
+    const double percent = std::strtod(word.c_str(), &rest);
+    if (word.empty() || rest != word.c_str() + word.size() || std::isnan(percent)) return "Invalid latency-tracking-info-percentiles parameters";
+    if (percent < 0 || percent > 100) return "latency-tracking-info-percentiles parameters should sit between [0.0,100.0]";
+    std::string shown = std::to_string(percent);
+    shown.erase(shown.find_last_not_of('0') + 1);
+    if (shown.back() == '.') shown.pop_back();
+    if (!out.empty()) out += ' ';
+    out += shown;
+  }
+  value = out;
+  return std::nullopt;
+}
+
 // Valkey's checks for the numeric settings (probed), in its words: none when
 // `value` is good, made then as CONFIG GET answers it.
 std::optional<std::string> checked_setting(const std::string& name, std::string& value) {
@@ -138,6 +163,7 @@ std::optional<std::string> checked_setting(const std::string& name, std::string&
     value = std::to_string(*parsed);
     return std::nullopt;
   }
+  if (name == "latency-tracking-info-percentiles") return checked_percentiles(value);
   if (counts.count(name)) {
     const auto parsed = parse_integer(value);
     if (!parsed) return "argument couldn't be parsed into an integer";

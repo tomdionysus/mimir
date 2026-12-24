@@ -251,7 +251,8 @@ class Database {
 
     void add(uint64_t ns);
     void merge(const LatencyHistogram& other);
-    // The time `percent` of the runs took at most, as its bucket's longest.
+    // The time `percent` of the runs took at most, as its bucket's longest;
+    // at 0, the shortest run, as its bucket's least.
     uint64_t percentile(double percent) const;
   };
   const std::map<std::string, LatencyHistogram>& latency_locked() DANNAN_REQUIRES(_mutex) { return _latency; }

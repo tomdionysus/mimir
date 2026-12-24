@@ -795,7 +795,11 @@ uint64_t Database::LatencyHistogram::percentile(double percent) const {
   uint64_t seen = 0;
   for (const auto& [ns, runs] : fine) {
     seen += runs;
-    if (seen >= wanted) return ns;
+    if (seen < wanted) continue;
+    if (percent > 0) return ns;
+    // The shortest run, as the least its bucket holds.
+    const int shift = std::max(0, static_cast<int>(std::bit_width(ns)) - 8);
+    return (ns >> shift) << shift;
   }
   return 0;
 }

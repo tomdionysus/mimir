@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #include "mimir/command/args.h"
 #include "mimir/command/database.h"
@@ -763,10 +765,17 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   }
   if (everything || named("latencystats")) {
     section("Latencystats");
+    std::vector<std::string> percents;
+    std::istringstream setting(call.database.config_locked()["latency-tracking-info-percentiles"]);
+    for (std::string percent; setting >> percent;) percents.push_back(percent);
     for (const auto& [name, histogram] : call.database.latency_locked()) {
-      const auto usec = [&](double percent) { return static_cast<double>(histogram.percentile(percent)) / 1000; };
-      text << "latency_percentiles_usec_" << name << std::fixed << std::setprecision(3) << ":p50=" << usec(50) << ",p99=" << usec(99) << ",p99.9=" << usec(99.9)
-           << "\r\n";
+      text << "latency_percentiles_usec_" << name << std::fixed << std::setprecision(3);
+      char before = ':';
+      for (const std::string& percent : percents) {
+        text << before << 'p' << percent << '=' << static_cast<double>(histogram.percentile(std::stod(percent))) / 1000;
+        before = ',';
+      }
+      text << (percents.empty() ? ":\r\n" : "\r\n");
     }
   }
   if (wanted("keyspace")) {

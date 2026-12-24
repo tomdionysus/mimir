@@ -65,8 +65,9 @@ Fixed:
   and the password (and user) of `MIGRATE`, as `SLOWLOG` does.
 - `INFO` had no `commandstats`, `errorstats` or `latencystats`, and its stats section none
   of the command counters. It now counts each command's calls, time, refusals and failures,
-  the error replies by name, and each command's latency at the 50th, 99th and 99.9th
-  percentile, with `total_commands_processed` and `total_error_replies`. The counts are this
+  the error replies by name, and each command's latency at the percentiles that
+  `CONFIG SET latency-tracking-info-percentiles` names (the 50th, 99th and 99.9th unless
+  set), with `total_commands_processed` and `total_error_replies`. The counts are this
   node's own, kept in memory and cleared by `CONFIG RESETSTAT` or a restart. As in Valkey,
   `INFO` with no argument shows `errorstats` only: ask for the other two by name, or with
   `INFO all`.

@@ -12,9 +12,12 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <set>
+#include <string>
+#include <vector>
 
 #include "dannan/contract/time_source.h"
 #include "mimir/test/fixtures/bed.h"
@@ -318,6 +321,50 @@ TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   quiet.run({"PING"});
   EXPECT_EQ(quiet.run({"CONFIG", "GET", "latency-tracking"}), array({bulk("latency-tracking"), bulk("no")}));
   EXPECT_EQ(quiet.run({"LATENCY", "HISTOGRAM", "ping"}), array({}));
+}
+
+// latency-tracking-info-percentiles, as Valkey 8.1.1 takes it (probed): any
+// numbers from 0 to 100 with one space between, kept in the order given and
+// repeats too, to six decimals; none at all is allowed. INFO's latencystats
+// shows those, p0 as the shortest time its bucket holds.
+TEST(CommandServer, LatencyPercentilesAreSet) {
+  TickingTime ticks(std::chrono::microseconds(3));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  Bed bed(settings);
+  const std::string name = "latency-tracking-info-percentiles";
+  bed.run({"SET", "k", "v"});
+  const auto shown = [&] {
+    const std::string info = bed.run({"INFO", "latencystats"});
+    const std::string field = "latency_percentiles_usec_set:";
+    const size_t at = info.find(field);
+    if (at == std::string::npos) return info;
+    return info.substr(at + field.size(), info.find("\r\n", at) - at - field.size());
+  };
+  const auto kept = [&](const std::string& value) { return bed.run({"CONFIG", "GET", name}) == array({bulk(name), bulk(value)}); };
+  const std::vector<std::array<std::string, 3>> good = {
+      {"50 99", "50 99", "p50=6.015,p99=6.015"},
+      {"99 50", "99 50", "p99=6.015,p50=6.015"},
+      {"50 50", "50 50", "p50=6.015,p50=6.015"},
+      {"0", "0", "p0=5.984"},
+      {"100", "100", "p100=6.015"},
+      {"50.5", "50.5", "p50.5=6.015"},
+      {"99.999", "99.999", "p99.999=6.015"},
+      {"50.12345678", "50.123457", "p50.123457=6.015"},
+      {"", "", ""},
+  };
+  for (const auto& [given, value, line] : good) {
+    EXPECT_EQ(bed.run({"CONFIG", "SET", name, given}), ok()) << given;
+    EXPECT_TRUE(kept(value)) << given;
+    EXPECT_EQ(shown(), line) << given;
+  }
+  bed.run({"CONFIG", "SET", name, "75"});
+  const std::string failed = "ERR CONFIG SET failed (possibly related to argument '" + name + "') - ";
+  for (const std::string outside : {"100.1", "-1", "50 101"})
+    EXPECT_EQ(bed.run({"CONFIG", "SET", name, outside}), error(failed + name + " parameters should sit between [0.0,100.0]")) << outside;
+  for (const std::string bad : {"abc", "50,99", "  10   20 ", "nan"})
+    EXPECT_EQ(bed.run({"CONFIG", "SET", name, bad}), error(failed + "Invalid " + name + " parameters")) << bad;
+  EXPECT_TRUE(kept("75"));
 }
 
 // A write's handler runs in its agreement, after the command is accepted, and
