@@ -18,6 +18,7 @@ add_library(mimir STATIC
   command/acl_commands.cpp
   command/args.cpp
   command/bitmaps.cpp
+  command/command_log.cpp
   command/connection.cpp
   command/database.cpp
   command/generic.cpp

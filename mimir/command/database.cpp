@@ -346,15 +346,24 @@ std::string one_line(std::string text) {
   return text;
 }
 
-// One command's run, recorded for LATENCY HISTOGRAM as it ends, under the
-// database's lock (declared after the lock is taken, so it ends first).
+// One command's accept, timed as it ends, under the database's lock (declared
+// after the lock is taken, so it ends first). A command answered here is told
+// whole; one that waits (for its agreement, a majority's read or its keys)
+// has the time kept with its wait, and is told when that ends.
 struct LatencyRun {
   Database& database;
-  std::string name;
+  const Session& session;
+  const std::vector<std::string>& args;
+  const Executed& executed;
   dannan::contract::TimePoint started;
   bool counted = true;
   ~LatencyRun() DANNAN_NO_THREAD_SAFETY_ANALYSIS {
-    if (counted) database.record_latency_locked(name, started);
+    if (!counted) return;
+    const auto time = std::chrono::duration_cast<std::chrono::nanoseconds>(database.latency_now() - started);
+    if (executed.wait && !executed.postponed)
+      database.add_run_locked(*executed.wait, time);
+    else
+      database.ran_locked(session, args, time);
   }
 };
 
@@ -430,6 +439,13 @@ Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings set
              {"busy-reply-threshold", "5000"},
              {"slowlog-log-slower-than", "10000"},
              {"slowlog-max-len", "128"},
+             // Valkey 8.1's names for the same two, and its two other logs'.
+             {"commandlog-execution-slower-than", "10000"},
+             {"commandlog-slow-execution-max-len", "128"},
+             {"commandlog-request-larger-than", "1048576"},
+             {"commandlog-large-request-max-len", "128"},
+             {"commandlog-reply-larger-than", "1048576"},
+             {"commandlog-large-reply-max-len", "128"},
              {"latency-tracking", _settings.latency_tracking ? "yes" : "no"},
              {"latency-tracking-info-percentiles", "50 99 99.9"},
              // Mimir's own: how many damaged stored records are kept aside for
@@ -450,19 +466,6 @@ Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings set
     throw std::invalid_argument("notify keyspace events: not Valkey's letters: " + _settings.notify_keyspace_events);
   _settings.agreements->on_committed(
       [this](size_t db, const std::string& key, const std::string& version, const cluster::Record& record) { install_committed(db, key, version, record); });
-}
-
-void Database::record_latency_locked(const std::string& name, dannan::contract::TimePoint started) {
-  const auto tracking = _config.find("latency-tracking");
-  if (tracking == _config.end() || tracking->second != "yes") return;
-  const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started).count();
-  // Valkey's bounds: a run is at least 1,024 ns and at most a second.
-  const uint64_t ns = static_cast<uint64_t>(std::clamp<int64_t>(elapsed, 1024, 1'000'000'000));
-  size_t step = 0;
-  while (step + 1 < latency_steps && ns > latency_step_ns(step)) ++step;
-  auto& histogram = _latency[name];
-  ++histogram.calls;
-  ++histogram.steps[step];
 }
 
 void Database::welcome_locked(Session& session) {
@@ -740,18 +743,76 @@ void quote_into(std::string& out, std::string_view arg) {
   out += '"';
 }
 
-// Whether argument `i` of `args` is a secret MONITOR must not show.
+// Whether argument `i` of `args` is a secret that MONITOR and the command
+// logs must not show.
 bool redacted(const std::vector<std::string>& args, size_t i) {
   if (iequals(args[0], "auth")) return i >= 1;
-  if (iequals(args[0], "acl")) return args.size() > 1 && iequals(args[1], "setuser") && i >= 3;
+  // Valkey hides everything after these three, the user's name too (probed).
+  if (iequals(args[0], "acl")) return args.size() > 1 && i >= 2 && (iequals(args[1], "setuser") || iequals(args[1], "getuser") || iequals(args[1], "deluser"));
   if (iequals(args[0], "hello")) {
     for (size_t j = 2; j + 2 < args.size(); ++j)
       if (iequals(args[j], "AUTH") && (i == j + 1 || i == j + 2)) return true;
+  }
+  if (iequals(args[0], "migrate")) {
+    // Its options follow the timeout; what follows KEYS are keys.
+    for (size_t j = 6; j < args.size() && !iequals(args[j], "keys"); ++j) {
+      if (iequals(args[j], "auth")) {
+        if (i == j + 1) return true;
+        ++j;
+      } else if (iequals(args[j], "auth2")) {
+        if (i == j + 1 || i == j + 2) return true;
+        j += 2;
+      }
+    }
   }
   return false;
 }
 
 }  // namespace
+
+void Database::ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time) {
+  if (args.empty()) return;
+  const auto setting = [this](const char* name) {
+    const auto found = _config.find(name);
+    return found == _config.end() ? std::string_view() : std::string_view(found->second);
+  };
+  // What a speculating handler calls is kept with that run.
+  Called* const held = _speculating ? &_called : nullptr;
+  if (setting("latency-tracking") == "yes") {
+    // Valkey's bounds: a run is at least 1,024 ns and at most a second.
+    const uint64_t ns = static_cast<uint64_t>(std::clamp<int64_t>(time.count(), 1024, 1'000'000'000));
+    size_t step = 0;
+    while (step + 1 < latency_steps && ns > latency_step_ns(step)) ++step;
+    auto& histogram = (held ? held->latency : _latency)[Acl::full_name(args)];
+    ++histogram.calls;
+    ++histogram.steps[step];
+  }
+  // The slow log: off below zero, everything at zero. EXEC asks not to be
+  // logged, as each command it ran was.
+  const Spec* spec = find_spec(args[0]);
+  if (!spec || spec->flags.find("skip_slowlog") != std::string_view::npos) return;
+  const auto threshold = parse_integer(setting("slowlog-log-slower-than"));
+  const auto length = parse_integer(setting("slowlog-max-len"));
+  const int64_t usec = time.count() / 1000;
+  if (!threshold || *threshold < 0 || usec < *threshold || !length || *length <= 0) return;
+  const size_t max_len = static_cast<size_t>(*length);
+  CommandLog::Entry entry{0, _wall.unix_ms() / 1000, static_cast<uint64_t>(usec), CommandLog::kept(args), session.address, session.name};
+  // A secret is logged as MONITOR shows it; the place that stands for the
+  // arguments cut off is no argument.
+  const bool cut = args.size() > entry.args.size();
+  for (size_t i = 0; i + (cut ? 1 : 0) < entry.args.size(); ++i)
+    if (redacted(args, i)) entry.args[i] = "(redacted)";
+  if (!held) return _slow.add(std::move(entry), max_len);
+  held->slow.push_back(std::move(entry));
+  while (held->slow.size() > max_len) held->slow.pop_front();
+}
+
+void Database::add_run_locked(uint64_t wait, std::chrono::nanoseconds time) {
+  const auto found = _waiters.find(wait);
+  if (found == _waiters.end()) return;
+  found->second.timed = true;
+  found->second.ran += time;
+}
 
 void Database::feed_monitors(const Session& session, const Spec& spec, const std::vector<std::string>& args, size_t db) {
   if (_monitors.empty() || _speculating) return;
@@ -1007,7 +1068,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     ++session.commands;
     // Its run is timed from here, its refusals past, as Valkey times a command
     // it calls; one held to run again is counted when it does.
-    LatencyRun timed{*this, session.last_command, _time.now()};
+    LatencyRun timed{*this, session, args, executed, _time.now()};
     // The database the command ran in, before it may change it (SELECT).
     const size_t db = session.db;
     // Every write naming a key commits by agreement, on every node, a
@@ -1529,6 +1590,10 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   resp::Reply reply(session.protocol);
   Call call{session, *this, *_scratches.at(proposal.db), reply, proposal.args};
   call.db = proposal.db;
+  // The handler's run is the command's own time, wherever it is run: kept
+  // with its wait, with what it called in this run (the last run's put by).
+  _called = {};
+  const auto started = _time.now();
   try {
     proposal.spec->handler(call);
   } catch (const CommandError& e) {
@@ -1536,6 +1601,9 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
+  add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
+  if (const auto waiting = _waiters.find(proposal.wait); waiting != _waiters.end()) waiting->second.called = std::move(_called);
+  _called = {};
   // SWAPDB exchanged the scratch keyspaces: what each database holds now.
   std::map<size_t, keyspace::Keyspace*> held = _scratches;
   _speculating = false;
@@ -1960,7 +2028,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
       // This connection is answered: its wait ends before others are served.
       if (found != _waiters.end() && !result->blocked) {
         wake = std::move(found->second.wake);
-        forget_waiter(proposal->wait);
+        forget_waiter(proposal->wait, true);
       }
       if (!_waiters.empty()) serve_ready(woken);
       publish_events();
@@ -2001,12 +2069,14 @@ Agreements::Changed Database::speculate_acl(const Proposal& proposal, const clus
   Call call{session, *this, *_dbs[db], reply, proposal.args};
   call.db = db;
   _scratch_acl = &users;
+  const auto started = _time.now();
   try {
     proposal.spec->handler(call);
   } catch (const CommandError& e) {
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
+  add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
   _scratch_acl = nullptr;
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
@@ -2059,12 +2129,14 @@ Agreements::Changed Database::speculate_functions(const Proposal& proposal, cons
   Call call{session, *this, *_dbs[db], reply, proposal.args};
   call.db = db;
   _scratch_scripting = &libraries;
+  const auto started = _time.now();
   try {
     proposal.spec->handler(call);
   } catch (const CommandError& e) {
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
+  add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
   _scratch_scripting = nullptr;
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
@@ -2082,12 +2154,14 @@ Agreements::Changed Database::speculate_script(const Proposal& proposal, const c
   const size_t db = std::min(session.db, _dbs.size() - 1);
   Call call{session, *this, *_dbs[db], reply, proposal.args};
   call.db = db;
+  const auto started = _time.now();
   try {
     proposal.spec->handler(call);
   } catch (const CommandError& e) {
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
+  add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
   cluster::Record out = cluster::successor(base, wrote);
@@ -2191,12 +2265,14 @@ Agreements::Changed Database::speculate_config(const Proposal& proposal, const c
   Call call{session, *this, *_dbs[db], reply, proposal.args};
   call.db = db;
   _scratch_config = &settings;
+  const auto started = _time.now();
   try {
     proposal.spec->handler(call);
   } catch (const CommandError& e) {
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
+  add_run_locked(proposal.wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
   _scratch_config = nullptr;
   const std::string& bytes = reply.bytes();
   const bool wrote = !bytes.empty() && bytes[0] != '-';
@@ -2282,7 +2358,7 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
       // This connection is answered: its wait ends before others are served.
       if (found != _waiters.end()) {
         wake = std::move(found->second.wake);
-        forget_waiter(proposal->wait);
+        forget_waiter(proposal->wait, true);
       }
       if (!_waiters.empty()) serve_ready(woken);
       publish_events();
@@ -2618,6 +2694,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
           for (const auto& [named, read] : gathered->read) _confirmed.insert(scoped(named.db, named.key));
           Session* const previous = _current;
           _current = &session;
+          const auto started = _time.now();
           try {
             spec->handler(call);
           } catch (const CommandError& e) {
@@ -2625,6 +2702,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
             reply = resp::Reply(session.protocol);
             reply.error(e.what());
           }
+          add_run_locked(wait, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
           _current = previous;
           _confirmed.clear();
           Waiter& waiter = found->second;
@@ -2777,7 +2855,7 @@ void Database::run_locked(Session& session, const std::vector<std::string>& args
     reply = resp::Reply(session.protocol);
     reply.error(e.what());
   }
-  record_latency_locked(Acl::full_name(args), started);
+  ran_locked(session, args, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
   // Each command's events go out as it ends, inside a transaction or a script
   // as outside, as Valkey sends them.
   publish_events();
@@ -2910,9 +2988,25 @@ void Database::forget(Session& session) {
   for (const uint64_t id : gone) forget_waiter(id);
 }
 
-void Database::forget_waiter(uint64_t id) {
+void Database::forget_waiter(uint64_t id, bool committed) {
   auto found = _waiters.find(id);
   if (found == _waiters.end()) return;
+  if (found->second.timed && found->second.session) {
+    // What its handler called ended first, as it is told first; a run that
+    // did not commit called nothing that happened.
+    if (committed) {
+      for (const auto& [name, counted] : found->second.called.latency) {
+        auto& histogram = _latency[name];
+        histogram.calls += counted.calls;
+        for (size_t step = 0; step < latency_steps; ++step) histogram.steps[step] += counted.steps[step];
+      }
+      const auto length = _config.find("slowlog-max-len");
+      const auto max_len = length == _config.end() ? std::nullopt : parse_integer(length->second);
+      if (max_len && *max_len > 0)
+        for (auto& entry : found->second.called.slow) _slow.add(std::move(entry), static_cast<size_t>(*max_len));
+    }
+    ran_locked(*found->second.session, found->second.args, found->second.ran);
+  }
   for (const auto& key : found->second.keys) {
     auto queue = _waiting_on.find(key);
     if (queue == _waiting_on.end()) continue;
@@ -2955,6 +3049,7 @@ void Database::serve_ready(Woken& woken) {
         Call call{*waiter.session, *this, *_dbs[db], reply, waiter.args};
         call.db = db;
         call.ready_key = &key;
+        const auto started = _time.now();
         try {
           spec->handler(call);
         } catch (const CommandError& e) {
@@ -2964,6 +3059,7 @@ void Database::serve_ready(Woken& woken) {
           reply = resp::Reply(waiter.session->protocol);
           reply.error(e.what());
         }
+        add_run_locked(id, std::chrono::duration_cast<std::chrono::nanoseconds>(_time.now() - started));
         // Not served from this key (another type now): the next key's turn.
         if (call.blocked) break;
         woken.emplace_back(std::move(waiter.wake), reply.take());

@@ -9,6 +9,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -29,6 +30,7 @@
 #include "mimir/command/acl.h"
 #include "mimir/command/agreements.h"
 #include "mimir/command/args.h"
+#include "mimir/command/command_log.h"
 #include "mimir/command/pubsub.h"
 #include "mimir/command/scripting.h"
 #include "mimir/command/table.h"
@@ -238,11 +240,27 @@ class Database {
   };
   static uint64_t latency_step_ns(size_t step) noexcept { return (uint64_t{1024} << step) + (uint64_t{8} << step) - 1; }
   const std::map<std::string, LatencyHistogram>& latency_locked() DANNAN_REQUIRES(_mutex) { return _latency; }
+  // SLOWLOG, and COMMANDLOG's slow: per node and in memory, as Valkey's.
+  CommandLog& slow_log_locked() DANNAN_REQUIRES(_mutex) { return _slow; }
+  // What a handler's commands cost in one run by agreement: their counts, and
+  // the slow ones as the log would keep them (the newest slowlog-max-len).
+  struct Called {
+    std::map<std::string, LatencyHistogram> latency;
+    std::deque<CommandLog::Entry> slow;
+  };
   // CONFIG RESETSTAT.
   void reset_latency_locked() DANNAN_REQUIRES(_mutex) { _latency.clear(); }
-  // A run of `name` that started at `started`, counted while latency-tracking
-  // is on.
-  void record_latency_locked(const std::string& name, dannan::contract::TimePoint started) DANNAN_REQUIRES(_mutex);
+  // A command's run has ended. `time` is its execution time, as Valkey
+  // defines the figure: what this node spent running the command's own code
+  // (accepting it, and each run of its handler), and no wait for an
+  // agreement, a majority or a key. Told once for each command, here; counted
+  // for LATENCY HISTOGRAM while latency-tracking is on, and logged as slow at
+  // slowlog-log-slower-than microseconds or more. One that a handler called
+  // while it ran by agreement is kept with that run instead (Waiter's
+  // `called`), since the run may be made again.
+  void ran_locked(const Session& session, const std::vector<std::string>& args, std::chrono::nanoseconds time) DANNAN_REQUIRES(_mutex);
+  // More of a waiting command's run: told when its wait ends.
+  void add_run_locked(uint64_t wait, std::chrono::nanoseconds time) DANNAN_REQUIRES(_mutex);
   dannan::contract::TimePoint latency_now() const noexcept { return _time.now(); }
   size_t waiting_locked() DANNAN_REQUIRES(_mutex) { return _waiters.size(); }
   // The databases, for SELECT, MOVE, SWAPDB, COPY ... DB, FLUSHALL and INFO.
@@ -458,6 +476,15 @@ class Database {
     std::shared_ptr<Proposal> blocked;
     bool in_flight = false;
     bool timed_out = false;
+    // The time this node has spent running the command's code so far (its
+    // accept, then each run of its handler), told once when the wait ends
+    // (ran_locked). Not `timed`: a command held to run again, which is timed
+    // when it does.
+    bool timed = false;
+    std::chrono::nanoseconds ran{0};
+    // What the commands its handler called (a transaction's, a script's) cost
+    // in its last run by agreement: told before it if that run committed.
+    Called called;
   };
   // A blocking pop's next attempt, under a new operation id, to start once
   // the lock is let go.
@@ -612,7 +639,9 @@ class Database {
   // key, until a pass serves nothing; each served one's wake and reply go to
   // `woken`, to be called after the lock is let go.
   void serve_ready(Woken& woken) DANNAN_REQUIRES(_mutex);
-  void forget_waiter(uint64_t id) DANNAN_REQUIRES(_mutex);
+  // Ends a wait, telling the command's run if it was timed; `committed` when
+  // its agreement committed, so that what its handler called is told too.
+  void forget_waiter(uint64_t id, bool committed = false) DANNAN_REQUIRES(_mutex);
   // Marks the watchers of the keys a write named; every watcher for a flush.
   // `modifier` is the connection whose command it was, for NOLOOP.
   void touch(const Spec& spec, const std::vector<std::string>& args, size_t db, const Session* modifier) DANNAN_REQUIRES(_mutex);
@@ -683,6 +712,7 @@ class Database {
   // Settings CONFIG SET may change, as text.
   std::map<std::string, std::string> _config DANNAN_GUARDED_BY(_mutex);
   std::map<std::string, LatencyHistogram> _latency DANNAN_GUARDED_BY(_mutex);
+  CommandLog _slow DANNAN_GUARDED_BY(_mutex);
   // Per key, the sessions watching it.
   std::unordered_map<std::string, std::vector<Session*>> _watchers DANNAN_GUARDED_BY(_mutex);
   Scripting _scripting DANNAN_GUARDED_BY(_mutex);
@@ -718,6 +748,8 @@ class Database {
   // database (an EXEC's queued commands run against it too), the key's write
   // count as the agreement found it, and no side effect leaves it.
   bool _speculating DANNAN_GUARDED_BY(_mutex) = false;
+  // What the commands the speculating handler has called cost, so far.
+  Called _called DANNAN_GUARDED_BY(_mutex);
   // Blocking pops' attempts, and expiries, to propose once the lock is let go.
   std::vector<std::shared_ptr<Proposal>> _pending DANNAN_GUARDED_BY(_mutex);
   // Per key (scoped), its batched writes' line.

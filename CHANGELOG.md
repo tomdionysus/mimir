@@ -45,6 +45,17 @@ Fixed:
   was converted in a way the language leaves undefined. Such a timeout now never runs out,
   as 0 does, and any shorter one is waited for in full.
 
+- `SLOWLOG` kept nothing: `GET` was always empty and `LEN` 0. A command that runs for
+  `slowlog-log-slower-than` microseconds or more is now logged as Valkey 8.1 logs it, as is
+  `COMMANDLOG`'s slow log, which is the same log. It is each node's own, in memory, and holds
+  `slowlog-max-len` entries. `COMMANDLOG`'s `large-request` and `large-reply` logs still
+  keep nothing.
+- `LATENCY HISTOGRAM` left out the time a write's own code ran, and could count a script's
+  commands twice when the write was tried again. It now counts that time, and each command
+  once. The wait for the other nodes is not part of a command's time.
+- `MONITOR` now hides the user's name and rules in `ACL SETUSER`, `GETUSER` and `DELUSER`,
+  and the password (and user) of `MIGRATE`, as `SLOWLOG` does.
+
 Changed:
 
 - A node started without `databases` (or `--databases`) now has 16 databases, as Valkey

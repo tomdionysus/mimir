@@ -125,6 +125,19 @@ std::optional<std::string> checked_setting(const std::string& name, std::string&
       "stream-node-max-entries", "lua-time-limit",           "busy-reply-threshold",   "mimir-damaged-records-kept"};
   static const std::set<std::string_view> memory = {"hash-max-listpack-value", "zset-max-listpack-value", "hll-sparse-max-bytes", "stream-node-max-bytes",
                                                     "mimir-damaged-record-bytes"};
+  // The command logs' thresholds, off at -1, and their lengths.
+  static const std::set<std::string_view> thresholds = {"slowlog-log-slower-than", "commandlog-execution-slower-than", "commandlog-request-larger-than",
+                                                        "commandlog-reply-larger-than"};
+  static const std::set<std::string_view> lengths = {"slowlog-max-len", "commandlog-slow-execution-max-len", "commandlog-large-request-max-len",
+                                                     "commandlog-large-reply-max-len"};
+  if (thresholds.count(name) || lengths.count(name)) {
+    const int64_t least = thresholds.count(name) ? -1 : 0;
+    const auto parsed = parse_integer(value);
+    if (!parsed) return "argument couldn't be parsed into an integer";
+    if (*parsed < least) return "argument must be between " + std::to_string(least) + " and 9223372036854775807 inclusive";
+    value = std::to_string(*parsed);
+    return std::nullopt;
+  }
   if (counts.count(name)) {
     const auto parsed = parse_integer(value);
     if (!parsed) return "argument couldn't be parsed into an integer";
@@ -201,6 +214,12 @@ void config(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
         // One setting under two names, as Valkey's.
         settings["lua-time-limit"] = value;
         settings["busy-reply-threshold"] = value;
+      } else if (name == "slowlog-log-slower-than" || name == "commandlog-execution-slower-than") {
+        settings["slowlog-log-slower-than"] = value;
+        settings["commandlog-execution-slower-than"] = value;
+      } else if (name == "slowlog-max-len" || name == "commandlog-slow-execution-max-len") {
+        settings["slowlog-max-len"] = value;
+        settings["commandlog-slow-execution-max-len"] = value;
       } else {
         settings[name] = value;
       }
@@ -298,19 +317,43 @@ void memory(Call& call) {
   }
 }
 
+namespace {
+
+// A command log's newest `count` entries (all of them at -1), as SLOWLOG GET
+// and COMMANDLOG GET show them.
+void reply_logged(Call& call, const CommandLog& log, int64_t count) {
+  const auto entries = log.newest(count < 0 ? log.size() : static_cast<size_t>(count));
+  call.reply.array(entries.size());
+  for (const auto& entry : entries) {
+    call.reply.array(6);
+    call.reply.integer(static_cast<int64_t>(entry.id));
+    call.reply.integer(static_cast<int64_t>(entry.unix_seconds));
+    call.reply.integer(static_cast<int64_t>(entry.value));
+    call.reply.array(entry.args.size());
+    for (const auto& arg : entry.args) call.reply.bulk(arg);
+    call.reply.bulk(entry.address);
+    call.reply.bulk(entry.name);
+  }
+}
+
+}  // namespace
+
 void slowlog(Call& call) {
   if (help::reply_help(call, "slowlog")) return;
   const std::string sub = lower(call.args[1]);
   if (sub == "get") {
     if (call.args.size() > 3) throw CommandError("ERR unknown subcommand or wrong number of arguments for '" + call.args[1] + "'. Try SLOWLOG HELP.");
+    int64_t asked = 10;
     if (call.args.size() == 3) {
       auto count = parse_integer(call.args[2]);
       if (!count || *count < -1) throw CommandError("ERR count should be greater than or equal to -1");
+      asked = *count;
     }
-    call.reply.array(0);
+    reply_logged(call, call.database.slow_log_locked(), asked);
   } else if (sub == "len") {
-    call.reply.integer(0);
+    call.reply.integer(static_cast<int64_t>(call.database.slow_log_locked().size()));
   } else if (sub == "reset") {
+    call.database.slow_log_locked().reset();
     call.reply.simple("OK");
   } else {
     throw CommandError("ERR unknown subcommand '" + call.args[1] + "'. Try SLOWLOG HELP.");
@@ -463,7 +506,8 @@ void latency(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   }
 }
 
-// Valkey 8.1's command log: nothing is logged yet, as SLOWLOG logs nothing.
+// Valkey 8.1's command log. Its slow log is SLOWLOG's; large requests and
+// large replies are not logged yet.
 void commandlog(Call& call) {
   if (help::reply_help(call, "commandlog")) return;
   const std::string sub = lower(call.args[1]);
@@ -472,15 +516,16 @@ void commandlog(Call& call) {
     if (argc != 4) throw CommandError("ERR wrong number of arguments for 'commandlog|get' command");
     auto count = parse_integer(call.args[2]);
     if (!count || *count < -1) throw CommandError("ERR count should be greater than or equal to -1");
-    commandlog_type(call.args[3]);
-    call.reply.array(0);
+    if (commandlog_type(call.args[3]) == "slow")
+      reply_logged(call, call.database.slow_log_locked(), *count);
+    else
+      call.reply.array(0);
   } else if (sub == "len") {
     if (argc != 3) throw CommandError("ERR wrong number of arguments for 'commandlog|len' command");
-    commandlog_type(call.args[2]);
-    call.reply.integer(0);
+    call.reply.integer(commandlog_type(call.args[2]) == "slow" ? static_cast<int64_t>(call.database.slow_log_locked().size()) : 0);
   } else if (sub == "reset") {
     if (argc != 3) throw CommandError("ERR wrong number of arguments for 'commandlog|reset' command");
-    commandlog_type(call.args[2]);
+    if (commandlog_type(call.args[2]) == "slow") call.database.slow_log_locked().reset();
     call.reply.simple("OK");
   } else {
     throw CommandError("ERR unknown subcommand '" + call.args[1] + "'. Try COMMANDLOG HELP.");

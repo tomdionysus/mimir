@@ -42,8 +42,16 @@ class Registers final : public Agreements {
     boost::asio::post(_io, [this, db, key, change = std::move(change), done = std::move(done)] {
       auto& held = records[{db, key}];
       const auto changed = change(held);
-      held = changed.record;
       Outcome outcome;
+      if (db != 0xffff && drop_next > 0) {
+        // Never kept: the change is run again on the record as it was.
+        --drop_next;
+        outcome.unknown = true;
+        outcome.why = "the answers were lost";
+        boost::asio::post(_io, [done, outcome] { done(outcome); });
+        return;
+      }
+      held = changed.record;
       if (lose_next > 0) {
         --lose_next;
         outcome.unknown = true;
@@ -128,6 +136,8 @@ class Registers final : public Agreements {
   std::map<std::pair<size_t, std::string>, cluster::Record> records;
   int lose_next = 0;
   int refuse_next = 0;
+  // Changes of keys to report unknown without keeping them.
+  int drop_next = 0;
   int proposals = 0;
   int system_proposals = 0;
 
@@ -224,6 +234,21 @@ TEST(CommandAgreement, ARetryAfterLostAnswersAppliesTheWriteOnce) {
   EXPECT_EQ(bed.registers->proposals, 3);
   EXPECT_EQ(bed.run({"GET", "n"}), "$1\r\n1\r\n");
   EXPECT_EQ(bed.registers->record(0, "n").applied.size(), 1u);
+}
+
+// A run made again (its first try kept nowhere, its answers lost) calls its
+// commands again. Each is counted once, with the run that committed: Valkey
+// counts a command a script called when it ran, and it ran once.
+TEST(CommandAgreement, ARunMadeAgainCountsWhatItCalledOnce) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "latency-tracking", "yes"}), "+OK\r\n");
+  bed.registers->drop_next = 1;
+  EXPECT_EQ(bed.run({"EVAL", "return redis.call('INCR',KEYS[1])", "1", "n"}), ":1\r\n");
+  EXPECT_EQ(bed.registers->proposals, 2);
+  const std::string counted = bed.run({"LATENCY", "HISTOGRAM", "incr"});
+  EXPECT_TRUE(counted.starts_with("*2\r\n$4\r\nincr\r\n*4\r\n$5\r\ncalls\r\n:1\r\n")) << counted;
+  const std::string script = bed.run({"LATENCY", "HISTOGRAM", "eval"});
+  EXPECT_TRUE(script.starts_with("*2\r\n$4\r\neval\r\n*4\r\n$5\r\ncalls\r\n:1\r\n")) << script;
 }
 
 TEST(CommandAgreement, AWriteTheClusterCannotDecideIsRefused) {

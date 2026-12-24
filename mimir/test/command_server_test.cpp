@@ -221,6 +221,13 @@ TEST(CommandServer, StatelessAnswers) {
 // of microseconds, cumulatively; a command with subcommands names each that
 // ran; CONFIG RESETSTAT clears them; latency-tracking no stops the counting.
 // Timed here by a clock each reading of which is 3 us after the last.
+//
+// What is counted is the command's execution time, as Valkey defines the
+// figure: the time this node spent running the command's own code. A read
+// runs where it is accepted, one tick. A write is accepted (one tick) and its
+// handler then runs in its agreement (one more): 6 us, the 8 us step. The
+// wait for the agreement itself is no part of it, as Valkey leaves out the
+// time a command spends blocked.
 TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   TickingTime ticks(std::chrono::microseconds(3));
   command::DatabaseSettings settings;
@@ -244,9 +251,9 @@ TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   bed.run({"SET", "k", "v"});
   bed.run({"SET", "k", "v"});
   bed.run({"GET", "k"});
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), histograms({one("set", 2, {{4, 2}})}));
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "SET", "get", "nosuchcommand"}), histograms({one("set", 2, {{4, 2}}), one("get", 1, {{4, 1}})}));
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set", "set"}), histograms({one("set", 2, {{4, 2}}), one("set", 2, {{4, 2}})}));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), histograms({one("set", 2, {{8, 2}})}));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "SET", "get", "nosuchcommand"}), histograms({one("set", 2, {{8, 2}}), one("get", 1, {{4, 1}})}));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set", "set"}), histograms({one("set", 2, {{8, 2}}), one("set", 2, {{8, 2}})}));
   // CONFIG's subcommands, by the container's name or their own.
   EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "config"}), histograms({one("config|get", 2, {{4, 2}})}));
   EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "CONFIG|GET"}), histograms({one("config|get", 2, {{4, 2}})}));
@@ -257,9 +264,13 @@ TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   bed.run({"GET"});
   bed.run({"NOSUCH"});
   bed.run({"INCR", "k"});
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "get", "incr", "nosuch"}), histograms({one("incr", 1, {{4, 1}})}));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "get", "incr", "nosuch"}), histograms({one("incr", 1, {{8, 1}})}));
 
-  // A transaction's commands and a script's, each its own.
+  // A transaction's commands and a script's, each its own: one tick each,
+  // inside the handler that calls them. The EXEC and the EVAL are writes:
+  // one tick accepted, then five in the agreement (the handler's start, two
+  // readings round each of its two commands, its end): 18 us, the 33 us step
+  // (HDR steps are a little over powers of two: 33,023 ns here).
   bed.run({"CONFIG", "RESETSTAT"});
   bed.run({"MULTI"});
   bed.run({"INCR", "n"});
@@ -267,14 +278,14 @@ TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   bed.run({"EXEC"});
   bed.run({"EVAL", "redis.call('INCR',KEYS[1]); return redis.call('GET',KEYS[1])", "1", "m"});
   EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "incr", "multi", "exec", "eval", "get"}),
-            histograms({one("incr", 3, {{4, 3}}), one("multi", 1, {{4, 1}}), one("exec", 1, {{4, 1}}), one("eval", 1, {{4, 1}}), one("get", 1, {{4, 1}})}));
+            histograms({one("incr", 3, {{4, 3}}), one("multi", 1, {{4, 1}}), one("exec", 1, {{33, 1}}), one("eval", 1, {{33, 1}}), one("get", 1, {{4, 1}})}));
   // An EXEC that only reads runs here, its two GETs inside its own run: five
-  // readings, 15 us, the 16 us step; counted beside the first one's 3 us.
+  // readings, 15 us, the 16 us step; counted beside the first one's 18 us.
   bed.run({"MULTI"});
   bed.run({"GET", "a"});
   bed.run({"GET", "b"});
   bed.run({"EXEC"});
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "exec"}), histograms({one("exec", 2, {{4, 1}, {16, 2}})}));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "exec"}), histograms({one("exec", 2, {{16, 1}, {33, 2}})}));
 
   // Tracking off counts nothing; on again, it counts.
   bed.run({"CONFIG", "RESETSTAT"});
@@ -283,14 +294,14 @@ TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), array({}));
   EXPECT_EQ(bed.run({"CONFIG", "SET", "latency-tracking", "yes"}), ok());
   bed.run({"SET", "k", "v"});
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), histograms({one("set", 1, {{4, 1}})}));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), histograms({one("set", 1, {{8, 1}})}));
   EXPECT_EQ(bed.run({"CONFIG", "SET", "latency-tracking", "maybe"}),
             error("ERR CONFIG SET failed (possibly related to argument 'latency-tracking') - argument must be 'yes' or 'no'"));
   EXPECT_EQ(bed.run({"CONFIG", "SET", "latency-tracking", "YES"}), ok());
   EXPECT_EQ(bed.run({"CONFIG", "GET", "latency-tracking"}), array({bulk("latency-tracking"), bulk("yes")}));
   // RESP3: maps.
   bed.run({"HELLO", "3"});
-  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), "%1\r\n$3\r\nset\r\n%2\r\n$5\r\ncalls\r\n:1\r\n$14\r\nhistogram_usec\r\n%1\r\n:4\r\n:1\r\n");
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "set"}), "%1\r\n$3\r\nset\r\n%2\r\n$5\r\ncalls\r\n:1\r\n$14\r\nhistogram_usec\r\n%1\r\n:8\r\n:1\r\n");
 
   // A run that takes no time is counted as 1,024 ns: the 1 us step.
   TickingTime still(std::chrono::nanoseconds(0));
@@ -307,6 +318,239 @@ TEST(CommandServer, LatencyHistogramAsValkeysTracking) {
   quiet.run({"PING"});
   EXPECT_EQ(quiet.run({"CONFIG", "GET", "latency-tracking"}), array({bulk("latency-tracking"), bulk("no")}));
   EXPECT_EQ(quiet.run({"LATENCY", "HISTOGRAM", "ping"}), array({}));
+}
+
+// A write's handler runs in its agreement, after the command is accepted, and
+// its time is the command's all the same: Valkey's figure is the command's
+// execution time, wherever a server runs it. Two scripts by agreement show
+// it, one calling one command and one fifty (each call reads the clock at its
+// start and its end, so a script that calls more runs for longer):
+//   one call:    1 tick accepted, 3 in the agreement: 12 us, the 16 us step;
+//   fifty calls: 1 tick accepted, 101 in the agreement: 306 us, the 528 step.
+TEST(CommandServer, LatencyCountsAWritesRunInItsAgreement) {
+  TickingTime ticks(std::chrono::microseconds(3));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  Bed bed(settings);
+  const auto histogram = [](const std::string& name, int64_t calls, int64_t usec) {
+    return array({bulk(name), array({bulk("calls"), integer(calls), bulk("histogram_usec"), array({integer(usec), integer(calls)})})});
+  };
+  EXPECT_EQ(bed.run({"EVAL", "return redis.call('INCR',KEYS[1])", "1", "n"}), integer(1));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "eval"}), histogram("eval", 1, 16));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "incr"}), histogram("incr", 1, 4));
+  bed.run({"CONFIG", "RESETSTAT"});
+  EXPECT_EQ(bed.run({"EVAL", "local n for i = 1, 50 do n = redis.call('INCR',KEYS[1]) end return n", "1", "n"}), integer(51));
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "eval"}), histogram("eval", 1, 528));
+  // Each of the fifty is counted once, as its own command.
+  EXPECT_EQ(bed.run({"LATENCY", "HISTOGRAM", "incr"}), histogram("incr", 50, 4));
+}
+
+// SLOWLOG as Valkey 8's documentation gives it: a command that ran for
+// slowlog-log-slower-than microseconds or more is kept, newest first, as its
+// number (which only rises), the time, the microseconds it ran, its
+// arguments as sent, and its client's address and name; below zero the log
+// is off. A command is logged when it has run, so a CONFIG SET that lowers
+// the threshold to its own time is the first entry. COMMANDLOG's slow log is
+// the same log. On the 3 us clock a write runs for 6 us (accepted, then run
+// in its agreement) and a read for 3, as does a CONFIG SET of these settings,
+// which are each node's own and need no agreement.
+TEST(CommandServer, SlowLogKeepsRunsAtOrOverItsThreshold) {
+  TickingTime ticks(std::chrono::microseconds(3));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  Bed bed(settings);
+  bed.session.address = "192.0.2.7:50000";
+  const auto logged = [&bed](int64_t id, int64_t usec, const std::vector<std::string>& args) {
+    return array({integer(id), integer(static_cast<int64_t>(bed.wall.unix_ms() / 1000)), integer(usec), bulks(args), bulk("192.0.2.7:50000"), bulk("probe")});
+  };
+  bed.run({"CLIENT", "SETNAME", "probe"});
+  // The default, 10 ms: nothing here is that slow.
+  bed.run({"SET", "k", "v"});
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(0));
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "3"}), ok());
+  // Raised again: this, and the GET, are now too quick for it.
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "6"}), ok());
+  bed.run({"GET", "k"});
+  bed.run({"set", "k", "v"});
+  const std::string set = logged(1, 6, {"set", "k", "v"});
+  const std::string config = logged(0, 3, {"CONFIG", "SET", "slowlog-log-slower-than", "3"});
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET"}), array({set, config}));
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "-1"}), array({set, config}));
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "1"}), array({set}));
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "0"}), array({}));
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(2));
+  EXPECT_EQ(bed.run({"COMMANDLOG", "GET", "-1", "slow"}), array({set, config}));
+  EXPECT_EQ(bed.run({"COMMANDLOG", "GET", "1", "SLOW"}), array({set}));
+  EXPECT_EQ(bed.run({"COMMANDLOG", "LEN", "slow"}), integer(2));
+  EXPECT_EQ(bed.run({"COMMANDLOG", "LEN", "large-request"}), integer(0));
+  // A reset empties it, and the numbering goes on.
+  EXPECT_EQ(bed.run({"SLOWLOG", "RESET"}), ok());
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(0));
+  bed.run({"DEL", "k"});
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET"}), array({logged(2, 6, {"DEL", "k"})}));
+  // Below zero nothing is logged, the command that set it included.
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "-1"}), ok());
+  bed.run({"SET", "k", "v"});
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(1));
+  EXPECT_EQ(bed.run({"COMMANDLOG", "RESET", "slow"}), ok());
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(0));
+}
+
+// At zero every command is logged, the log's own readers after they answer.
+// The log keeps slowlog-max-len entries, and of a command at most 32
+// arguments (the last place then saying how many more there were) and 128
+// bytes of each (then how many more it had).
+TEST(CommandServer, SlowLogTrimsToItsLengthAndCutsWhatItKeeps) {
+  TickingTime ticks(std::chrono::microseconds(3));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  Bed bed(settings);
+  const auto logged = [&bed](int64_t id, int64_t usec, const std::vector<std::string>& args) {
+    return array({integer(id), integer(static_cast<int64_t>(bed.wall.unix_ms() / 1000)), integer(usec), bulks(args), bulk(""), bulk("")});
+  };
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "0"}), ok());
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-max-len", "2"}), ok());
+  bed.run({"SET", "k", "1"});
+  // Numbers 0 to 2 were used; the oldest is forgotten.
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "-1"}), array({logged(2, 6, {"SET", "k", "1"}), logged(1, 3, {"CONFIG", "SET", "slowlog-max-len", "2"})}));
+  // That read is number 3.
+  std::vector<std::string> many{"SADD", "s"};
+  std::vector<std::string> kept{"SADD", "s"};
+  for (int i = 1; i <= 40; ++i) {
+    many.push_back("member" + std::to_string(i));
+    if (i <= 29) kept.push_back("member" + std::to_string(i));
+  }
+  kept.push_back("... (11 more arguments)");
+  EXPECT_EQ(bed.run(many), integer(40));
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "1"}), array({logged(4, 6, kept)}));
+  // That read is number 5.
+  bed.run({"SET", "long", std::string(200, 'x')});
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "1"}), array({logged(6, 6, {"SET", "long", std::string(128, 'x') + "... (72 more bytes)"})}));
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(2));
+}
+
+// The log's entries as Valkey 8.1.1 makes them (probed). A command refused
+// before it ran (its arity, an unknown name) is not logged; one that ran and
+// failed is. MULTI is logged, a queued command when EXEC runs it, and EXEC
+// not at all; what a script called is logged before the script, as the
+// script wrote it, under the caller. An entry carries the connection's name
+// as it is when the entry is made. A secret is "(redacted)": every argument
+// of AUTH, HELLO's two after AUTH, and everything after ACL SETUSER, GETUSER
+// and DELUSER. With slowlog-max-len 0 what is held stays and nothing is
+// added. On a clock of 1 ns ticks every run is under a microsecond: 0 us.
+TEST(CommandServer, SlowLogEntriesAsValkeys) {
+  TickingTime ticks(std::chrono::nanoseconds(1));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  settings.auth_plaintext = true;
+  Bed bed(settings);
+  int64_t next = 0;
+  // The entry of the command just run, which took the next number.
+  const auto ran = [&](const std::vector<std::string>& args, const std::string& name = "") {
+    return array({integer(next++), integer(static_cast<int64_t>(bed.wall.unix_ms() / 1000)), integer(0), bulks(args), bulk(""), bulk(name)});
+  };
+  // The newest `count` entries; the read is logged too, after it answers.
+  const auto read = [&](int count) {
+    const std::string reply = bed.run({"SLOWLOG", "GET", std::to_string(count)});
+    ++next;
+    return reply;
+  };
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "0"}), ok());
+  const std::string config = ran({"CONFIG", "SET", "slowlog-log-slower-than", "0"});
+  EXPECT_EQ(bed.run({"SET", "onlykey"}), error("ERR wrong number of arguments for 'set' command"));
+  EXPECT_EQ(bed.run({"NOSUCHCOMMAND", "a", "b"}).substr(0, 24), "-ERR unknown command 'NO");
+  EXPECT_EQ(bed.run({"SET", "text", "abc"}), ok());
+  const std::string set = ran({"SET", "text", "abc"});
+  EXPECT_EQ(bed.run({"INCR", "text"}), error("ERR value is not an integer or out of range"));
+  const std::string incr = ran({"INCR", "text"});
+  EXPECT_EQ(read(-1), array({incr, set, config}));
+
+  EXPECT_EQ(bed.run({"MULTI"}), ok());
+  const std::string multi = ran({"MULTI"});
+  EXPECT_EQ(bed.run({"SET", "a", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"GET", "a"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}), array({ok(), bulk("1")}));
+  const std::string queued_set = ran({"SET", "a", "1"});
+  const std::string queued_get = ran({"GET", "a"});
+  EXPECT_EQ(read(3), array({queued_get, queued_set, multi}));
+
+  const std::string script = "redis.call('set',KEYS[1],'v'); return redis.call('get',KEYS[1])";
+  EXPECT_EQ(bed.run({"EVAL", script, "1", "sk"}), bulk("v"));
+  const std::string called_set = ran({"set", "sk", "v"});
+  const std::string called_get = ran({"get", "sk"});
+  const std::string eval = ran({"EVAL", script, "1", "sk"});
+  EXPECT_EQ(read(3), array({eval, called_get, called_set}));
+
+  EXPECT_EQ(bed.run({"CLIENT", "SETNAME", "probe"}), ok());
+  const std::string named = ran({"CLIENT", "SETNAME", "probe"}, "probe");
+  EXPECT_EQ(bed.run({"ACL", "SETUSER", "probe", "on", ">secretpw", "~*", "+@all"}), ok());
+  const std::string hidden = "(redacted)";
+  const std::string setuser = ran({"ACL", "SETUSER", hidden, hidden, hidden, hidden, hidden}, "probe");
+  EXPECT_EQ(bed.run({"AUTH", "probe", "secretpw"}), ok());
+  const std::string auth = ran({"AUTH", hidden, hidden}, "probe");
+  EXPECT_EQ(bed.run({"AUTH", "probe", "wrongpw"}).substr(0, 10), "-WRONGPASS");
+  const std::string refused = ran({"AUTH", hidden, hidden}, "probe");
+  EXPECT_EQ(bed.run({"HELLO", "2", "AUTH", "probe", "secretpw", "SETNAME", "n"}).substr(0, 1), "*");
+  const std::string hello = ran({"HELLO", "2", "AUTH", hidden, hidden, "SETNAME", "n"}, "n");
+  EXPECT_EQ(bed.run({"ACL", "GETUSER", "probe"}).substr(0, 1), "*");
+  const std::string getuser = ran({"ACL", "GETUSER", hidden}, "n");
+  EXPECT_EQ(bed.run({"ACL", "DELUSER", "other"}), integer(0));
+  const std::string deluser = ran({"ACL", "DELUSER", hidden}, "n");
+  EXPECT_EQ(read(7), array({deluser, getuser, hello, refused, auth, setuser, named}));
+
+  // Nothing is added at length 0, the command that set it included, and no
+  // number is used; what was held stays.
+  const int64_t held = next;
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-max-len", "0"}), ok());
+  bed.run({"SET", "k", "4"});
+  EXPECT_EQ(bed.run({"SLOWLOG", "LEN"}), integer(held));
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-max-len", "128"}), ok());
+  const std::string longer = ran({"CONFIG", "SET", "slowlog-max-len", "128"}, "n");
+  EXPECT_EQ(read(1), array({longer}));
+
+  const std::string count = "ERR count should be greater than or equal to -1";
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "-2"}), error(count));
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "abc"}), error(count));
+  EXPECT_EQ(bed.run({"COMMANDLOG", "GET", "-2", "slow"}), error(count));
+  const auto failed = [](const std::string& name, const std::string& least) {
+    return error("ERR CONFIG SET failed (possibly related to argument '" + name + "') - argument must be between " + least +
+                 " and 9223372036854775807 inclusive");
+  };
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "-5"}), failed("slowlog-log-slower-than", "-1"));
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-max-len", "-1"}), failed("slowlog-max-len", "0"));
+  // One setting under two names.
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "commandlog-execution-slower-than", "7"}), ok());
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "slowlog-log-slower-than"}), bulks({"slowlog-log-slower-than", "7"}));
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-max-len", "9"}), ok());
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "commandlog-slow-execution-max-len"}), bulks({"commandlog-slow-execution-max-len", "9"}));
+  // The other two logs' settings, as Valkey names and starts them; -1 and 0
+  // are both taken for a threshold.
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "commandlog-re*-larger-than"}),
+            bulks({"commandlog-reply-larger-than", "1048576", "commandlog-request-larger-than", "1048576"}));
+  EXPECT_EQ(bed.run({"CONFIG", "GET", "commandlog-large-*"}), bulks({"commandlog-large-reply-max-len", "128", "commandlog-large-request-max-len", "128"}));
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "commandlog-request-larger-than", "-1"}), ok());
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "commandlog-request-larger-than", "0"}), ok());
+}
+
+// MIGRATE's password, and with AUTH2 its user's name, are secrets too
+// (Valkey 8.1.1, probed). Keys that are not here make it answer NOKEY, with
+// no target asked.
+TEST(CommandServer, SlowLogHidesMigratesSecrets) {
+  TickingTime ticks(std::chrono::nanoseconds(1));
+  command::DatabaseSettings settings;
+  settings.time = &ticks;
+  Bed bed(settings);
+  const auto logged = [&bed](int64_t id, const std::vector<std::string>& args) {
+    return array({integer(id), integer(static_cast<int64_t>(bed.wall.unix_ms() / 1000)), integer(0), bulks(args), bulk(""), bulk("")});
+  };
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "0"}), ok());
+  EXPECT_EQ(bed.run({"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH", "secretpw"}), "+NOKEY\r\n");
+  EXPECT_EQ(bed.run({"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH2", "user", "secretpw"}), "+NOKEY\r\n");
+  EXPECT_EQ(bed.run({"MIGRATE", "127.0.0.1", "1", "", "0", "10", "AUTH", "secretpw", "KEYS", "k", "k2"}), "+NOKEY\r\n");
+  const std::string hidden = "(redacted)";
+  EXPECT_EQ(bed.run({"SLOWLOG", "GET", "3"}), array({logged(3, {"MIGRATE", "127.0.0.1", "1", "", "0", "10", "AUTH", hidden, "KEYS", "k", "k2"}),
+                                                     logged(2, {"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH2", hidden, hidden}),
+                                                     logged(1, {"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH", hidden})}));
 }
 
 // CONFIG SET of the encoding thresholds and the script time limits, checked
