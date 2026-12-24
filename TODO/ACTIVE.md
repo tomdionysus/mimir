@@ -8,12 +8,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 01:35Z. 6b landed (b1ebe79). **Waiting for
+State at 2026-12-24, 01:25Z. 6b landed (b1ebe79). **Waiting for
 cores:** 6c's green run on node-c, the wait named "durable"
 (background task bdpfy81i8 of the session that queued it; a new
 session checks waits_list and queues its own if none is there).
 Next in order: 6c item 2's commit; 6c item 4's red run, then item 3
-(the root) and the green run;
+(the root, written) and the green run, then their docs;
 the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
 <cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
@@ -42,8 +42,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at ef4954f (6b and
-  6c written on it, uncommitted; "In hand" below), toward
+  read 0.2.3). Current work is feature/durable-store at b1ebe79 (6b
+  committed; 6c written on it, uncommitted; "In hand" below), toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **In progress 2026-12-23: the write-path rethink, first** (the
@@ -197,16 +197,33 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   cluster_durable_test.cpp ONLY those four paths. Then items 3 and
   4 below (written meanwhile in the worktree; synced to node-c only
   after item 2's run has ended, so the run's tree is what was synced
-  at 01:20Z). Item 4 as it stands (01:35Z, uncommitted, not synced,
-  never compiled): cluster.h has a public restart(i) (start(i)
-  again on the node's own state, ports and id) and wait_ready(i)
-  moved to public; the client CMakeLists.txt builds
-  node_restart_test.cpp. Item 3 (the root in tools/mimir_node.cpp)
-  is not started. Order for them: sync item 4, red run of
-  `NodeRestart*` on the node as committed (expected: the three
-  whole-restart cases fail, each after wait_ready's 60 s; the
-  one-node-down case may pass there, it guards the fill); then item
-  3, green, the client tests and the suite once, differential once. A session has one wait, whatever its
+  at 01:20Z). Items 4 and 3 as they stand (written by 01:25Z,
+  uncommitted, not synced, never compiled):
+  - Item 4: cluster.h has a public restart(i) (start(i) again on the
+    node's own state, ports and id) and wait_ready(i) moved to public;
+    the client CMakeLists.txt builds node_restart_test.cpp.
+  - Item 3: tools/mimir_node.cpp makes Dagda's DurableStore for a
+    node with cluster.state (directory state/acceptors, the
+    node-local key by StorageKey::require_node_local, domain_v1, one
+    disk thread made before the node and joined after it, fresh as
+    the node's) and MemoryStore otherwise; "restarted without its
+    acceptor state" is said only when the store is not whole;
+    recover() is called for every node that started before, as the
+    simulated host does; tools/CMakeLists.txt links dagda::dagda.
+  - Order: sync item 4 only (the test, cluster.h, the client
+    CMakeLists.txt), red run of `NodeRestart*` on the node as
+    committed (expected: the three whole-restart cases fail, each
+    after wait_ready's 60 s; the one-node-down case may pass there,
+    it guards the fill); then sync item 3, format, green, the client
+    tests and the suite once, differential once.
+  - Docs owed with the green run: README ("Restart one node at a
+    time" and Limits' "Everything is in memory"), docs/packaging.md,
+    the man page, CHANGELOG (the entry, and the "still to land"
+    line removed).
+  - To check at the repin: the top CMakeLists.txt says the pinned
+    Dagda "does not yet keep 0.16.0's slot floors across a restart";
+    the restart tests are the evidence either way, and the comment
+    is corrected with the pin. A session has one wait, whatever its
   name: start no second wait beside "durable".
   The clock ceiling: Dannan confirmed the hole on its develop
   (NodeCeiling::load() returns the sealed counter whenever counters
