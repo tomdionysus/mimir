@@ -123,12 +123,18 @@ processes. In order:
       both share. One run proves them with the listener: listen-run.sh's
       snapshots now hold all three (red: the routes and the root unwired),
       and build/native/listen-e is the listener alone, for its own commit.
-      Next the changes, each with its audit line, in this order: the
-      reads' ETag moved from the ballot to `serial` (UsersInfo,
-      acl_routes, the test) before listen-run.sh starts, its snapshots
-      refreshed; `Session::internal` and mimir/admin/internal_client; PUT and
-      DELETE of a user; config PATCH; client kill; the two log resets. The
-      design is build/designs/admin-api.md, "The internal client".
+      The changes, the seventh commit, are begun in build/wt-admin and kept
+      out of listen-run.sh's snapshots. Done: the reads' ETag is `serial`
+      (in the snapshots too); `Session::internal` and `users_serial`
+      (table.h), execute_one and speculate_acl using them (database.cpp);
+      it does not compile until `users_changed` is defined and
+      `acl_refusal_locked` lets an internal session pass. Next, tests first:
+      those two; mimir/admin/changes.{h,cpp}, one class for all the changes
+      (in place of the internal_client the design names) that runs a command
+      on an internal session, answers its refusal and writes the audit line;
+      PUT and DELETE of a user; config PATCH; client kill; the two log
+      resets. The design is build/designs/admin-api.md, "The internal
+      client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
       progress exist only there.
@@ -162,7 +168,8 @@ coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Keep-both is on
 Dagda's develop (31dd64440, 2026-12-24), so what held 0.9.0 has landed; its
-tag is Dagda's and the maintainer's. From 0.9.0 a register space is
+tag is Dagda's and the maintainer's. 0.9.0's lease answers say how they
+settled (contract version 9); Mimir uses no lease, so nothing is owed. From 0.9.0 a register space is
 keep_both unless it names later_write_wins: name one if Mimir ever founds a
 space. Dagda's replies on large-object draft 3 come after its 0.9.0 work.
 Version steps (tags, bumps, packages, staging,
@@ -1611,6 +1618,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   replaces every password, and without it they are kept, since a reader cannot
   send back what it is never shown. A password, a hash or a flag inside
   `rules` is refused, so no secret stands in a field this API shows.
+  A user is created by the same PUT, with `201`, and it carries If-Match as
+  every PUT does: the tag is the count of all the users' changes, so any
+  user's serves, and `default` is always there to read it from. Two makers of
+  one name cannot both win: the second is `412 changed`.
 - **2026-12-24, how the admin listener is wired** (this session's). A
   member's version is the one it already advertises under Mimir's own name,
   so no new advert. An admin certificate that cannot be read refuses the
