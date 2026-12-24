@@ -16,11 +16,11 @@ processes. In order:
    counters, in build/wt-admin (feature/admin-api, bc243d2 pushed). The
    test, CommandServer.InfoCountsCommandsAsValkeys, is in
    command_server_test.cpp, uncommitted, and synced to node-c's
-   d16/adm/src. **Waiting** for one core on node-c, the claim named
-   "admin0" (`claim-board wait` in the background; only node-c has
-   d16). When it comes: `sh /root/mimir-work/d16/adm/test-mend.sh 2`
-   (formats, compiles and runs CommandServer.*; expected red: that one
-   test, 17 others pass), release, pull the formatted file. Then the
+   d16/adm/src. **Seen red** on 2026-12-24: that one test failed on
+   every missing counter, the 17 others passed; the core is released.
+   Next is the code, then `sh /root/mimir-work/d16/adm/test-mend.sh
+   <cpu>` for its green (one core on node-c, the only machine with
+   d16), then the full suite once. Then the
    code: a run is counted where ran_locked is told; refusals ahead of
    LatencyRun in execute_one are rejected_calls (an unknown command
    only an error); a waiting command's error is known only when it is
