@@ -77,7 +77,7 @@ processes. In order:
    b. **In hand: the admin listener** (build/designs/admin-api.md, "The
       listener" and "Tests"; untracked), on this branch, against Dannan's
       develop in a private prefix; merged only after its 0.16.0's tag.
-      Nothing is written yet. It is written against the present pin
+      It is written against the present pin
       (efd28c4f), whose kit has the Api, the token verifier and the HTTPS
       server; no prefix is moved for it. Order, tests red first: the
       `admin.*` settings; the listener with its two certificate pairs and the
@@ -89,8 +89,14 @@ processes. In order:
       develop from ae377fd7), the hiding of `admin.users` with it, and the
       stream's bounds that came after the pin.
       The pinned kit is read, and what the code needs from it is in
-      build/designs/admin-api.md, "The pinned kit, as read"; no code or test
-      is written. Next: the settings and their tests.
+      build/designs/admin-api.md, "The pinned kit, as read".
+      Written in build/wt-admin, uncommitted, never built: the settings,
+      mimir/admin/settings.{h,cpp} (`add_settings`, `read_settings`) and
+      mimir/test/admin_settings_test.cpp (13 tests), both in CMake. To run:
+      red (a read_settings that returns the defaults unchecked), then green.
+      Not wired: the root calls neither yet, so that c is committed first
+      from its own files. Then the listener in the root: Api, TokenVerifier,
+      Common, DannanRoutes, http::Server; a WARN at start when step-up is off.
    c. **In hand, first: on this branch's Dannan pin a node given `tls.port`
       could not start** (Dannan's listener refuses a TLS context that names no
       groups or signature algorithms). 0.2.1 and 0.2.2 do not have it, by
@@ -108,7 +114,8 @@ processes. In order:
         receives past its own buffered output, so "+PONG" landed in the middle
         of a line, and the helper wanted it alone. The same fault could have
         let a "must not answer" check pass wrongly, so all eight run again.
-      - Mended (the helper takes a line that ends with "+PONG"). Queued:
+      - Mended (the helper takes a line that ends with "+PONG"). Running on
+        node-d (two cores held):
         build/native/tls-run2.sh, in the background, runs the eight once from
         a snapshot (build/native/green-src), so build/wt-admin may be edited.
         It pulls the formatted test back into the snapshot: copy
@@ -1559,6 +1566,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the admin listener's settings** (this session's).
+  `admin.listen.port` turns it on; there is no default port. The keys are
+  spelt as Dannan's develop spells a listener's. The package's pair is what
+  serves when no certificate is named, so "the operator's own" is any other
+  path: an address off loopback is refused until `admin.tls.certificate`
+  names one, with no marker to keep true. The packaged pair's relaxation
+  (`mimir.admin.classical_certificate`) is allowed by default, as ruled; the
+  operator's own classical certificate is refused until allowed, as on the
+  RESP port. Step-up's acr list defaults to Lugh's `urn:lugh:acr:phr` and
+  the password's; an empty list is off. No `admin.verifier` until there is a
+  second kind.
 - **2026-12-24, INFO counts the open TLS connections by negotiated group**
   (this session's): `mimir_tls_groups` in the Clients section, so an operator
   sees who still needs the classical groups before refusing them again.
