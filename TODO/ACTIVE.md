@@ -35,7 +35,10 @@ processes. In order:
    Found by reading, to report with the paper: Dannan's transfer() refuses
    a slot of more names than one message carries (max_names, 4096, in
    dannan/agree/wire.h), so at 256 shards a cluster past about a million
-   keys could not move its shards. A cap at Dannan's layer.
+could not move its shards. A cap at Dannan's layer.
+   With it goes a short audit, from the code, against the maintainer's
+   storage order (Decisions, 2026-12-24): five points, each gap with its
+   place, its cost and what it waits on, and whether 0.3.0 adds one.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
@@ -1588,6 +1591,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   it. Mimir's recommendation is to leave them as they are until 0.3.0.
   With those facts before them the maintainer kept "Wait for 0.3.0"
   (relayed by the coordinating session).
+- **2026-12-24, the storage order** (the maintainer, to every project that
+  stores data, relayed): "All projects that store data need to be: any
+  number of nodes. nodes can come and go. nodes add redundancy and capacity.
+  No node special, no (permanent) role special." Clarified the same day:
+  "there are valid cases for full replication": small data every node reads
+  may be whole on every node; data that grows must spread. A keyspace grows,
+  so placement in 0.3.0 stands. In Mimir the users, functions and scripts
+  are the small data. An audit is owed; no code changes for it until the
+  fixes are sequenced with the maintainer.
 - **2026-12-24, placement on replica sets comes into 0.3.0 with joining**
   (the maintainer's correction, relayed by the coordinating session): every
   node holding every key was never the plan at any durability level. Shards
