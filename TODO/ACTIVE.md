@@ -1221,7 +1221,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   - Next for step 0, after the runs: the table's mark for secret
     arguments so `redacted` is driven from it; commandstats,
     errorstats and the stats counters from the lines above; the
-    INFO model.
+    INFO model. The counters' test is written ahead and held out
+    of the tree until the slow log's gate is green (a test in the
+    staged tree with no code would fail that gate):
+    build/admin/pending-commandstats-test.cpp,
+    CommandServer.InfoCountsCommandsAsValkeys, to be appended to
+    command_server_test.cpp after the formatted files are pulled
+    back, then run red before the counters are written.
   **Written after the staging and synced, 2026-12-24 00:00Z:** the
   retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
