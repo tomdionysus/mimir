@@ -159,7 +159,7 @@ const std::array specs{
     Spec{"sunionstore", -3, "write denyoom", 1, -1, 1, Class::agreement, sets::sunionstore},
     Spec{"sdiffstore", -3, "write denyoom", 1, -1, 1, Class::agreement, sets::sdiffstore},
     // SINTERCARD's keys follow numkeys.
-    Spec{"sintercard", -3, "readonly", 0, 0, 0, Class::read, sets::sintercard},
+    Spec{"sintercard", -3, "readonly", 0, 0, 0, Class::read, sets::sintercard, nullptr, numkeys_first},
     Spec{"sscan", -3, "readonly", 1, 1, 1, Class::read, sets::sscan},
     // Sorted sets. Scores set and members removed merge; pops, range removals
     // and stores commit by agreement.
@@ -192,13 +192,13 @@ const std::array specs{
     Spec{"zrandmember", -2, "readonly", 1, 1, 1, Class::read, zsets::zrandmember},
     Spec{"zscan", -3, "readonly", 1, 1, 1, Class::read, zsets::zscan},
     // The combining commands' keys follow numkeys.
-    Spec{"zunion", -3, "readonly", 0, 0, 0, Class::read, zsets::zunion},
-    Spec{"zinter", -3, "readonly", 0, 0, 0, Class::read, zsets::zinter},
-    Spec{"zdiff", -3, "readonly", 0, 0, 0, Class::read, zsets::zdiff},
+    Spec{"zunion", -3, "readonly", 0, 0, 0, Class::read, zsets::zunion, nullptr, numkeys_first},
+    Spec{"zinter", -3, "readonly", 0, 0, 0, Class::read, zsets::zinter, nullptr, numkeys_first},
+    Spec{"zdiff", -3, "readonly", 0, 0, 0, Class::read, zsets::zdiff, nullptr, numkeys_first},
     Spec{"zunionstore", -4, "write denyoom", 1, 1, 1, Class::agreement, zsets::zunionstore, nullptr, destination_and_numkeys},
     Spec{"zinterstore", -4, "write denyoom", 1, 1, 1, Class::agreement, zsets::zinterstore, nullptr, destination_and_numkeys},
     Spec{"zdiffstore", -4, "write denyoom", 1, 1, 1, Class::agreement, zsets::zdiffstore, nullptr, destination_and_numkeys},
-    Spec{"zintercard", -3, "readonly", 0, 0, 0, Class::read, zsets::zintercard},
+    Spec{"zintercard", -3, "readonly", 0, 0, 0, Class::read, zsets::zintercard, nullptr, numkeys_first},
     // Keys.
     Spec{"del", -2, "write", 1, -1, 1, Class::merge, generic::del},
     Spec{"unlink", -2, "write fast", 1, -1, 1, Class::merge, generic::del},

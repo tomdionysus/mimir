@@ -890,6 +890,64 @@ TEST(CommandAgreement, AStrictReadSeesWhatAMajorityHolds) {
   EXPECT_EQ(bed.run({"CLIENT", "STRICT", "MAYBE"}), "-ERR syntax error\r\n");
 }
 
+// An EXEC that writes, and a script by agreement, count these reads' keys as
+// they do any command's: over one key they answer from it, and a key more is
+// refused by name, never read as missing.
+TEST(CommandAgreement, ACountedReadInsideAWritingExecReadsItsKeys) {
+  AgreementBed bed;
+  const std::string several =
+      "-ERR this command writes more than one key, which Mimir refuses until Dannan's atomic commit across replica sets (ruling 35)\r\n";
+  EXPECT_EQ(bed.run({"SADD", "t", "m"}), ":1\r\n");
+  EXPECT_EQ(bed.run({"ZADD", "z", "1", "a"}), ":1\r\n");
+  const std::vector<std::pair<std::vector<std::string>, std::string>> counted{{{"SINTERCARD", "1", "t"}, ":1\r\n"},
+                                                                              {{"ZUNION", "1", "z"}, "*1\r\n$1\r\na\r\n"},
+                                                                              {{"ZINTER", "1", "z"}, "*1\r\n$1\r\na\r\n"},
+                                                                              {{"ZDIFF", "1", "z"}, "*1\r\n$1\r\na\r\n"},
+                                                                              {{"ZINTERCARD", "1", "z"}, ":1\r\n"}};
+  for (const auto& [read, answer] : counted) {
+    EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+    EXPECT_EQ(bed.run({"SET", "other", "1"}), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run(read), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run({"EXEC"}), several) << read[0];
+    bed.run({"DISCARD"});
+    EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+    EXPECT_EQ(bed.run({"EXPIRE", read[2], "100"}), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run(read), "+QUEUED\r\n");
+    EXPECT_EQ(bed.run({"EXEC"}), "*2\r\n:1\r\n" + answer) << read[0];
+    const std::string script = "redis.call('SET', KEYS[1], 'x'); return redis.call('" + read[0] + "', 1, '" + read[2] + "')";
+    EXPECT_NE(bed.run({"EVAL", script, "1", "other"}).find("this command names another: '" + read[2] + "'"), std::string::npos) << read[0];
+    const std::string own = "redis.call('EXPIRE', KEYS[1], 100); return redis.call('" + read[0] + "', 1, KEYS[1])";
+    EXPECT_EQ(bed.run({"EVAL", own, "1", read[2]}), answer) << read[0];
+  }
+}
+
+// The reads whose keys follow numkeys name them as any read does: each is
+// confirmed with a majority on a strict connection, and refused without one.
+TEST(CommandAgreement, AStrictReadOfSeveralCountedKeysSeesWhatAMajorityHolds) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SADD", "k", "m"}), ":1\r\n");
+  EXPECT_EQ(bed.run({"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  const std::vector<std::vector<std::string>> counted{{"SINTERCARD", "2", "k", "none"},
+                                                      {"ZUNION", "2", "k", "none"},
+                                                      {"ZINTER", "2", "k", "none"},
+                                                      {"ZDIFF", "2", "k", "none"},
+                                                      {"ZINTERCARD", "2", "k", "none"}};
+  for (const auto& read : counted) {
+    const int before = bed.registers->reads;
+    bed.run(read);
+    EXPECT_EQ(bed.registers->reads - before, 2) << read[0];
+    bed.registers->refuse_reads = 1;
+    EXPECT_EQ(bed.run(read), "-CLUSTERDOWN no majority of the key's replicas answered\r\n") << read[0];
+    bed.registers->refuse_reads = 0;
+  }
+  // Another node commits, and its notice has not come yet.
+  for (const auto& read : counted) {
+    const std::string key = "far:" + read[0];
+    bed.registers->record(0, key) = string_record("far");
+    EXPECT_EQ(bed.run({read[0], "1", key}), "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n") << read[0];
+  }
+}
+
 TEST(CommandAgreement, AStrictBlockingReadWaitsAndTimesOutWithItsReply) {
   AgreementBed bed;
   EXPECT_EQ(bed.run({"XADD", "s", "1-1", "f", "v"}), "$3\r\n1-1\r\n");
@@ -949,6 +1007,12 @@ TEST(CommandAgreement, ANodeCatchingUpAnswersNothingItHasNotConfirmed) {
   EXPECT_EQ(bed.run({"EVAL_RO", "return redis.call('GET', KEYS[1])", "1", "k"}), "$1\r\nv\r\n");
   loading({"EVAL_RO", "return redis.call('GET', 'other')", "1", "k"});
   loading({"EVAL_RO", "return redis.call('DBSIZE')", "1", "k"});
+  // The keys that follow numkeys are confirmed as any others are, each here
+  // read for the first time.
+  for (const std::string name : {"SINTERCARD", "ZUNION", "ZINTER", "ZDIFF", "ZINTERCARD"}) {
+    bed.registers->record(0, "first:" + name) = string_record("v");
+    EXPECT_EQ(bed.run({name, "1", "first:" + name}), "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n") << name;
+  }
   // A key confirmed for one read is not confirmed for the next.
   loading({"EVAL", "return redis.call('GET', 'k')", "0"});
   // A transaction that only reads is refused whole, and has ended.

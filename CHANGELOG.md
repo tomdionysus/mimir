@@ -71,6 +71,14 @@ Fixed:
   node's own, kept in memory and cleared by `CONFIG RESETSTAT` or a restart. As in Valkey,
   `INFO` with no argument shows `errorstats` only: ask for the other two by name, or with
   `INFO all`.
+- `ZUNION`, `ZINTER`, `ZDIFF`, `ZINTERCARD` and `SINTERCARD` did not declare the keys they
+  read. Inside a `MULTI` that also writes, or in a script, a key that nothing else in it
+  named was read as missing: the reply was empty or 0, with no error. Their keys now count
+  as any other command's do there: a script is refused one it did not declare, and in a
+  cluster a transaction that writes one key and reads another this way is refused with an
+  error, as it is for `GET`, until writes across several keys are supported. On a
+  `CLIENT STRICT ON` connection these reads are now confirmed with a majority. 0.2.1 and
+  0.2.2 have this fault.
 
 Changed:
 

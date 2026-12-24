@@ -79,6 +79,21 @@ TEST(CommandTracking, AKeyReadIsInvalidatedOnceWhenChanged) {
   EXPECT_EQ(a.run({"CLIENT", "TRACKINGINFO"}), "%3\r\n$5\r\nflags\r\n~1\r\n$3\r\noff\r\n$8\r\nredirect\r\n:-1\r\n$8\r\nprefixes\r\n*0\r\n");
 }
 
+// The keys that follow numkeys are tracked as any read's are.
+TEST(CommandTracking, TheKeysOfACountedReadAreTracked) {
+  Bed bed;
+  Client a(bed), b(bed);
+  a.run({"HELLO", "3"});
+  EXPECT_EQ(a.run({"CLIENT", "TRACKING", "ON"}), ok());
+  for (const std::string name : {"SINTERCARD", "ZUNION", "ZINTER", "ZDIFF", "ZINTERCARD"}) {
+    a.run({name, "2", "k1", "k2"});
+    b.run({"SET", "k2", "x"});
+    EXPECT_EQ(a.take(), std::vector<std::string>{invalidate({"k2"})}) << name;
+    b.run({"DEL", "k2"});
+    a.take();
+  }
+}
+
 TEST(CommandTracking, BroadcastByPrefix) {
   Bed bed;
   Client a(bed), b(bed);
