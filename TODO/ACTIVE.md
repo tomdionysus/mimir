@@ -227,6 +227,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     land" line removed, except INFO persistence showing the store,
     which is not written: DurableStore::figures() into INFO, test
     first, after the green run).
+  - **Found 2026-12-24, a question for the maintainer (not blocking
+    6c's gate):** SAVE, BGSAVE and BGREWRITEAOF are refused with "Mimir
+    persists in Dagda, which this node does not use yet"
+    (server_commands.cpp, no_persistence), which is false on a node
+    with a DurableStore once item 3 lands. Ruling 31 refuses them
+    "until Dagda", so what they answer on a durable node is his to
+    rule. Recommendation to put: SAVE answers OK (every write a
+    durable cluster answered is already on disk at a majority, so
+    there is nothing left to save), BGSAVE and BGREWRITEAOF answer
+    Valkey's started lines, LASTSAVE the time of the store's last
+    sync, and a node without state keeps the refusal, saying it keeps
+    nothing on disk. Until he rules, 6c's docs step only makes the
+    refusal's text true on a durable node (it stays a refusal), with
+    the test's string changed to match.
   - To check at the repin: the top CMakeLists.txt says the pinned
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
     the restart tests are the evidence either way, and the comment
