@@ -1622,6 +1622,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   every PUT does: the tag is the count of all the users' changes, so any
   user's serves, and `default` is always there to read it from. Two makers of
   one name cannot both win: the second is `412 changed`.
+- **2026-12-24, what a change through the admin API answers and records**
+  (this session's). PUT of a user answers it as it now is (`201` when made,
+  else `200`) with its new ETag; DELETE answers `204`. Either says
+  `"administrators": 0` in a body when no user is left that can sign in and
+  run ACL SETUSER. The store's refusals: `users_changed` is `412 changed`; an
+  outcome not known is `503 timed_out`, since the change may stand; any other
+  CLUSTERDOWN, and LOADING, is `503 unavailable`, nothing made; a count of
+  zero is `404 not_found`; the rest `400 invalid` with the store's words. The
+  audit line is written when the true outcome is known, even after the
+  route's deadline has answered, with every outside word quoted, since a
+  newline in one would forge a line. The password goes to SETUSER before the
+  rules: an unclosed parenthesis in the rules would otherwise swallow it into
+  an error's text.
 - **2026-12-24, how the admin listener is wired** (this session's). A
   member's version is the one it already advertises under Mimir's own name,
   so no new advert. An admin certificate that cannot be read refuses the
