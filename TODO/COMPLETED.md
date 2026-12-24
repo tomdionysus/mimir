@@ -2,6 +2,19 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: protocol errors and the latency percentiles (admin step 0)
+
+feature/admin-api 71b0f78 and 6b59f59. A protocol error counts by name and in
+total_error_replies, and as no command. latency-tracking-info-percentiles
+can be set: percentiles from 0 to 100, or none.
+
+- Red first: Server.AProtocolErrorIsCountedAsAnErrorOfNoCommand and
+  CommandServer.LatencyPercentilesAreSet.
+- The whole suite, once, for everything since 9d37ef0: 609 ran, 574 passed,
+  0 failed, 35 skipped (Differential), 13 disabled. That is the 568 before
+  and the six tests added since.
+- Not run: the client tests, the differential gate, sanitizers.
+
 ## 2026-12-24: errors nested in a script's reply are counted (admin step 0)
 
 feature/admin-api 13b02e5. Each error a script puts inside its reply counts
@@ -11,7 +24,7 @@ had counted already, as Valkey 8.1.1 counts them.
 
 - CommandStats.ErrorsNestedInAScriptsReply seen red, then green in a run of
   CommandStats, CommandScripting and CommandFunctions: 50 of 50.
-- Not run: the whole suite (due once, after the next two changes),
+- The whole suite ran later with the two changes above. Not run:
   sanitizers.
 
 ## 2026-12-24: a script's returned table can no longer stop a node
@@ -28,7 +41,8 @@ innermost place answers `ERR reached lua stack limit`, as Valkey 8.1.1 does.
 - Green: CommandScripting and CommandFunctions, 39 of 39.
 - 0.2.2 has the same reads and no bound, by comparing its code; not run
   against it.
-- Not run: the whole suite, sanitizers.
+- The whole suite ran later, with the protocol errors above. Not run:
+  sanitizers.
 
 ## 2026-12-24: INFO counts commands and errors (admin step 0)
 
@@ -45,8 +59,6 @@ counts them; CONFIG RESETSTAT clears them.
 - The whole suite, once, the BLMOVE mend below included: 568 passed, 0
   failed, 35 skipped (Differential), 13 disabled.
 - Not run: the client tests, the differential gate, sanitizers.
-- Left, in ACTIVE: protocol errors, and the percentile setting (50, 99 and
-  99.9 until then).
 
 ## 2026-12-24: a waiting BLMOVE answers its destination's type error
 

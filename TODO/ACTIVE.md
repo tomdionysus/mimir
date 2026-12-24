@@ -12,22 +12,15 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-1. Admin step 0, in build/wt-admin (feature/admin-api, 13b02e5 pushed).
-   INFO's counters, the script table mend and the nested script errors are
-   done (COMPLETED). In order, each with its test first:
-   a. **In hand, uncommitted in the worktree.** Protocol errors counted
-      (seen red, then green), and the latency-tracking-info-percentiles
-      setting (seen red). The whole suite is running once on node-c with
-      both, for everything since 9d37ef0 (log d16/Sadm-stats.log). When
-      green: release the core, pull the formatted files back, commit the
-      two apart (database.h holds a line of each; the changelog's change is
-      the percentiles'), and record them.
+1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
+   INFO's command and error counters, the percentile setting and the
+   script table mend are done (COMPLETED; the whole suite ran with them). In order, each with its test first:
+   a. **Next.** keyspace_hits and misses, expired_keys and the acl_access_denied
+      counters (CONFIG RESETSTAT clears the first three, not the last);
+      then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
-   c. keyspace_hits and misses, expired_keys and the acl_access_denied
-      counters (CONFIG RESETSTAT clears the first three, not the last);
-      then the order under "Next for step 0".
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
@@ -1551,6 +1544,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   maintainer's answer, "Wait for 0.3.0"). They were told that 0.2.2 has the
   same code and that the mend and its test are already public. The live
   nodes run 0.2.1, on loopback only.
+  Read on the live nodes afterwards, and sent to the coordinating session
+  for the maintainer: the one user is the open default; the hosted site
+  needs EVAL to release its write lock, so refusing EVAL by ACL would break
+  it. Mimir's recommendation is to leave them as they are until 0.3.0.
 - **2026-12-24, latency-tracking-info-percentiles takes what Valkey's
   strtod takes, but refuses nan.** Reason: a percentile that is no number
   can only be shown as nonsense. Valkey's own answer to nan was not probed.
