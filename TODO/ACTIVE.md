@@ -8,9 +8,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 01:20Z. 6b landed (b1ebe79). **Waiting for
-cores:** 6c's green run on node-c, the wait named "durable". Next in
-order: 6c's commit; 6c items 3 and 4 (the root, the restart tests);
+State at 2026-12-24, 01:35Z. 6b landed (b1ebe79). **Waiting for
+cores:** 6c's green run on node-c, the wait named "durable"
+(background task bdpfy81i8 of the session that queued it; a new
+session checks waits_list and queues its own if none is there).
+Next in order: 6c item 2's commit; 6c item 4's red run, then item 3
+(the root) and the green run;
 the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
 <cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
@@ -191,9 +194,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   in the background, release the claim when it ends, read
   d16/S6c.log (expected: 582 ran, 547 passed, 35 skipped, none
   failed), copy the formatted three files back, commit with
-  cluster_durable_test.cpp. Then items 3 and 4 below (written
-  meanwhile in the worktree; synced to node-c only after item 2's
-  run has ended, so the run's tree is what was synced at 01:20Z). A session has one wait, whatever its
+  cluster_durable_test.cpp ONLY those four paths. Then items 3 and
+  4 below (written meanwhile in the worktree; synced to node-c only
+  after item 2's run has ended, so the run's tree is what was synced
+  at 01:20Z). Item 4 as it stands (01:35Z, uncommitted, not synced,
+  never compiled): cluster.h has a public restart(i) (start(i)
+  again on the node's own state, ports and id) and wait_ready(i)
+  moved to public; the client CMakeLists.txt builds
+  node_restart_test.cpp. Item 3 (the root in tools/mimir_node.cpp)
+  is not started. Order for them: sync item 4, red run of
+  `NodeRestart*` on the node as committed (expected: the three
+  whole-restart cases fail, each after wait_ready's 60 s; the
+  one-node-down case may pass there, it guards the fill); then item
+  3, green, the client tests and the suite once, differential once. A session has one wait, whatever its
   name: start no second wait beside "durable".
   The clock ceiling: Dannan confirmed the hole on its develop
   (NodeCeiling::load() returns the sealed counter whenever counters
