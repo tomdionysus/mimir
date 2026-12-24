@@ -63,6 +63,37 @@ std::vector<std::string_view> memory_usage_key(const std::vector<std::string>& a
   return {args[2]};
 }
 
+// AUTH's: everything after the name.
+bool auth_secret(const std::vector<std::string>&, size_t i) { return i >= 1; }
+
+// ACL's: everything after these three, the user's name too, as Valkey hides
+// it (probed).
+bool acl_secret(const std::vector<std::string>& args, size_t i) {
+  return i >= 2 && (iequals(args[1], "setuser") || iequals(args[1], "getuser") || iequals(args[1], "deluser"));
+}
+
+// HELLO's: the name and password that follow AUTH.
+bool hello_secret(const std::vector<std::string>& args, size_t i) {
+  for (size_t j = 2; j + 2 < args.size(); ++j)
+    if (iequals(args[j], "auth") && (i == j + 1 || i == j + 2)) return true;
+  return false;
+}
+
+// MIGRATE's: AUTH's password, AUTH2's name and password. Its options follow
+// the timeout; what follows KEYS are keys.
+bool migrate_secret(const std::vector<std::string>& args, size_t i) {
+  for (size_t j = 6; j < args.size() && !iequals(args[j], "keys"); ++j) {
+    if (iequals(args[j], "auth")) {
+      if (i == j + 1) return true;
+      ++j;
+    } else if (iequals(args[j], "auth2")) {
+      if (i == j + 1 || i == j + 2) return true;
+      j += 2;
+    }
+  }
+  return false;
+}
+
 // Valkey's arity, flags and key positions for each; Mimir's class.
 const std::array specs{
     // Strings.
@@ -265,7 +296,8 @@ const std::array specs{
            }
            if (args.size() > 3) keys.push_back(args[3]);
            return keys;
-         }},
+         },
+         migrate_secret},
     Spec{"restore-asking",-4, "write denyoom asking", 1, 1, 1, Class::agreement, generic::restore},
     Spec{"restore", -4, "write denyoom", 1, 1, 1, Class::agreement, generic::restore},
     Spec{"swapdb", 3, "write fast", 0, 0, 0, Class::admin, generic::swapdb},
@@ -353,8 +385,8 @@ const std::array specs{
     Spec{"echo", 2, "fast", 0, 0, 0, Class::connection, connection::echo},
     Spec{"quit", -1, "noscript loading stale fast no_auth allow_busy", 0, 0, 0, Class::connection, connection::quit},
     Spec{"select", 2, "loading stale fast", 0, 0, 0, Class::connection, connection::select},
-    Spec{"hello", -1, "noscript loading stale fast no_auth allow_busy", 0, 0, 0, Class::connection, connection::hello},
-    Spec{"auth", -2, "noscript loading stale fast no_auth allow_busy", 0, 0, 0, Class::connection, connection::auth},
+    Spec{"hello", -1, "noscript loading stale fast no_auth allow_busy", 0, 0, 0, Class::connection, connection::hello, nullptr, nullptr, hello_secret},
+    Spec{"auth", -2, "noscript loading stale fast no_auth allow_busy", 0, 0, 0, Class::connection, connection::auth, nullptr, nullptr, auth_secret},
     Spec{"client", -2, "", 0, 0, 0, Class::connection, connection::client},
     Spec{"command", -1, "loading stale", 0, 0, 0, Class::connection, connection::command},
     Spec{"info", -1, "loading stale", 0, 0, 0, Class::connection, connection::info},
@@ -365,7 +397,8 @@ const std::array specs{
     // Users and their permissions: cluster state by agreement (ruling 27).
     Spec{"acl", -2, "", 0, 0, 0, Class::agreement, acl::acl,
          [](const std::vector<std::string>&
-                args) { return args.size() > 1 && (iequals(args[1], "setuser") || iequals(args[1], "deluser")) ? Class::agreement : Class::connection; }},
+                args) { return args.size() > 1 && (iequals(args[1], "setuser") || iequals(args[1], "deluser")) ? Class::agreement : Class::connection; },
+         nullptr, acl_secret},
 };
 
 const std::unordered_map<std::string, const Spec*>& by_name() {

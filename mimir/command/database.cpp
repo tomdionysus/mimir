@@ -829,29 +829,10 @@ void quote_into(std::string& out, std::string_view arg) {
   out += '"';
 }
 
-// Whether argument `i` of `args` is a secret that MONITOR and the command
-// logs must not show.
+// Whether argument `i` of `args` is a secret, by the command table's mark.
 bool redacted(const std::vector<std::string>& args, size_t i) {
-  if (iequals(args[0], "auth")) return i >= 1;
-  // Valkey hides everything after these three, the user's name too (probed).
-  if (iequals(args[0], "acl")) return args.size() > 1 && i >= 2 && (iequals(args[1], "setuser") || iequals(args[1], "getuser") || iequals(args[1], "deluser"));
-  if (iequals(args[0], "hello")) {
-    for (size_t j = 2; j + 2 < args.size(); ++j)
-      if (iequals(args[j], "AUTH") && (i == j + 1 || i == j + 2)) return true;
-  }
-  if (iequals(args[0], "migrate")) {
-    // Its options follow the timeout; what follows KEYS are keys.
-    for (size_t j = 6; j < args.size() && !iequals(args[j], "keys"); ++j) {
-      if (iequals(args[j], "auth")) {
-        if (i == j + 1) return true;
-        ++j;
-      } else if (iequals(args[j], "auth2")) {
-        if (i == j + 1 || i == j + 2) return true;
-        j += 2;
-      }
-    }
-  }
-  return false;
+  const Spec* spec = find_spec(args[0]);
+  return spec && spec->secret && spec->secret(args, i);
 }
 
 }  // namespace

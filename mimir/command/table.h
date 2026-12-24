@@ -211,6 +211,9 @@ using Handler = void (*)(Call&);
 using Classifier = Class (*)(const std::vector<std::string>&);
 // The keys of a command whose keys the positions cannot give (numkeys).
 using KeyFinder = std::vector<std::string_view> (*)(const std::vector<std::string>&);
+// Whether argument `i` of a call is a secret, which MONITOR and the command
+// logs show as "(redacted)".
+using SecretMark = bool (*)(const std::vector<std::string>& args, size_t i);
 
 struct Spec {
   // Lower case, as Valkey names it in errors and COMMAND.
@@ -228,6 +231,8 @@ struct Spec {
   Handler handler;
   Classifier classify = nullptr;
   KeyFinder find_keys = nullptr;
+  // Set for every command that can carry a secret.
+  SecretMark secret = nullptr;
 };
 
 // The command named `name`, in any case, or null.

@@ -16,6 +16,7 @@
 #include <atomic>
 #include <chrono>
 #include <iterator>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -601,6 +602,44 @@ TEST(CommandServer, SlowLogHidesMigratesSecrets) {
   EXPECT_EQ(bed.run({"SLOWLOG", "GET", "3"}), array({logged(3, {"MIGRATE", "127.0.0.1", "1", "", "0", "10", "AUTH", hidden, "KEYS", "k", "k2"}),
                                                      logged(2, {"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH2", hidden, hidden}),
                                                      logged(1, {"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH", hidden})}));
+}
+
+// Every command the table marks as carrying a secret has a call here, and
+// neither MONITOR nor the slow log shows the secret in it. A command marked
+// without a call fails, and so does a call whose command is not marked.
+TEST(CommandServer, EveryMarkedSecretIsHidden) {
+  const std::map<std::string, std::vector<std::vector<std::string>>> calls{
+      {"acl", {{"ACL", "SETUSER", "other", "on", ">sekret", "~*", "+@all"}}},
+      {"auth", {{"AUTH", "sekret"}, {"AUTH", "other", "sekret"}}},
+      {"hello", {{"HELLO", "2", "AUTH", "other", "sekret"}, {"HELLO", "2", "SETNAME", "n", "AUTH", "other", "sekret"}}},
+      {"migrate",
+       {{"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH", "sekret"},
+        {"MIGRATE", "127.0.0.1", "1", "k", "0", "10", "AUTH2", "other", "sekret"},
+        {"MIGRATE", "127.0.0.1", "1", "", "0", "10", "COPY", "AUTH", "sekret", "KEYS", "k"}}},
+  };
+  for (const command::Spec& spec : command::all_specs()) EXPECT_EQ(spec.secret != nullptr, calls.contains(std::string(spec.name))) << spec.name;
+  Bed bed;
+  command::Session watcher = bed.make_session();
+  std::vector<std::string> lines;
+  watcher.push = [&lines](std::string bytes) { lines.push_back(std::move(bytes)); };
+  std::string out;
+  bed.database.execute(watcher, {"MONITOR"}, out);
+  ASSERT_EQ(out, ok());
+  EXPECT_EQ(bed.run({"CONFIG", "SET", "slowlog-log-slower-than", "0"}), ok());
+  for (const auto& [name, of_command] : calls) {
+    for (const auto& call : of_command) {
+      SCOPED_TRACE(name + " with " + std::to_string(call.size()) + " arguments");
+      lines.clear();
+      bed.run(call);
+      ASSERT_EQ(lines.size(), 1u);
+      const std::string logged = bed.run({"SLOWLOG", "GET", "1"});
+      for (const std::string& shown : {lines[0], logged}) {
+        EXPECT_NE(shown.find(call[0]), std::string::npos) << shown;
+        EXPECT_NE(shown.find("(redacted)"), std::string::npos) << shown;
+        EXPECT_EQ(shown.find("sekret"), std::string::npos) << shown;
+      }
+    }
+  }
 }
 
 // INFO's commandstats, errorstats and command counters as Valkey 8.1.1 keeps
