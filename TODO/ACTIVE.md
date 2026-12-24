@@ -44,16 +44,17 @@ processes. In order:
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand: tests written, no code yet.** keyspace_hits and misses,
+   a. **In hand: tests and code written, neither compiled.** keyspace_hits and misses,
       expired_keys, evicted_keys (0) and acl_access_denied_auth, _cmd, _key
       and _channel, all lines of INFO's Stats section. The rules measured on
       Valkey 8.1.1 are in build/admin/hits-probe.out (complete). Four red
       tests from it are in build/wt-admin's command_server_test.cpp,
-      uncommitted, never compiled: InfoCountsHitsAndMissesAsValkeys (197
+      uncommitted: InfoCountsHitsAndMissesAsValkeys (197
       rows), InfoCountsHitsInsideTransactionsAndScripts,
       InfoCountsExpiredKeysAsValkeys, InfoCountsAclDenialsAsValkeys. They
       stay out of a2's commit.
-      The code, as worked out (all in mimir/command):
+      The code, uncommitted in the same worktree (all in mimir/command;
+      red run of the tests first, against the code without it):
       - CommandStats gains hits, misses and expired_keys, merged as the rest
         are; CONFIG RESETSTAT clears them. The ACL counts live outside it,
         since RESETSTAT keeps them, and in Called too, so a script run again
