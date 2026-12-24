@@ -79,9 +79,24 @@ processes. In order:
       its first consumer, by Dannan's json.
       This build is the first **native** one (no container), cold once, on
       any server; the mimir-dev image stays as the way back until it passes.
-      Then valkey-server 8.1.1 goes on node-a and node-b (apt with
-      --no-upgrade, one core each, a board note first; check that its
-      service does not start), and the coordinating session is told.
+      valkey-server 8.1.1 goes on node-b, then node-a, by
+      build/native/valkey-install.sh <name>:<address> (one core, waits for
+      that server only; the service is masked while it installs, then left
+      disabled, as on node-c and node-d; the board's note is posted). Node-b's
+      is queued; start node-a's only once the native job has ended, since
+      that job releases its claim there without a name. Then tell the
+      coordinating session.
+      The same script runs build/native/commandlog-probe.py on Valkey once,
+      after the first install; its answer is build/native/commandlog-probe.out.
+      **After that, COMMANDLOG's large-request and large-reply**, tests from
+      the probe first. Where it goes, by reading: Database::ran_locked is the
+      one place a run is recorded, and today it keeps the slow log only; it
+      has the reply but not the request's bytes on the wire, which are not
+      kept anywhere (the parser drops them; an inline command's differ from
+      its arguments' sum). What a speculating run logs is held in Called, as
+      its slow entries are. skip_slowlog stops all three logs only if the
+      probe says so. server_commands.cpp `commandlog` answers the two
+      types empty now.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
