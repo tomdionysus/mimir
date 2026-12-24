@@ -16,33 +16,29 @@ processes. In order:
    INFO's command and error counters are done (COMPLETED). The second
    Valkey 8.1.1 probe has run (build/admin/stats-probe2.out). Next, in
    order, each with its test first:
-   a. **In hand.** A script's returned table is read with lua_getfield
-      outside any protected call (write_reply in scripting.cpp), so one
-      whose metatable raises may end the whole node; `return _G` reads the
-      globals' own raising `__index` and may do it too. Read from the
-      code, not yet reproduced; older than the counters. The test,
-      CommandScripting.AReturnedTablesMetatableIsNotAsked, is written,
-      uncommitted. Its red run is on node-c on a one-core claim, after the
-      third Valkey probe (d16/red-meta.sh; output d16/stats-probe3.out,
-      log d16/Sadm-stats.log). The mend, raw reads (raw_field), is written
-      in the worktree only and is **not to be synced to node-c before the
-      red is seen**. Then green, release the core, its own commit.
-      Valkey reads such tables raw and never calls the `__index`; it does
-      itself end on `error()` of one, and Mimir must not.
-      Also in the third probe: a table that holds itself. write_reply
-      recurses on it with no bound and no lua_checkstack, so that may end
-      the node as well (from the code, not reproduced). Mend it as Valkey
-      answers it, test first, in the same commit or the next.
+   a. **In hand.** The table a script returns was read by lua_getfield
+      outside any protected call. Reproduced on the old code: one whose
+      metatable raises ends the process (a Lua PANIC), and one that holds
+      itself never answers (the test process ran at full CPU for half an
+      hour and was killed). Older than the counters, so released versions
+      are expected to have it; not checked there. The mend is raw reads
+      (raw_field), `err` and `ok` only as strings, and lua_checkstack with
+      `ERR reached lua stack limit` in the innermost place, all as Valkey
+      8.1.1 answers (build/admin/stats-probe3.out). Three tests in
+      CommandScripting were seen red; the green run is on node-c. Then its
+      own commit, its COMPLETED entry, and the coordinating session is
+      told. Whether it also goes in a 0.2.x patch release is the
+      maintainer's decision, asked once it is green.
    b. Two counts that differ from Valkey's. Errors nested in a script's
-      returned table count by name, in total_error_replies and in the
-      script command's failed_calls (one EVAL with two is calls=1,
-      failed_calls=2); the third probe says whether one a command inside
-      the script counted already adds to failed_calls again. A protocol
-      error counts as errorstat_ERR and in total_error_replies, and as no
-      command (server.cpp's process(), where _protocol_errors is raised).
-      The probe confirms the rest as written: noscript, read-only and ACL
-      refusals inside a script, and a refusal in RESP2 subscribed mode, are
-      rejected calls.
+      reply: each of the script's own counts by name and in
+      total_error_replies, and together they add one to the command's
+      failed_calls; each that a called command had counted already adds one
+      more to failed_calls and nothing by name. The test,
+      CommandStats.ErrorsNestedInAScriptsReply, was seen red; the code is
+      build/admin/nested-edit.py, **not applied** until a is committed, and
+      then once only. A protocol error counts as errorstat_ERR and in
+      total_error_replies, and as no command (server.cpp's process(), where
+      _protocol_errors is raised); its test is not written.
    c. latency-tracking-info-percentiles: 0 to 100, in the order given,
       repeats kept, up to six decimals shown, empty allowed; the two
       error texts are in the probe's output.
