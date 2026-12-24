@@ -65,8 +65,18 @@ processes. In order:
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. Next: the order under "Next for step 0", from its item 2 (the
-      counters, active expiry and MEMORY USAGE are done; COMPLETED).
+   a. **In hand, build/wt-admin, uncommitted, one job queued for node-c**
+      (red, then the whole suite once, 585 expected to pass; logs
+      Sadm-mark-red.log and Sadm-mark-green.log; it releases its own claim):
+      - The secret mark: Spec::secret in table.h drives `redacted`; AUTH, ACL,
+        HELLO and MIGRATE carry it. Test:
+        CommandServer.EveryMarkedSecretIsHidden walks the table.
+      - RANDOMKEY answered nil past many expired keys though a live key was
+        there (Keyspace::random_key, the shrinking size again). Test:
+        KeyspaceKeyspace.ARandomKeyIsFoundPastManyExpired. Its own commit,
+        before the mark's.
+      Next after it: the INFO and CLIENT LIST models (item 3 under "Next for
+      step 0"), whose text the existing tests hold byte for byte.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
@@ -1612,6 +1622,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Mimir has no call to Dagda's Leases on a branch that ships, so
   Dagda's 0.9.0 change to standing() and release() needs nothing.
 
+- **2026-12-24, the expiry and RANDOMKEY faults are mended in 0.3.0 only**
+  (the coordinating session, 2026-12-24). Both are in 0.2.1 and 0.2.2, whose
+  keyspace code is identical (read, not run). Active expiry's costs memory
+  only, and hardly any on a large keyspace, since a turn stops at 200 keys;
+  so no memory test at that size. RANDOMKEY's is a wrong answer, but rare:
+  should the hosted site call it, a patch is the maintainer's question.
 - **2026-12-24, the command logs hide what Valkey 8.1.1 hides, and
   nothing is written for a secret Mimir cannot hold.** `redacted`
   covers AUTH, HELLO's AUTH, everything after ACL SETUSER, GETUSER and
