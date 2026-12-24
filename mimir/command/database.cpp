@@ -1612,8 +1612,13 @@ Agreements::ChangedKeys Database::speculate_keys(const Proposal& proposal, const
   _scratch_serials.clear();
   _random = saved;
   // A blocking pop woken by a write to a key now of another type finds
-  // nothing there, as Valkey's waiter stays blocked.
-  if (proposal.woken && reply.bytes().rfind("-WRONGTYPE", 0) == 0) call.blocked = true;
+  // nothing there, as Valkey's waiter stays blocked. A move whose source is a
+  // list was refused for its destination: it ends with that error.
+  if (proposal.woken && reply.bytes().rfind("-WRONGTYPE", 0) == 0) {
+    const bool moves = proposal.spec->name == "blmove" || proposal.spec->name == "brpoplpush";
+    const keyspace::Entry* source = moves ? held.at(proposal.db)->find(proposal.args[1]) : nullptr;
+    call.blocked = !source || !std::holds_alternative<keyspace::List>(source->value);
+  }
   // A blocking pop that found nothing changes nothing: it waits for its keys.
   if (call.blocked) {
     _events.erase(_events.begin() + static_cast<std::ptrdiff_t>(before), _events.end());

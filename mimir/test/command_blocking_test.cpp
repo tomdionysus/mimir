@@ -162,6 +162,28 @@ TEST(CommandBlocking, AKeyOfAnotherTypeServesNoWait) {
   EXPECT_EQ(bed.run({"BLPOP", "s", "0"}), error("WRONGTYPE Operation against a key holding the wrong kind of value"));
 }
 
+// Probed on Valkey 8.1.1: a waiting move whose source is served ends with its
+// destination's error, and the source keeps its element.
+TEST(CommandBlocking, AMoveOntoAnotherTypeEndsTheWaitWithItsError) {
+  Bed bed;
+  bed.run({"SET", "text", "v"});
+  for (const std::vector<std::string>& move : {std::vector<std::string>{"BLMOVE", "src", "text", "LEFT", "RIGHT", "0"}, {"BRPOPLPUSH", "src", "text", "0"}}) {
+    Waiter w{bed};
+    EXPECT_EQ(w.run(move), "");
+    bed.run({"RPUSH", "src", "item"});
+    EXPECT_EQ(w.woken, error("WRONGTYPE Operation against a key holding the wrong kind of value"));
+    EXPECT_EQ(bed.database.waiting(), 0u);
+    EXPECT_EQ(bed.run({"LRANGE", "src", "0", "-1"}), bulks({"item"}));
+    bed.run({"DEL", "src"});
+  }
+  // A source that comes to be of another type still serves nothing.
+  Waiter w{bed};
+  w.run({"BLMOVE", "src", "text", "LEFT", "RIGHT", "0"});
+  bed.run({"SET", "src", "a string"});
+  EXPECT_FALSE(w.woken.has_value());
+  EXPECT_EQ(bed.database.waiting(), 1u);
+}
+
 TEST(CommandBlocking, SortedSetPops) {
   Bed bed;
   bed.run({"ZADD", "zset1", "0", "a", "1", "b", "2", "c"});

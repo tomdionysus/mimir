@@ -45,6 +45,9 @@ Fixed:
   was converted in a way the language leaves undefined. Such a timeout now never runs out,
   as 0 does, and any shorter one is waited for in full.
 
+- A waiting `BLMOVE` or `BRPOPLPUSH` whose destination came to hold another type was never
+  answered when an element arrived at its source. It now ends with the `WRONGTYPE` error, as
+  Valkey ends it, and the source keeps the element.
 - `SLOWLOG` kept nothing: `GET` was always empty and `LEN` 0. A command that runs for
   `slowlog-log-slower-than` microseconds or more is now logged as Valkey 8.1 logs it, as is
   `COMMANDLOG`'s slow log, which is the same log. It is each node's own, in memory, and holds
