@@ -111,17 +111,26 @@ processes. In order:
       build/native/admin-run.sh, red (admin-red: the routes, the root's
       wiring, the stream settings and the two later-change checks taken out)
       and then green (admin-green). It compiles in
-      both. In green the client tests passed (18 of 18) and the suite hung in
-      AdminChanges.TheLogSaysHowAChangeEndedAfterTheDeadlineAnswered, with
-      nothing failed before it; red stopped at a crash in a test. Both were the tests' own: that one
-      advanced 31 s, where the kit ends the connection at the deadline plus
-      one second, so its answer raced the connection's end, and an undecided
-      change then held the bed's teardown for ever; and `back()` of an empty
-      audit. Mended in the worktree and both snapshots (30 s; the bed decides
-      what is left when it goes; waits bounded; the job under `timeout`). The
-      run is started again, on any server. When both are as meant, commit from admin-green through the index
+      both. In the second run green's client tests passed (18 of 18), then
+      the suite hung in
+      AdminChanges.TheLogSaysHowAChangeEndedAfterTheDeadlineAnswered with
+      nothing failed before it, and red stopped at a crash. Both by reading
+      were the tests' own: that one advanced 31 s, where the kit ends the
+      connection a second after the 30 s deadline, so its answer raced the
+      connection's end and an undecided change then held the teardown for
+      ever; and `back()` of an empty audit. Mended in the worktree and both
+      snapshots (30 s; the bed decides what is left when it goes and joins
+      its thread; waits bounded; the job under `timeout`). The third run is
+      in line for two cores on any server; it proves or refutes the cause.
+      When both are as meant, commit from admin-green through the index
       (`git --work-tree=<snapshot> add`), one commit a part; listen-e and
       listen-green show the earlier states.
+      A sixth part, the package, is written in the worktree and not in the
+      snapshots, for its own commit after the five: the postinst's
+      self-signed P-256 pair, the listener on at 127.0.0.1:6381 in the
+      packaged settings, `openssl` a dependency, and checks in
+      `tools/ci.sh package`. That step has not run: it needs a throwaway
+      container and Dannan 0.16.0's package.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
       `persistence` waits for feature/durable-store: custody, the store's kind
