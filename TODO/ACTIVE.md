@@ -110,10 +110,16 @@ processes. In order:
       One run proves the five, so the suite is built and run once:
       build/native/admin-run.sh, red (admin-red: the routes, the root's
       wiring, the stream settings and the two later-change checks taken out)
-      and then green (admin-green). The first compile stopped in both on
-      errors in the new code and tests, all mended in the worktree and both
-      snapshots; the second is running (node-c, two cores). No test has run
-      yet. When both are as meant, commit from admin-green through the index
+      and then green (admin-green). It compiles in
+      both. In green the client tests passed (18 of 18) and the suite hung in
+      AdminChanges.TheLogSaysHowAChangeEndedAfterTheDeadlineAnswered, with
+      nothing failed before it; red stopped at a crash in a test. Both were the tests' own: that one
+      advanced 31 s, where the kit ends the connection at the deadline plus
+      one second, so its answer raced the connection's end, and an undecided
+      change then held the bed's teardown for ever; and `back()` of an empty
+      audit. Mended in the worktree and both snapshots (30 s; the bed decides
+      what is left when it goes; waits bounded; the job under `timeout`). The
+      run is started again, on any server. When both are as meant, commit from admin-green through the index
       (`git --work-tree=<snapshot> add`), one commit a part; listen-e and
       listen-green show the earlier states.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
