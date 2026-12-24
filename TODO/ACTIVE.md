@@ -91,16 +91,35 @@ processes. In order:
       The pinned kit is read, and what the code needs from it is in
       build/designs/admin-api.md, "The pinned kit, as read"; no code or test
       is written. Next: the settings and their tests.
-   c. **Found by reading, not run: on this branch's Dannan pin a node given
-      `tls.port` cannot start.** Dannan's listener refuses a TLS context with
-      no key exchange groups or no signature algorithms
-      (`listen::detail::apply_tuning`), and tools/mimir_node.cpp sets neither
-      for the RESP TLS listener. No test was found that starts a node with
-      `tls.port`. Released versions are not looked at yet. The mend is
-      the client TLS already planned for 0.3.0 (the Suite's groups and
-      signature algorithms, classical ones only by a named relaxation),
-      red first in the client tests; it goes with the admin listener, which
-      needs the same policy. Tell the coordinating session.
+   c. **In hand, first: on this branch's Dannan pin a node given `tls.port`
+      cannot start** (found by reading, not yet run). Dannan's listener
+      refuses a TLS context with no key exchange groups or no signature
+      algorithms, and tools/mimir_node.cpp sets neither for the RESP TLS
+      listener. 0.2.1 and 0.2.2 do not have it, by reading: both pin Dannan
+      0.14.1, and the lists became required in 0.15.0. The coordinating
+      session knows, and agrees the policy (Decisions, 2026-12-24, the TLS
+      policy).
+      - Written, uncommitted, never built: mimir/test/client/tls_test.cpp in
+        build/wt-admin, eight tests with the real binary and openssl's own
+        client. Still to do for red: add it to
+        mimir/test/client/CMakeLists.txt.
+      - Then the mend in tools/mimir_node.cpp: three toggles
+        `tls.relaxations.mimir.resp.classical_groups.refuse`,
+        `...classical_certificate.refuse` and `...classical_client.refuse`,
+        each true when unset (variables, no flags); one function in the root
+        that makes the TlsPolicy from `suite.tls` and three Relaxations, for
+        the admin listener to use too; groups `X25519MLKEM768/X25519:P-256`
+        once classical groups are allowed; `ECDSA+SHA256:ECDSA+SHA384:ed25519`
+        after mldsa65 once a classical certificate or client is allowed; TLS
+        1.3 the minimum, 1.2 only with classical groups allowed. A refused
+        certificate exits 2 with the setting's name (Dannan's own message
+        names only the relaxation).
+      - Then README's TLS section, the manual page and CHANGELOG. The
+        negotiated group in INFO (`Stream::group()`) is a commit of its own.
+      - The run: the client tests need hiredis, which only node-a and node-c
+        have, so its wait names those two. build/native/skip-job.sh is the
+        pattern; native-job.sh builds only mimir_tests, so it needs
+        -DMIMIR_BUILD_CLIENT_TESTS=ON and the target mimir_client_tests.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1565,6 +1584,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   names no groups ("Resume here", item 1c), so 0.3.0 must name them. A list,
   if one is ever added, is written `X25519MLKEM768/X25519:P-256`. Not
   tested: which group a hybrid-capable client gets.
+- **2026-12-24, the TLS policy of both client-facing listeners**, applying
+  the maintainer's ruling of 2026-12-13 (the coordinating session confirmed
+  it stands, and withdrew a list that offered X25519 and P-256 by default):
+  X25519MLKEM768 and mldsa65 alone by default; classical groups, the
+  operator's own ECDSA or Ed25519 certificate, and a client's classical
+  certificate each under its own named relaxation, refused when unset, a WARN
+  at each use; the refusal of a certificate names its setting; no RSA; made
+  once in the root for the RESP and admin listeners. The admin listener's
+  packaged P-256 pair keeps its ruled exception. The settings are spelt as
+  Dannan's develop spells them (`tls.relaxations.<name>.refuse`), so the
+  repin renames nothing. The cost: an ordinary client without ML-KEM and
+  ML-DSA cannot use `tls.port` until the operator allows the classical ones;
+  the release notes must say so.
 - **2026-12-24, the script table mend goes first to feature/admin-api, its
   own commit, and ships in 0.3.0 with no 0.2.x patch release** (the
   maintainer's answer, "Wait for 0.3.0"). They were told that 0.2.2 has the
