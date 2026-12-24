@@ -115,16 +115,17 @@ processes. In order:
         has ended, since both use the same tree on the server.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
-      Then the other routes. `keyspace`, `clients`, `config` (reading) and
-      `slowlog` are
-      written, never compiled (mimir/admin/node_lists.{h,cpp},
-      admin_lists_test.cpp, 8 tests, `Database::clients`, `keyspace`,
-      `settings_now` and `logged`, MONITOR's `quote_into` moved to args.h, wired in the
-      listener): the fifth commit, its own red and green after the
-      listener's, and not in the listener's snapshots. So are `acl/users`, one user and `acl/log` (reading:
-      mimir/admin/acl_routes, admin_acl_test.cpp, 5 tests). Next the changes,
-      each with its audit line. `persistence` waits for feature/durable-store: custody, the
-      store's kind and recovery's progress exist only there.
+      Then the other routes. Written, never compiled: the lists `keyspace`,
+      `clients`, `config` (reading) and `slowlog` (mimir/admin/node_lists,
+      admin_lists_test.cpp, 8 tests), the fifth commit; `acl/users`, one
+      user and `acl/log` (reading: mimir/admin/acl_routes,
+      admin_acl_test.cpp, 5 tests), the sixth. mimir/admin/values holds what
+      both share. One run proves them with the listener: listen-run.sh's
+      snapshots now hold all three (red: the routes and the root unwired),
+      and build/native/listen-e is the listener alone, for its own commit.
+      Next the changes, each with its audit line. `persistence` waits for
+      feature/durable-store: custody, the store's kind and recovery's
+      progress exist only there.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
       InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
