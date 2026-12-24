@@ -18,8 +18,7 @@ root kept as d16/r6c/old.cpp. When granted: pick two cpus nothing is
 pinned to, `ssh node-c sh /root/mimir-work/d16/run6c34.sh <cpus>` in
 the background, release the claim when it ends, read d16/S6c34.log.
 Then: copy formatted files back, commit items 4 and 3, their docs,
-INFO persistence showing the store;
-the admin
+INFO persistence showing the store; the admin
 step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
 <cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
@@ -47,8 +46,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at b1ebe79 (6b
-  committed; 6c written on it, uncommitted; "In hand" below), toward
+  read 0.2.3). Current work is feature/durable-store at 3946b62 (6b and
+  6c item 2 committed; 6c items 3 and 4 written on it, uncommitted;
+  "In hand" below), toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **In progress 2026-12-23: the write-path rethink, first** (the
@@ -231,7 +231,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
     the restart tests are the evidence either way, and the comment
     is corrected with the pin. A session has one wait, whatever its
-  name: start no second wait beside "durable".
+  name: start no second wait beside "durable34".
   The clock ceiling: Dannan confirmed the hole on its develop
   (NodeCeiling::load() returns the sealed counter whenever counters
   exist and never reads the plain file) and will mend it there, load()
