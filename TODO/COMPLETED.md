@@ -2,6 +2,34 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: errors nested in a script's reply are counted (admin step 0)
+
+feature/admin-api 13b02e5. Each error a script puts inside its reply counts
+by name and in total_error_replies; its command's failed_calls rises by one
+for all of those together, and by one more for each error a called command
+had counted already, as Valkey 8.1.1 counts them.
+
+- CommandStats.ErrorsNestedInAScriptsReply seen red, then green in a run of
+  CommandStats, CommandScripting and CommandFunctions: 50 of 50.
+- Not run: the whole suite (due once, after the next two changes),
+  sanitizers.
+
+## 2026-12-24: a script's returned table can no longer stop a node
+
+feature/admin-api 1ab7b1c. The table a script returned was read through its
+metatable, outside any protected call, and with no bound on nesting. It is
+now read raw, `err` and `ok` count only as strings, and past Lua's stack the
+innermost place answers `ERR reached lua stack limit`, as Valkey 8.1.1 does.
+
+- Red on the old code: a returned table whose metatable raises ended the
+  test process (a Lua PANIC); one that holds itself had not answered after
+  about 31 minutes at full CPU, and was killed; a number in `err` or `ok`
+  was taken for an error or a status.
+- Green: CommandScripting and CommandFunctions, 39 of 39.
+- 0.2.2 has the same reads and no bound, by comparing its code; not run
+  against it.
+- Not run: the whole suite, sanitizers.
+
 ## 2026-12-24: INFO counts commands and errors (admin step 0)
 
 feature/admin-api 9d37ef0. INFO gains commandstats, errorstats and
@@ -17,8 +45,8 @@ counts them; CONFIG RESETSTAT clears them.
 - The whole suite, once, the BLMOVE mend below included: 568 passed, 0
   failed, 35 skipped (Differential), 13 disabled.
 - Not run: the client tests, the differential gate, sanitizers.
-- Left, in ACTIVE: errors nested in a script's reply, protocol errors, and
-  the percentile setting (50, 99 and 99.9 until then).
+- Left, in ACTIVE: protocol errors, and the percentile setting (50, 99 and
+  99.9 until then).
 
 ## 2026-12-24: a waiting BLMOVE answers its destination's type error
 

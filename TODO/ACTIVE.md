@@ -12,36 +12,27 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-1. Admin step 0, in build/wt-admin (feature/admin-api, 9d37ef0 pushed).
-   INFO's command and error counters are done (COMPLETED). The second
-   Valkey 8.1.1 probe has run (build/admin/stats-probe2.out). Next, in
-   order, each with its test first:
-   a. **In hand.** The table a script returns was read by lua_getfield
-      outside any protected call. Reproduced on the old code: one whose
-      metatable raises ends the process (a Lua PANIC), and one that holds
-      itself never answers (the test process ran at full CPU for half an
-      hour and was killed). Older than the counters, so released versions
-      are expected to have it; not checked there. The mend is raw reads
-      (raw_field), `err` and `ok` only as strings, and lua_checkstack with
-      `ERR reached lua stack limit` in the innermost place, all as Valkey
-      8.1.1 answers (build/admin/stats-probe3.out). Three tests in
-      CommandScripting were seen red; the green run is on node-c. Then its
-      own commit, its COMPLETED entry, and the coordinating session is
-      told. Whether it also goes in a 0.2.x patch release is the
-      maintainer's decision, asked once it is green.
-   b. Two counts that differ from Valkey's. Errors nested in a script's
-      reply: each of the script's own counts by name and in
-      total_error_replies, and together they add one to the command's
-      failed_calls; each that a called command had counted already adds one
-      more to failed_calls and nothing by name. The test,
-      CommandStats.ErrorsNestedInAScriptsReply, was seen red; the code is
-      build/admin/nested-edit.py, **not applied** until a is committed, and
-      then once only. A protocol error counts as errorstat_ERR and in
-      total_error_replies, and as no command (server.cpp's process(), where
-      _protocol_errors is raised); its test is not written.
-   c. latency-tracking-info-percentiles: 0 to 100, in the order given,
-      repeats kept, up to six decimals shown, empty allowed; the two
-      error texts are in the probe's output.
+1. Admin step 0, in build/wt-admin (feature/admin-api, 13b02e5 pushed).
+   INFO's counters, the script table mend and the nested script errors are
+   done (COMPLETED). In order, each with its test first:
+   a. **In hand, uncommitted in the worktree.** A protocol error counts as
+      errorstat_ERR and in total_error_replies, and as no command
+      (Database::count_error, called in server.cpp's process()). Its test,
+      Server.AProtocolErrorIsCountedAsAnErrorOfNoCommand, was seen red.
+   b. **Written beside it, uncommitted.** The
+      latency-tracking-info-percentiles setting: checked_percentiles in
+      server_commands.cpp, INFO's latencystats in connection.cpp, and p0 as
+      its bucket's least in LatencyHistogram::percentile. Its test is
+      CommandServer.LatencyPercentilesAreSet. A run on node-c, on a
+      one-core claim, holds a's code and only b's test: a is to be green
+      and b red (log d16/Sadm-stats.log). Then sync b's code, see it green,
+      commit a and b apart (database.h holds a line of each), and run the
+      whole suite once for all since 9d37ef0. Then release the core.
+      The changelog's line that the percentiles are fixed goes with b.
+   c. The patch release question for the maintainer (Decisions,
+      2026-12-24): to be asked through the question tool as soon as a and b
+      are committed. The coordinating session has been told of the fault and
+      the mend, not yet that 0.2.2's code has it or that the test is public.
    d. keyspace_hits and misses, expired_keys and the acl_access_denied
       counters (CONFIG RESETSTAT clears the first three, not the last);
       then the order under "Next for step 0".
@@ -50,7 +41,8 @@ processes. In order:
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
    answers the node's start time, as the README says.
 3. The repin once, at Dannan 0.16.0's tag.
-Nothing in this list waits on the maintainer. On Dannan: 0.16.0's tag. On the
+On Dannan: 0.16.0's tag. On the maintainer:
+the patch release (1c), not yet asked. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Version steps (tags, bumps, packages, staging,
@@ -1191,8 +1183,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   before run_locked, and its error table must carry that the error is
   already counted; connection.cpp `info` treats `default` as
   `everything`, which commandstats must not.
-  **Next for step 0, in order:** (1) commandstats, errorstats and the
-  stats counters (Resume here 1); (2) the
+  **Next for step 0, in order:** (1) the counters left in
+  Resume here 1; (2) the
   table's mark for secret arguments, so `redacted` is driven from
   it; (3) the INFO and CLIENT LIST models; (4) COMMANDLOG
   large-request and large-reply on the CommandLog class, after
@@ -1553,6 +1545,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the script table mend goes first to feature/admin-api, its
+  own commit; a 0.2.x patch release of it is the maintainer's to decide.**
+  Reason: any client allowed EVAL can stop a node, 0.2.2 has the same code,
+  and 0.3.0 has no date. The mend and its test are pushed, so the way to do
+  it is readable in the public repository; that is part of the question.
+- **2026-12-24, latency-tracking-info-percentiles takes what Valkey's
+  strtod takes, but refuses nan.** Reason: a percentile that is no number
+  can only be shown as nonsense. Valkey's own answer to nan was not probed.
 - **2026-12-24, a client that leaves while its command waits is not
   counted**, in the statistics, the latencies or the slow log: Valkey
   counts none for a blocked client that is killed.
