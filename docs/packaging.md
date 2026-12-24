@@ -107,8 +107,9 @@ cluster:
 ```
 
 and `--init-state`, run once with 0.3.0 installed, makes the custody on the
-state the node already has. Its node id is kept, and the node still catches
-up before it votes, as any restarted node does.
+state the node already has. Its node id is kept. A state from before 0.3.0
+holds no store of what the node voted for, so at this first start the node
+catches up from the others before it votes; at later restarts it votes at once.
 
 ### The order, on each node in turn
 

@@ -88,10 +88,13 @@ cluster of one included, commits through Dannan's leaderless agreement on a majo
   later undone, and strict reads confirmed with a majority for a connection that asks
   with `CLIENT STRICT ON`;
 - `PUBLISH` and keyspace notifications reaching every node's subscribers;
-- a restarted node catching up before it votes: it waits out every proposal it may have
-  promised and forgotten, asks enough of the other nodes to meet every majority it may
-  have been part of for every name they have voted on, and reads each one again. Until then
-  its reads are confirmed with a majority, or refused with `LOADING`;
+- each node's votes kept on disk in Dagda's store, sealed (0.3.0, not yet released), so a
+  cluster stopped or killed whole comes back with every write it answered for;
+- a node that restarts without that store catching up before it votes: it waits out
+  every proposal it may have promised and forgotten, asks enough of the other nodes to
+  meet every majority it may have been part of for every name they have voted on, and
+  reads each one again. Until then its reads are confirmed with a majority, or refused
+  with `LOADING`;
 - an expired key deleted by agreement;
 - users and permissions, scripts and function libraries changed by agreement, so every
   node answers alike;

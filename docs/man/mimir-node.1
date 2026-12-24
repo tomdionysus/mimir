@@ -84,7 +84,8 @@ in the environment, to turn it off; CONFIG SET latency-tracking changes it
 while the node runs.
 .TP
 .BR \-\-cluster\-key " \fIfile\fR, " \-\-cluster\-state " \fIdir\fR (cluster.key, cluster.state)"
-The cluster's shared key file and this node's state directory.
+The cluster's shared key file and this node's state directory, which holds its
+data. A node without one keeps nothing over a restart.
 .TP
 .BR \-\-cluster\-listen\-address " \fIaddr\fR, " \-\-cluster\-listen\-port " \fIn\fR, " \-\-cluster\-listen\-advertise " \fIhost\fR"
 (cluster.listen.address, cluster.listen.port, cluster.listen.advertise)
@@ -179,7 +180,9 @@ The users, mode 600.
 The cluster key, made by the package; every node of a cluster has the same one.
 .TP
 .I /var/lib/mimir
-The node's state directory: its id and its key custody.
+The node's state directory: its id, its key custody and, in
+.IR acceptors ,
+its data, sealed under that custody.
 .TP
 .I /etc/credstore.encrypted/mimir\-custody
 The root that opens the custody, sealed to this machine by

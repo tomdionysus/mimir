@@ -7,9 +7,9 @@
 
 # One mimir-node as a systemd service, as the mimir user. Its settings are
 # /etc/mimir/config.yaml and, beside it, secrets.yaml (mode 600: the users);
-# its state (the node's id and its key custody) is /var/lib/mimir. The data
-# is in memory: a restarted node catches up from the others, and a cluster of
-# one starts empty.
+# its state (the node's id, its key custody and its data, sealed) is
+# /var/lib/mimir: a restarted node, a cluster of one included, comes back with
+# what it held.
 
 [Unit]
 Description=Mimir node

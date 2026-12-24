@@ -128,22 +128,26 @@ cluster:
 ```
 
 Then start the service on every node. A cluster takes writes while a majority of its
-nodes are up; a node that restarts catches up from the others before it votes.
+nodes are up. Each node keeps what it voted for on disk, in its state directory, so a
+cluster stopped whole, or killed whole, comes back with every write it answered for.
 
-Restart one node at a time, and the next only once the last has caught up. That takes
-12 seconds, for every write under way at the restart to end, and then as long as
-reading the keys from the other nodes; `INFO persistence` says `mimir_catching_up:1`
-until it is done, and the log says `caught up with the cluster`. Until then that node
+To keep serving through an upgrade, restart one node at a time, and the next only once
+the last has filled its view: it votes at once, and reads every key at a majority of the
+nodes. The log says `this node's view is whole again` when it is done. Until then that node
 confirms every read that names its keys with a majority, as `CLIENT STRICT ON` does, so
 reads there are slower. It answers a `LOADING` error to a read it cannot confirm:
 `SCAN`, `KEYS`, `DBSIZE`, `RANDOMKEY`, `MEMORY USAGE`, `SORT` with a `BY` or `GET`
 pattern, a transaction that only reads, and a script reading a key it did not declare.
 Try again, or ask another node. Writes through it work as usual.
 
-Do not restart a node while another is suspended, frozen or just waking. A process paused
-for longer than those 12 seconds can, as it wakes, count a vote the restarted node gave
-before its restart and no longer remembers, and a write could be lost. This was found by
-reading the code and has not been reproduced.
+A node that comes back without its store (its disk lost or damaged, or its state made
+before 0.3.0) does not vote until it has caught up from the others. That takes 12 seconds,
+for every write under way at the restart to end, and then as long as reading the keys;
+`INFO persistence` says `mimir_catching_up:1` until it is done, and the log says `caught up
+with the cluster`. Do not bring such a node back while another is suspended, frozen or just
+waking. A process paused for longer than those 12 seconds can, as it wakes, count a vote
+the returning node gave and no longer remembers, and a write could be lost. This was found
+by reading the code and has not been reproduced.
 
 Do not suspend a machine that runs a node; stop the node first.
 
@@ -252,8 +256,11 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
 
 ## Limits
 
-- **Everything is in memory.** A cluster keeps what a majority of its nodes hold; a
-  cluster of one starts empty after a restart. Persistence will be in Dagda.
+- **A node without `cluster.state` keeps nothing.** It is a throwaway cluster of one, and
+  starts empty after a restart. A node with it keeps its data on disk, but the whole
+  keyspace is held in memory as well.
+- **`SAVE`, `BGSAVE` and `BGREWRITEAOF` are refused.** Mimir has no RDB or AOF file: a
+  node with `cluster.state` writes to its own store as it votes.
 - **A write naming more than one key is refused**, with an error saying so: `MSET`,
   `RENAME`, `LMOVE`, `SMOVE`, the `STORE` commands, `FLUSHALL` and `FLUSHDB`, and
   transactions and scripts that write several keys. They wait for Dannan's atomic commit

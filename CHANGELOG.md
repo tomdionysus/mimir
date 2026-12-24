@@ -8,6 +8,16 @@ Not yet released. 0.2.3 was never released; what it held is folded in here. Each
 written as it lands; the list of what is still to land is at the end of this section and goes
 before the release.
 
+Added:
+
+- A node that keeps state (`cluster.state`) now keeps its data on disk, sealed, in
+  Dagda's store under its state directory (`acceptors`). A cluster stopped or killed
+  whole, a cluster of one included, comes back with every write it answered for. Before,
+  the data was in memory only and a whole-cluster restart lost it. A node restarted with
+  its store votes at once, without the 12 second wait, and reads every key at a majority
+  to fill its view; reads there are confirmed or answered `LOADING` until the log says
+  `this node's view is whole again`. A node without `cluster.state` still keeps nothing.
+
 Fixed:
 
 - For about a minute after a restart, while `INFO persistence` says `mimir_catching_up:1`,
@@ -85,8 +95,7 @@ Upgrading:
 
 Still to land before the release (removed then):
 
-- Durable acceptor state in Dagda's DurableStore, proven by stopping every node of a
-  three-node cluster and reading every key back; INFO `persistence` shows the store.
+- INFO `persistence` shows the store, and whether the node is still filling its view.
 - Post-quantum client TLS (X25519MLKEM768, ML-DSA-65), the negotiated group in INFO, and
   classical groups only through a named relaxation refused by default; post-quantum links
   between nodes on Dannan 0.15.0; MIGRATE's TLS post-quantum too.
