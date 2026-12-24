@@ -61,27 +61,12 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, b4ade33 pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 535ec79 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand, build/wt-admin, three commits, all red runs done
-      2026-12-24, one whole suite with all three before any is pushed:**
-      - Active expiry: Keyspace::expire_step compared the keys visited with
-        a size that shrank as it removed them, so a step stopped about
-        halfway (53 of 100 removed with room for 1,000). Test:
-        KeyspaceKeyspace.AStepOfActiveExpiryWithRoomRemovesEveryExpiredKey.
-      - INFO's keyspace_hits, keyspace_misses, expired_keys, evicted_keys (0)
-        and the four acl_access_denied counts, by the rules probed on Valkey
-        8.1.1 (build/admin/hits-probe.out). Tests:
-        CommandServer.InfoCounts*. All passed with the code but active
-        expiry's part, which waits for the mend above.
-      - MEMORY USAGE names its key: refused by name in a writing EXEC or
-        script that does not hold it (it answered nil), confirmed with a
-        majority when strict or catching up (it answered nil or LOADING); no
-        hit, miss or keymiss event for it, as Valkey. Test:
-        CommandAgreement.MemoryUsageNamesItsKey.
-      Then the order under "Next for step 0".
+   a. Next: the order under "Next for step 0", from its item 2 (the
+      counters, active expiry and MEMORY USAGE are done; COMPLETED).
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
@@ -1121,8 +1106,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   before run_locked, and its error table must carry that the error is
   already counted; connection.cpp `info` treats `default` as
   `everything`, which commandstats must not.
-  **Next for step 0, in order:** (1) the counters left in
-  Resume here 1; (2) the
+  **Next for step 0, in order:** (1) done; (2) the
   table's mark for secret arguments, so `redacted` is driven from
   it; (3) the INFO and CLIENT LIST models; (4) COMMANDLOG
   large-request and large-reply on the CommandLog class, after

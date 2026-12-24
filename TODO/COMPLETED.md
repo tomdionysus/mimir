@@ -2,6 +2,26 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: the keyspace counters, active expiry and MEMORY USAGE (admin step 0)
+
+feature/admin-api e2aa411, 31f751f and 535ec79, one gate for the three.
+
+- Active expiry: a step compared the keys it had visited with a size that
+  shrank as it removed them, so it stopped about halfway (53 of 100 removed
+  with room for 1,000). No expired key was ever served. Found by the
+  counters' test.
+- INFO: keyspace_hits, keyspace_misses, expired_keys, evicted_keys (always 0)
+  and the four acl_access_denied counts, by the rules probed on Valkey 8.1.1.
+- MEMORY USAGE names its key: refused by name in a writing EXEC or a script
+  that does not hold it (it answered nil), confirmed with a majority when
+  strict or catching up; no hit, miss or keymiss event, as Valkey.
+- Red first: the four counter tests, the expiry test, MemoryUsageNamesItsKey
+  and the catching-up test each failed without its code.
+- The whole suite, once, over all three: 618 ran, 583 passed, 0 failed, 35
+  skipped (Differential), 13 disabled: the 577 before and six new tests.
+- Not run: the client tests, the differential gate, sanitizers (owed once on
+  the whole branch).
+
 ## 2026-12-24: the counted reads name their keys
 
 feature/admin-api b4ade33. ZUNION, ZINTER, ZDIFF, ZINTERCARD and SINTERCARD
