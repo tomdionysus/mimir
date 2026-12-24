@@ -12,20 +12,22 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-0. **The joining and placement design is reviewed and accepted by the
-   coordinating session as 0.3.0's, subject to the maintainer's answers**
-   (build/designs/joining.md, untracked, 2026-12-24; the audit against the storage order is its section 10). Nothing of it is built
-   until the maintainer answers its four questions, which the coordinating
-   session puts to them in one round with every project's: set size (3, with 5 as a
-   setting, recommended), repair by itself after a time (recommended), a
-   cut-off node asked for a shard it lacks (a named error, recommended), and
-   0.3.0 waiting for Dannan's two pieces below (recommended). What it found,
-   by reading and a model, not by runs:
+0. **The joining and placement design is accepted, and the maintainer has
+   answered what 0.3.0 needs of it** (2026-12-24, Decisions;
+   build/designs/joining.md, untracked, its section 10 the audit against the
+   storage order): sets of 3, with 5 as a setting; joining ships first, and
+   a command over keys whose sets share no node is refused with a named error
+   until Dannan's forwarded transactions; 0.3.0 does not wait for the paged
+   move. Still open, in a later round the coordinating session puts: repair
+   by itself after a time, and what a cut-off node says for a shard it lacks.
+   Nothing of it is built yet. What it found, by reading and a model, not by
+   runs:
    - Dannan's transfer() refuses a slot of more than 4096 names (max_names,
      dannan/agree/wire.h): at 256 shards no growth or repair past about a
-     million keys. This blocks joining; a cap at Dannan's layer.
+     million keys. 0.3.0 ships without the mend, so its docs name the bound
+     as Dannan's, with the paged move as its fix.
    - Writes over keys whose sets share no node need Dannan's forwarded
-     transactions (its 0.17.0).
+     transactions (its 0.17.0); refused by name until then.
    - A merging `ephemeral` write is not in Dannan's registers, so a move
      would lose it: the write-path redesign and joining are designed together.
    - A node outside a shard's set would today answer a plain read as missing
@@ -95,13 +97,17 @@ processes. In order:
       agreement, they run on scratch keyspaces holding only the named keys,
       so a key nothing else names reads as missing and the reply is silently
       wrong, on any connection. Test:
-      ACountedReadInsideAWritingExecReadsItsKeys. MEMORY USAGE's key is not
-      named either: look at it next.
-      0.2.1 (live) and 0.2.2 have the same table and the same scratch
-      keyspaces, so both faults. The coordinating session is told and puts a
-      patch release to the maintainer. Recommended: a 0.2.x patch unless the
-      site's owner says it uses none of the five in MULTI or a script.
-      Nothing is started on a patch without the maintainer's yes.
+      ACountedReadInsideAWritingExecReadsItsKeys.
+      0.2.1 (live) and 0.2.2 have both faults. The maintainer: the mend ships
+      "Only in 0.3.0", no patch (Decisions). Its line goes in the new
+      CHANGELOG, in the same commit; the red result goes to the coordinating
+      session when it runs.
+      After it, its own commit and test first: MEMORY USAGE names no key in
+      the table either (database.cpp's reads_unnamed_keys treats it as
+      unnamed), so by reading it answers nil inside an EXEC that writes, and
+      LOADING where it could be confirmed. ACL has key specs of its own
+      (acl_table.inc) and is not affected. Valkey counts no hit or miss for
+      it, so the counters must leave it out once it has a finder.
       Then a, then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
@@ -110,7 +116,9 @@ processes. In order:
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
    answers the node's start time, as the README says.
-3. The repin once, at Dannan 0.16.0's tag.
+3. The repin once, at Dannan 0.16.0's tag, which now waits for Dannan's
+   placement design (the coordinating session, 2026-12-24). Until then Mimir
+   builds ahead on Dannan's develop.
    Dagda's second shared pair for building ahead is on the build servers at
    /root/dagda-0160b (Dannan 23b3ca39, Dagda 48b105b7c; BUILD-STAMP in
    each); the first, /root/dagda-0160, is unchanged. Move to it when the
@@ -1622,6 +1630,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, 0.3.0 ships joining first, on sets of 3** (the maintainer,
+  "Sets of 3, ship joining first", relayed by the coordinating session). A
+  set of 5 is a setting. A command across sets is refused with a named error
+  until Dannan's forwarded transactions arrive, and 0.3.0 does not wait for
+  the paged move. This goes against joining.md's recommendation to wait for
+  both; the bounds are Dannan's and temporary, and the docs say so.
+- **2026-12-24, the counted reads' mend ships "Only in 0.3.0"** (the
+  maintainer, relayed by the coordinating session). No 0.2.x patch. 0.2.1
+  and 0.2.2 keep the fault: ZUNION, ZINTER, ZDIFF, ZINTERCARD and SINTERCARD
+  can read a key as missing inside a writing EXEC or a script.
 - **2026-12-24, client TLS names no group list** (the coordinating session
   asked every project: on OpenSSL 3.5 a ':' between the hybrid and X25519
   lets a hybrid-capable client settle for X25519). A search of the code,
