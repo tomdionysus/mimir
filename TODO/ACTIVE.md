@@ -12,11 +12,36 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
+0. **In hand: a fourth live node, on paper only** (the maintainer's answer,
+   relayed by the coordinating session, 2026-12-24). It asked for the exact
+   steps on 0.2.1: package, cluster key, node identity, config, how the
+   other three learn of it, whether any restarts, the catch-up, and a
+   majority kept at every step. The plan goes to the coordinating session
+   before anything is touched; the install is host-side, with an armed
+   revert and the maintainer's yes at the step.
+   Found so far: 0.2.1's docs say no node can join a running cluster as a
+   replica (docs/overview.md, "Not yet"; membership waits on Dannan), so
+   every key is held and voted on by the three founders in
+   `cluster.genesis`. To settle from the code: whether a node that is not a
+   founder, given the same genesis list and shards, runs as a client-facing
+   node with no vote (Dannan checks a fingerprint of slots and genesis
+   between nodes), whether it gets commit notices and fills its view, and
+   whether live-a must learn its address. The 0.2.1 and Dannan 0.14.2
+   sources are extracted in build/admin/v021 and build/admin/dannan0142:
+   read mimir/cluster/agreements.cpp, tools/mimir_node.cpp and
+   dannan/node.cpp there. If it cannot be shown by reading, it is tried on
+   the build servers, not on the live nodes. The coordinating session was
+   told "four voters, a majority of three": to be corrected with the plan,
+   as a fourth node would not be a voter.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
-   script table mend are done (COMPLETED; the whole suite ran with them). In order, each with its test first:
-   a. **Next.** keyspace_hits and misses, expired_keys and the acl_access_denied
-      counters (CONFIG RESETSTAT clears the first three, not the last);
+   script table mend are done (COMPLETED; the whole suite ran with them).
+   In order, each with its test first:
+   a. **Next.** keyspace_hits and misses, expired_keys and the
+      acl_access_denied counters (CONFIG RESETSTAT clears the first three,
+      not the last). Valkey 8.1.1's figures are in
+      build/admin/stats-probe2.out, section hits-misses; its commands are in
+      stats-probe2.sh. Database::look_up_keys already finds a read's keys.
       then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
@@ -1455,7 +1480,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      session lifts its hold; nothing is built against the 0.8.3 tag.
   6. Export the site's keys again, upgrade live-a to live-c one at a time,
      prove a whole-cluster restart keeps the keys, tell the hosted site and
-     the coordinating session.
+     the coordinating session. Each node: stop, install, edit the config,
+     make custody, start. The same upgrade closes the open default user
+     (Decisions, 2026-12-24): users in secrets.yaml, the site its own user
+     with EVAL, `default` off, in an order that never leaves the site
+     refused; that order is still to be written.
 - **Stopped: `feature/checkpoints`.** What it holds is in COMPLETED.md; the
   (2026-12-13, told the coordinating session) A Dagda register commit
   finishes when fsynced on the committing node only, so if the branch were
@@ -1548,6 +1577,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for the maintainer: the one user is the open default; the hosted site
   needs EVAL to release its write lock, so refusing EVAL by ACL would break
   it. Mimir's recommendation is to leave them as they are until 0.3.0.
+  With those facts before them the maintainer kept "Wait for 0.3.0"
+  (relayed by the coordinating session).
+- **2026-12-24, the live nodes' open default user goes at the 0.3.0
+  upgrade** (the maintainer, relayed by the coordinating session): real
+  users with passwords in secrets.yaml, the hosted site given a user of its
+  own that may run EVAL, and `default` off. Nothing changes before.
+  Reason: today any program on those hosts may run any command. To settle
+  in the upgrade plan: 0.2.1 refuses a password sent in clear, so how the
+  site signs in on loopback (TLS, or the setting that allows it), and that
+  the site takes a user name and password in its settings.
 - **2026-12-24, latency-tracking-info-percentiles takes what Valkey's
   strtod takes, but refuses nan.** Reason: a percentile that is no number
   can only be shown as nonsense. Valkey's own answer to nan was not probed.
