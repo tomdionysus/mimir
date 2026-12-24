@@ -70,15 +70,27 @@ processes. In order:
       Dannan's json. The native build passed, so builds no longer need the
       mimir-dev image: build/native/any-green.sh is the pattern (two cores on
       any server; /root/mimir-work/native there is warm on node-d).
-      **In hand: COMMANDLOG's large-request and large-reply.** The
-      tests (ServerCommandLog, over a socket, as the values are bytes on the
-      wire) are written in server_test.cpp in the admin worktree, not yet
-      committed; the code is being written while their red run goes on node-a,
-      from a snapshot (build/native/red-src). They come from the probe of
+      **In hand: COMMANDLOG's large-request and large-reply.** The tests
+      (ServerCommandLog, over a socket, as the values are bytes on the wire)
+      were seen red on node-a, natively: 12 ran, 12 failed for want of
+      entries. One had a fault of its own, mended: it read 70 bytes where 68
+      come, and so waited out its deadline. The code and the CHANGELOG's line
+      are written, in the admin worktree, not committed until the whole suite
+      has run once: build/native/cl-green.sh, queued (it stages from that
+      worktree, so nothing there is edited until it has started, and pulls the
+      formatted files back). Then: read its log, commit, push, move this to
+      COMPLETED with the counts. The values come from the probe of
       valkey-server 8.1.1, build/native/commandlog-probe.py, its answer
-      commandlog-probe.out beside it (untracked). Next: the tests seen red,
-      the code finished (the CHANGELOG's line on the two logs with it), then
-      the whole suite once, by a copy of any-green.sh.
+      commandlog-probe.out beside it (untracked).
+      Known and left: MIGRATE with keys to move is logged with a reply of 0
+      bytes, its answer coming after its run is told; it matters only at a
+      threshold of a few bytes.
+      Found while reading, not yet mended: after CLIENT REPLY SKIP, a command
+      that is held to run again (CLIENT PAUSE, an EVALSHA looked up in the
+      cluster, a SUBSCRIBE waiting for its routes) spends the skip on being
+      held, and is answered when it runs; CLIENT CACHING is spent the same
+      way. Database::execute clears both on a postponed command too. Next
+      after this item, its test first.
       What Valkey does:
       - Each log numbers its own entries from 0, on through RESET; at or over
         the threshold is logged, -1 is off; max-len 0 adds and trims nothing.
@@ -95,18 +107,6 @@ processes. In order:
         request bytes and what the client had before the EVAL (0, or EXEC's
         so far); the EVAL then has its own.
       - Secrets are redacted as in the slow log.
-      Where it goes, by reading:
-      - resp::RequestParser says the size of the command it last returned.
-      - server.cpp Connection carries it with the arguments through next(),
-        _ahead, run_together, _postponed and run, into Session.
-      - Waiter keeps its own copy, as a run of writes has several in flight
-        on one session.
-      - Database::ran_locked is the one place a run is recorded (LatencyRun,
-        run_locked, forget_waiter call it): it adds to all three logs, and
-        its early return for the slow threshold must not stop the others.
-      - Called holds a speculating run's entries for all three.
-      - run_locked knows what EXEC has written so far (its `out`).
-      - server_commands.cpp `commandlog` answers the two types.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
