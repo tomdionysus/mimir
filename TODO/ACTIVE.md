@@ -190,11 +190,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   (two cores, node-c) ended at 00:01Z on 2026-12-24 when a one-core
   wait named "probe" (any machine, the Valkey slow-log probe) took its
   place: a session has one wait, whatever its name, and the new one
-  kept the queue place. No run has started, no log exists. When the
-  probe has run and its core is released, queue "custody" again
-  (`claim-board wait <node-c> --only --cores 2 ... --for 75m
-  --name custody`, node-c by its board name); a session that finds no
-  wait of its own on the board queues one. When it is granted: `ssh node-c sh
+  kept the queue place. No run has started, no log exists. The
+  probe ran and "custody" was queued again at 00:12Z (`claim-board
+  wait <node-c> --only --cores 2 ... --for 75m --name custody`,
+  node-c by its board name); a session that finds no wait of its own
+  on the board queues one, and starts no second wait beside it. When it is granted: `ssh node-c sh
   /root/mimir-work/d16/r6b/run.sh <cpus>` in the background, release the
   claim when it ends, copy the formatted sources back (rsync the five
   files from d16/src), then commit. Expected: red fails 10 of the 12
@@ -1110,6 +1110,52 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/admin/run.sh) is the whole run, `sh run.sh <cpus>`, its
   log d16/Sadm.log and the suite's d16/Sadm-suite.log. Steps (1)
   and (2) below are done.
+  **The Valkey probe ran, 2026-12-24 00:10Z** (Valkey 8.1.1, one
+  core, released; output kept untracked at
+  build/admin/slowlog-probe.out, 887 lines; lines 1 to 614 read,
+  the COMMANDLOG and counters sections from line 615 not yet).
+  What it shows, each to be a test before the code changes:
+  - a command is logged after it ran, on the threshold as it then
+    is: CONFIG SET of the threshold to 0 is entry 0, to -1 is not
+    logged; SLOWLOG GET, LEN and RESET log themselves (RESET after
+    emptying). At or over the threshold is logged.
+  - SLOWLOG GET 0 is empty; a count under -1 or not a number is
+    "ERR count should be greater than or equal to -1"; two counts
+    is the unknown-subcommand error naming 'GET' and SLOWLOG HELP.
+  - cuts as the two written tests expect (31 arguments then "...
+    (N more arguments)"; 128 bytes then "... (N more bytes)", "1
+    more bytes" at 129).
+  - refused commands (arity, unknown) are not logged; commands that
+    ran and failed (INCR on text, WRONGTYPE) are.
+  - a transaction: MULTI is logged, a queued command is not until
+    EXEC runs it, each then as its own entry, and EXEC is not. A
+    script: each command it called is an entry before the EVAL's
+    own, its arguments as the script wrote them, under the
+    caller's address and name. BLPOP that timed out after a second
+    is logged at 43 us: the wait is left out.
+  - the name is the connection's when the entry is made (CLIENT
+    SETNAME and HELLO SETNAME show their own new name).
+  - secrets, "(redacted)" in place: every argument of AUTH; HELLO's
+    two after AUTH; every argument after the subcommand of ACL
+    SETUSER, ACL GETUSER and ACL DELUSER (the user's name too);
+    CONFIG SET's value of masterauth, primaryauth, masteruser and
+    requirepass (only that value in a SET of several); MIGRATE's
+    one after AUTH and two after AUTH2. A failed AUTH is logged.
+    Mimir's `redacted` (database.cpp) covers AUTH, HELLO and ACL
+    SETUSER from argument 3: to mend, as a mark in the command
+    table, with MONITOR's use of it checked against Valkey's.
+  - slowlog-log-slower-than under -1 and slowlog-max-len under 0
+    are refused: "ERR CONFIG SET failed (possibly related to
+    argument '<name>') - argument must be between -1 [or 0] and
+    9223372036854775807 inclusive". With slowlog-max-len 0 the
+    entries held stay and nothing is added (LEN stayed 2).
+  - CONFIG GET commandlog-* names: commandlog-execution-slower-than,
+    commandlog-slow-execution-max-len,
+    commandlog-request-larger-than,
+    commandlog-large-request-max-len, commandlog-reply-larger-than,
+    commandlog-large-reply-max-len (defaults 10000, 128, 1048576,
+    128, 1048576, 128); latency-tracking-info-percentiles "50 99
+    99.9".
   **Written after the staging and synced, 2026-12-24 00:00Z:** the
   retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
@@ -1206,8 +1252,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the unmended database.cpp; build16 a copy of the dev build):
   mount both over /t/src and /t/build16 in the container, beside
   d16 as /t. Do not sync database.* or server_commands.cpp there
-  before the red run. The probe wait is third in line (00:01Z,
-  priority sessions ahead); the custody wait follows it.
+  before the red run. The probe has run; the custody wait was
+  queued again at 00:12Z (two cores, node-c only, 75 minutes).
   Expected by the definition under the 3 us ticking clock
   of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
   step: one tick accepting, one in the handler); an EXEC or EVAL
