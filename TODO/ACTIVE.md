@@ -129,9 +129,11 @@ processes. In order:
       `users_changed`); mimir/admin/changes.{h,cpp}, one class for all the
       changes (in place of the internal_client the design names) that runs a
       command on an internal session, answers its refusal and writes the
-      audit line; PUT and DELETE of a user. Next: their tests
-      (mimir/test/admin_changes_test.cpp, in the CMakeLists already) and a
-      red snapshot; then config PATCH, client kill and the two log resets.
+      audit line; PUT and DELETE of a user, with their tests
+      (mimir/test/admin_changes_test.cpp, 11). Next: `GET` and `PATCH
+      config/{name}`, client kill and the two log resets, tests first; then a
+      red snapshot (the routes and `internal`'s effect taken out) and a run of
+      its own after listen-run.sh's.
       The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
@@ -1633,6 +1635,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   newline in one would forge a line. The password goes to SETUSER before the
   rules: an unclosed parenthesis in the rules would otherwise swallow it into
   an error's text.
+- **2026-12-24, a setting's ETag and its guard** (this session's). `GET
+  config/{name}` is added, since a PATCH needs an ETag to name. The tag is the
+  value itself in hex, not a digest or a count: the same reader may read the
+  value, a node's settings have no count, and it needs no hash. So a secret
+  setting gets no tag, and a PATCH of one is refused. The change carries the
+  value read (`Session::setting_was`), and CONFIG SET's own handler compares it
+  with the value it is about to replace, under the lock or inside the
+  agreement, so two changes from one reading cannot both win, on one node or
+  two: the later is `412 changed`.
 - **2026-12-24, how the admin listener is wired** (this session's). A
   member's version is the one it already advertises under Mimir's own name,
   so no new advert. An admin certificate that cannot be read refuses the
