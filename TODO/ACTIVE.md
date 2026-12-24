@@ -12,19 +12,17 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-0. **A fourth live node: answered, waiting on the maintainer** (2026-12-24,
-   sent to the coordinating session, which puts it to the maintainer).
-   Read from the 0.2.1 and Dannan 0.14.2 sources, not run: 0.2.1 cannot
-   take one usefully. A node naming another genesis set is refused at the
-   join and at every agreement request (the slot table's fingerprint). One
-   naming the same three founders can join with no restart, but has no
-   vote, and commit notices go to founders only (Agreements::notify), so a
-   plain read there misses keys written elsewhere. Refounding with four
-   stops the cluster with an export as the only copy. Four voters survive
-   one loss, as three do. Recommended: wait until a node can join a running
-   cluster (Dannan's placement by transfer, then Mimir following the set
-   Dannan names); or, if wanted sooner, refound at 0.3.0's live upgrade,
-   with a planned outage and a rehearsal. Nothing is installed meanwhile.
+0. **In hand: the design for joining a running cluster, on paper only**
+   (ruled for 0.3.0, Decisions 2026-12-24). It goes to the coordinating
+   session, and nothing of it is built until the answer: the maintainer is
+   asking why four nodes survive no more losses than three, and that may
+   shape the placement. It covers wanted() of Mimir's own on Dannan's
+   agree::Admission, the store's catch_up where seed() does not fit, every
+   use of the genesis list as the replica set in Agreements (change, read,
+   catch-up, notify), retire(), and the fourth live node's steps after the
+   0.3.0 upgrade. Nothing is installed at 0.2.1: a node with another genesis
+   is refused, and one with the same genesis has no vote and hears no
+   commits (read from the 0.2.1 and Dannan 0.14.2 sources, not run).
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
@@ -1571,6 +1569,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   it. Mimir's recommendation is to leave them as they are until 0.3.0.
   With those facts before them the maintainer kept "Wait for 0.3.0"
   (relayed by the coordinating session).
+- **2026-12-24, joining a running cluster is in Mimir 0.3.0** (the
+  maintainer, relayed by the coordinating session), on Dannan's
+  agree::Admission, with a wanted() of Mimir's own and the store's catch_up
+  where seed() does not fit. The genesis stays as it is: no refounding. The
+  fourth live node joins after the live 0.3.0 upgrade. This replaces the
+  2026-12-08 decision that joining is unscheduled. Reason: 0.2.1 cannot
+  take a node into a running cluster, and refounding needs an outage.
 - **2026-12-24, the live nodes' open default user goes at the 0.3.0
   upgrade** (the maintainer, relayed by the coordinating session): real
   users with passwords in secrets.yaml, the hosted site given a user of its
