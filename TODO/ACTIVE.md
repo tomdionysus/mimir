@@ -23,12 +23,35 @@ processes. In order:
    "The counters' probe" under step 0). Those cases are ten tests in
    command_stats_test.cpp (uncommitted, in the tests' CMake list), **seen
    red** on 2026-12-24 with the first: 11 failed, the 17 others passed;
-   the core is released. No product code is written yet. Next, in order:
-   the code; `sh /root/mimir-work/d16/adm/test-stats.sh <cpu>
-   'CommandServer.*:CommandStats.*'` for the green (one core on node-c,
-   the only machine with d16; rsync mimir/ to adm/src first); the full
-   suite once; CHANGELOG; commit and push. Then the order under "Next
-   for step 0".
+   the core is released. **The code is part written, uncommitted, not
+   built** (feature/admin-api's worktree; the script that made the edits
+   is build/admin/stats-edit.py, applied once, not to be run again):
+   command_stats.h, database.h and .cpp, table.h, scripting.cpp and
+   server_commands.cpp are done. Next, in order:
+   a. database.cpp needs `#include <bit>` (std::bit_width).
+   b. connection.cpp's `info`: "default" and no argument leave out
+      Commandstats and Latencystats; "all" and "everything" show them
+      with Errorstats, headers even when empty; the stats section gains
+      total_commands_processed, total_error_replies and
+      unexpected_error_replies:0. Latencystats reads
+      LatencyHistogram::percentile at 50, 99 and 99.9, over a thousand,
+      three decimals.
+   c. A latencystats test: on the 3 us clock a write (6,000 ns) reads
+      6.015 and a read (3,000 ns) 3.007.
+   d. A Valkey 8.1.1 probe, one core, of what is not yet known: whether
+      a script's noscript, read-only and ACL refusals are rejected calls
+      of the inner command (written so, as its arity refusal is); an
+      error nested in a script's returned array (not counted now); a
+      refusal in RESP2 subscribed mode (written as rejected); a protocol
+      error (not counted now); latency-tracking-info-percentiles' checks
+      and words, then the setting with its test; COMMANDLOG's bounds.
+   e. Add command_stats.h and table.h to test-stats.sh's format list;
+      rsync mimir/ to adm/src; `sh /root/mimir-work/d16/adm/test-stats.sh
+      <cpu> 'CommandServer.*:CommandStats.*:CommandBlocking.*'` (one core
+      on node-c, the only machine with d16); the full suite once;
+      CHANGELOG; commit; push. Then the order under "Next for step 0".
+   Stats' keyspace_hits and misses, expired_keys and the
+   acl_access_denied counters are still to come in step 0.
    Its red run also found the parked BLMOVE that never answered: mended
    by itself in 27d7062 (COMPLETED). `CommandBlocking.*` joins the green
    run's filter.
@@ -1540,6 +1563,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, a client that leaves while its command waits is not
+  counted**, in the statistics, the latencies or the slow log: Valkey
+  counts none for a blocked client that is killed.
+- **2026-12-24, MIGRATE's failure is counted when its target has
+  answered**, its call when it is accepted: the talk with the target is
+  off the lock, so the outcome is not known at the call.
+- **2026-12-24, Mimir's own refusals inside a script or a transaction
+  (an undeclared key, a view not yet whole) count as rejected calls**:
+  the command did not run, which is what Valkey's rejected means.
 - **2026-12-24, the BLMOVE fault is mended ahead of the counters, on
   feature/admin-api, as its own commit.** Reason: the counters' blocking
   test cannot pass without it, and a client left waiting for ever is a
