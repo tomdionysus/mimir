@@ -214,12 +214,25 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     CMakeLists.txt), red run of `NodeRestart*` on the node as
     committed (expected: the three whole-restart cases fail, each
     after wait_ready's 60 s; the one-node-down case may pass there,
-    it guards the fill); then sync item 3, format, green, the client
-    tests and the suite once, differential once.
+    it guards the fill); then green, the client tests whole and the
+    differential once. The script is build/custody/run6c34.sh (not
+    yet on node-c): before the sync, keep node-c's committed root as
+    d16/r6c/old.cpp (`mkdir -p r6c && cp src/tools/mimir_node.cpp
+    r6c/old.cpp`); then sync tools/mimir_node.cpp,
+    tools/CMakeLists.txt, mimir/test/client/cluster.h,
+    node_restart_test.cpp, the client CMakeLists.txt and the script,
+    touch them, and run `sh /root/mimir-work/d16/run6c34.sh <cpus>`
+    on its own claim (log d16/S6c34.log, DIFF6c.log). The script
+    swaps the old root in for the red run. A compile error leaves the
+    old test binary, which then runs no NodeRestart test: read the
+    log's "error" lines before believing a count.
   - Docs owed with the green run: README ("Restart one node at a
     time" and Limits' "Everything is in memory"), docs/packaging.md,
-    the man page, CHANGELOG (the entry, and the "still to land"
-    line removed).
+    the man page, packaging/mimir.service's header comment (it says
+    the data is in memory), CHANGELOG (the entry, and the "still to
+    land" line removed, except INFO persistence showing the store,
+    which is not written: DurableStore::figures() into INFO, test
+    first, after the green run).
   - To check at the repin: the top CMakeLists.txt says the pinned
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
     the restart tests are the evidence either way, and the comment
@@ -1730,6 +1743,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the suite is not run again for 6c items 3 and 4.**
+  Reason: nothing mimir_tests compiles changes between item 2's run
+  and theirs (the root, tools/mimir_node.cpp, is exempt from the IoC
+  check; cluster.h and node_restart_test.cpp are the client tests');
+  the same 582 tests twice would be a wasted run. Their gate is the
+  red and green NodeRestart runs, the client tests whole and the
+  differential. The sanitizers before the squash run the suite once
+  more in any case.
 - **2026-12-24, Mimir's row in Dagda's keep-both table is "None:
   everything is under agreement"** (answered to Dagda that night).
   Mimir's only use of Dagda is DurableStore under Dannan's agreement;
