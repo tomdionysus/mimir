@@ -12,10 +12,11 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-0. **The joining and placement design is written and with the coordinating
-   session** (build/designs/joining.md, untracked, 2026-12-24; the audit
-   against the storage order is its section 10). Nothing of it is built
-   until the maintainer answers its four questions: set size (3, with 5 as a
+0. **The joining and placement design is reviewed and accepted by the
+   coordinating session as 0.3.0's, subject to the maintainer's answers**
+   (build/designs/joining.md, untracked, 2026-12-24; the audit against the storage order is its section 10). Nothing of it is built
+   until the maintainer answers its four questions, which the coordinating
+   session puts to them in one round with every project's: set size (3, with 5 as a
    setting, recommended), repair by itself after a time (recommended), a
    cut-off node asked for a shard it lacks (a named error, recommended), and
    0.3.0 waiting for Dannan's two pieces below (recommended). What it found,
@@ -33,24 +34,38 @@ processes. In order:
      finds a moved slot once every founding node has gone, an agreed
      retire(), and rendezvous weighted by capacity (by_capacity moves about
      four times what it must from nine nodes to ten).
+   The coordinating session has sent these to Dannan (2026-12-24).
    The fourth live node joins after the live 0.3.0 upgrade; nothing is
    installed at 0.2.1.
+   **The 0.3.0 upgrade is one-way**: once a node's store is at 0.3.0 an
+   older version cannot be put back. Mimir has no CHANGELOG yet: one starts
+   with 0.3.0 and says so, and the upgrade's steps are written with it.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand.** keyspace_hits and misses, expired_keys and the
-      acl_access_denied counters (CONFIG RESETSTAT clears the first three,
-      not the last). Valkey 8.1.1's figures are in
-      build/admin/stats-probe2.out, section hits-misses; its commands are in
-      stats-probe2.sh. Database::look_up_keys already finds a read's keys.
-      What each command adds to each counter on Valkey 8.1.1 was measured
-      on 2026-12-24 (build/admin/hits-probe.out, complete; the script is
-      beside it): the tests come from it. reads_its_keys does not match: some
-      writing commands count (GETEX, GETDEL, GETSET, SET with GET, COPY's
-      source, SORT, the STORE forms' sources, XACK, XCLAIM, XREADGROUP),
-      XREAD counts each stream twice, and MEMORY USAGE counts nothing. Then
-      the order under "Next for step 0".
+   a. **In hand, no code yet.** keyspace_hits and misses, expired_keys and
+      the acl_access_denied counters. The rules measured on Valkey 8.1.1 are
+      in build/admin/hits-probe.out (complete); the tests come from it.
+      CONFIG RESETSTAT clears hits, misses and expired_keys, not the ACL
+      ones, which therefore live outside CommandStats.
+      The design: hits and misses are counted beside
+      Database::look_up_keys, whether or not notifications are on, from one
+      function giving the names a call reads, repeats kept (reads_its_keys
+      does not match: GETEX, GETDEL, GETSET, SET with GET, COPY's source,
+      SORT, the STORE forms' sources, XACK, XCLAIM and XREADGROUP count,
+      XREAD counts each stream twice, MEMORY USAGE nothing). SORT's BY and
+      GET names are counted where sort.cpp looks them up. A speculating run
+      adds to _called.stats, so a run made again counts once. A call that
+      fails its argument parse counts nothing.
+   a2. **Found by reading, not yet shown by a test** (2026-12-24): ZUNION,
+      ZINTER, ZDIFF, ZINTERCARD and SINTERCARD have no key finder in
+      table.cpp, so keys_of gives none. By the code, a strict connection's
+      read of them is not confirmed with a majority, a node still catching
+      up answers them from its partial view, and client tracking and
+      keymiss events miss their keys. The mend is numkeys_first in their
+      five rows, a test red first, in its own commit before the counters.
+      Then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
