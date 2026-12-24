@@ -137,7 +137,11 @@ processes. In order:
       the routes, the root's wiring, the stream settings and the two
       later-change checks taken out, and admin-green), so that the suite is
       built and run once for the five. Running in the background on two
-      cores. When it passes, commit from admin-green through the index
+      cores (node-c), the first compile of this code. The red build stopped on
+      two errors (changes.cpp's optional acr, events.cpp's JSON text), mended
+      in build/wt-admin and both snapshots while it ran on for the rest. So
+      green comes first and red is run again after it, alone, with the
+      mended admin-red. When both are as meant, commit from admin-green through the index
       (`git --work-tree=<snapshot> add`), one commit a part; listen-e and
       listen-green show the earlier states.
       The design is build/designs/admin-api.md, "The internal client".
@@ -146,9 +150,8 @@ processes. In order:
       progress exist only there.
    c. Landed 2026-12-24 (COMPLETED): the negotiated group in INFO, the admin
       settings and the info route.
-   d. libhiredis-dev is on node-a, node-c and node-d; node-b is unchecked:
-      install it there with one core claimed,
-      and the coordinating session is told the version.
+   d. Landed 2026-12-24: libhiredis-dev 1.2.0-6+b3 is on all four build
+      servers, and the coordinating session has the version.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
