@@ -8,16 +8,14 @@
 // The connection and server commands, as Valkey 8 documents them.
 
 #include <algorithm>
-#include <iomanip>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include "mimir/command/args.h"
 #include "mimir/command/database.h"
 #include "mimir/command/handlers.h"
+#include "mimir/command/info.h"
 #include "mimir/keyspace/glob.h"
-#include "mimir/version.h"
 
 namespace mimir::command::connection {
 
@@ -152,26 +150,7 @@ void tracking(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
 
 }  // namespace
 
-// One line of CLIENT LIST, in Valkey's field order for the fields Mimir keeps.
-std::string client_line(const Session& s, uint64_t now) {
-  std::string flags;
-  if (s.subscriptions > 0 || s.shard_subscriptions > 0) flags += "P";
-  if (s.in_multi) flags += "x";
-  if (flags.empty()) flags = "N";
-  std::ostringstream line;
-  line << "id=" << s.id << " addr=" << s.address << " laddr= fd=-1 name=" << s.name << " age=" << (now - std::min(now, s.created_ms)) / 1000
-       << " idle=" << (now - std::min(now, s.last_ms)) / 1000 << " flags=" << flags << " capa= db=" << s.db << " sub=" << s.subscriptions
-       << " psub=0 ssub=" << s.shard_subscriptions << " multi=" << (s.in_multi ? static_cast<int64_t>(s.queued.size()) : -1) << " watch=" << s.watched.size()
-       << " qbuf=0 qbuf-free=0 argv-mem=0 multi-mem=0"
-       << " rbs=0 rbp=0 obl=0 oll=0 omem=0 tot-mem=0 events=r cmd=" << s.last_command << " user=" << s.user
-       << " redir=-1 resp=" << (s.protocol == resp::Protocol::resp3 ? 3 : 2) << " lib-name=" << s.lib_name << " lib-ver=" << s.lib_version
-       << " tot-cmds=" << s.commands;
-  // Mimir's own field, shown only where it is on, so a Valkey client's line
-  // reads as Valkey's.
-  if (s.strict) line << " strict=1";
-  line << "\n";
-  return line.str();
-}
+std::string client_line(const Session& session, uint64_t now) { return client_text(client_info_of(session, now)); }
 
 void ping(Call& call) {
   if (call.args.size() > 2) wrong_arity("ping");
@@ -671,130 +650,9 @@ void command(Call& call) {
   }
 }
 
-void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
-  const DatabaseSettings& settings = call.database.settings();
-  // The sections asked for: "all" or "everything" is every section Mimir
-  // keeps; none or "default" leaves out each command's counters and latencies,
-  // as Valkey does. Names are case-insensitive.
-  std::vector<std::string> asked;
-  for (size_t i = 1; i < call.args.size(); ++i) asked.push_back(lower(call.args[i]));
-  const auto named = [&](std::string_view section) { return std::find(asked.begin(), asked.end(), section) != asked.end(); };
-  const bool everything = named("all") || named("everything");
-  const bool usual = everything || asked.empty() || named("default");
-  const auto wanted = [&](std::string_view section) { return usual || named(section); };
-  const uint64_t now = call.keys.now_ms();
-  const uint64_t uptime = (now - std::min(now, call.database.started_ms())) / 1000;
-  std::ostringstream text;
-  bool first = true;
-  const auto section = [&](std::string_view title) {
-    if (!first) text << "\r\n";
-    first = false;
-    text << "# " << title << "\r\n";
-  };
-  if (wanted("server")) {
-    section("Server");
-    text << "redis_version:" << settings.redis_version << "\r\n"
-         << "server_name:" << settings.server_name << "\r\n"
-         << "valkey_version:" << settings.compatible_version << "\r\n"
-         << "mimir_version:" << mimir::version << "\r\n"
-         << "server_mode:standalone\r\n"
-         << "redis_mode:standalone\r\n"
-         << "process_id:0\r\n"
-         << "uptime_in_seconds:" << uptime << "\r\n"
-         << "uptime_in_days:" << uptime / 86400 << "\r\n"
-         << "hz:10\r\n";
-  }
-  if (wanted("clients")) {
-    section("Clients");
-    size_t pubsub = 0, watching = 0;
-    for (const auto& [id, s] : call.database.sessions_locked()) {
-      pubsub += (s->subscriptions > 0 || s->shard_subscriptions > 0) ? 1 : 0;
-      watching += s->watched.empty() ? 0 : 1;
-    }
-    text << "connected_clients:" << call.database.sessions_locked().size() << "\r\n"
-         << "blocked_clients:" << call.database.waiting_locked() << "\r\n"
-         << "pubsub_clients:" << pubsub << "\r\n"
-         << "watching_clients:" << watching << "\r\n";
-  }
-  if (wanted("memory")) {
-    section("Memory");
-    text << "maxmemory:" << call.database.config_locked()["maxmemory"] << "\r\n"
-         << "maxmemory_policy:" << call.database.config_locked()["maxmemory-policy"] << "\r\n";
-  }
-  if (wanted("persistence")) {
-    section("Persistence");
-    // `loading` stays 0 while a restarted node catches up: clients hold back
-    // every command on it, and this node still serves them.
-    text << "loading:0\r\n"
-         << "aof_enabled:0\r\n"
-         << "mimir_catching_up:" << (settings.agreements->voting() ? 0 : 1) << "\r\n";
-    const auto health = settings.agreements->store_health();
-    std::string failed;
-    for (const auto slot : health.repair_failed) failed += (failed.empty() ? "" : ",") + std::to_string(slot);
-    text << "mimir_store_damaged_records:" << health.damaged_records << "\r\n"
-         << "mimir_store_repairs:" << health.repairs << "\r\n"
-         << "mimir_store_repair_failed:" << failed << "\r\n"
-         << "mimir_store_damaged_records_not_kept:" << health.damaged_not_kept << "\r\n";
-  }
-  if (wanted("stats")) {
-    section("Stats");
-    const auto batched = call.database.batched();
-    const CommandStats& stats = call.database.stats_locked();
-    const AclDenials& denials = call.database.denials_locked();
-    text << "total_commands_processed:" << stats.calls() << "\r\n"
-         << "expired_keys:" << stats.expired_keys() << "\r\n"
-         << "evicted_keys:0\r\n"
-         << "keyspace_hits:" << stats.hits() << "\r\n"
-         << "keyspace_misses:" << stats.misses() << "\r\n"
-         << "acl_access_denied_auth:" << denials.auth << "\r\n"
-         << "acl_access_denied_cmd:" << denials.command << "\r\n"
-         << "acl_access_denied_key:" << denials.key << "\r\n"
-         << "acl_access_denied_channel:" << denials.channel << "\r\n"
-         << "unexpected_error_replies:0\r\n"
-         << "total_error_replies:" << stats.error_replies() << "\r\n"
-         << "mimir_batched_changes:" << batched.changes << "\r\n"
-         << "mimir_batched_writes:" << batched.writes << "\r\n";
-  }
-  if (wanted("replication")) {
-    section("Replication");
-    text << "role:master\r\n"
-         << "connected_slaves:0\r\n";
-  }
-  if (everything || named("commandstats")) {
-    section("Commandstats");
-    for (const auto& [name, line] : call.database.stats_locked().commands()) {
-      const double each = line.calls ? static_cast<double>(line.usec) / static_cast<double>(line.calls) : 0;
-      text << "cmdstat_" << name << ":calls=" << line.calls << ",usec=" << line.usec << ",usec_per_call=" << std::fixed << std::setprecision(2) << each
-           << ",rejected_calls=" << line.rejected << ",failed_calls=" << line.failed << "\r\n";
-    }
-  }
-  if (wanted("errorstats")) {
-    section("Errorstats");
-    for (const auto& [name, count] : call.database.stats_locked().errors()) text << "errorstat_" << name << ":count=" << count << "\r\n";
-  }
-  if (everything || named("latencystats")) {
-    section("Latencystats");
-    std::vector<std::string> percents;
-    std::istringstream setting(call.database.config_locked()["latency-tracking-info-percentiles"]);
-    for (std::string percent; setting >> percent;) percents.push_back(percent);
-    for (const auto& [name, histogram] : call.database.latency_locked()) {
-      text << "latency_percentiles_usec_" << name << std::fixed << std::setprecision(3);
-      char before = ':';
-      for (const std::string& percent : percents) {
-        text << before << 'p' << percent << '=' << static_cast<double>(histogram.percentile(std::stod(percent))) / 1000;
-        before = ',';
-      }
-      text << (percents.empty() ? ":\r\n" : "\r\n");
-    }
-  }
-  if (wanted("keyspace")) {
-    section("Keyspace");
-    for (size_t i = 0; i < call.database.databases(); ++i) {
-      auto& keys = call.database.db_locked(i);
-      if (keys.size() > 0) text << "db" << i << ":keys=" << keys.size() << ",expires=" << keys.expiring() << ",avg_ttl=0\r\n";
-    }
-  }
-  call.reply.verbatim("txt", text.str());
+void info(Call& call) {
+  const std::vector<std::string> asked(call.args.begin() + 1, call.args.end());
+  call.reply.verbatim("txt", info_text(info_of(call.database, asked, call.keys.now_ms())));
 }
 
 void time(Call& call) {

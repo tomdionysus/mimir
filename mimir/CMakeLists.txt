@@ -26,6 +26,7 @@ add_library(mimir STATIC
   command/hashes.cpp
   command/help.cpp
   command/hyperloglog.cpp
+  command/info.cpp
   command/lists.cpp
   command/lua_struct.cpp
   command/pubsub.cpp
