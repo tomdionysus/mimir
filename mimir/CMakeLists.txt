@@ -10,6 +10,7 @@
 # "mimir/<subsystem>/x.h". Static, built into mimir-node: Mimir ships no
 # library of its own, so it has no ABI to keep.
 add_library(mimir STATIC
+  admin/info_routes.cpp
   admin/settings.cpp
   cluster/agreements.cpp
   cluster/fanout.cpp

@@ -45,6 +45,8 @@
 // as Valkey's are. The cluster stage replaces the one lock with a shard's.
 namespace mimir::command {
 
+struct Info;
+
 // The defaults of mimir-damaged-records-kept and mimir-damaged-record-bytes:
 // the damaged stored records kept aside for MIMIR DAMAGED, and the bytes of
 // each (0.3.0's design, section 8).
@@ -211,6 +213,10 @@ class Database {
     dannan::contract::Lock lock(_mutex);
     _stats.error(reply);
   }
+
+  // INFO's figures, the sections chosen as info_of chooses them (info.h).
+  // Thread-safe.
+  Info info(const std::vector<std::string>& asked) DANNAN_EXCLUDES(_mutex);
 
   // A connection has gone: its watches end. Thread-safe.
   void forget(Session& session);

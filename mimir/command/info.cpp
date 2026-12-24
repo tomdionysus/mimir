@@ -168,6 +168,11 @@ Info info_of(Database& database, const std::vector<std::string>& asked, uint64_t
   return info;
 }
 
+Info Database::info(const std::vector<std::string>& asked) {
+  dannan::contract::Lock lock(_mutex);
+  return info_of(*this, asked, now_ms());
+}
+
 std::string info_text(const Info& info) {
   std::ostringstream out;
   for (size_t i = 0; i < info.sections.size(); ++i) {
