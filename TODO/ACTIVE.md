@@ -13,10 +13,20 @@ feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
 1. Admin step 0, next part: INFO's commandstats, errorstats and stats
-   counters on feature/admin-api, the written test red first
-   (build/admin/pending-commandstats-test.cpp); then the order under
-   "Next for step 0". The slow log and the timing mend are done
-   (COMPLETED).
+   counters, in build/wt-admin (feature/admin-api, bc243d2 pushed). The
+   test, CommandServer.InfoCountsCommandsAsValkeys, is in
+   command_server_test.cpp, uncommitted, and synced to node-c's
+   d16/adm/src. **Waiting** for one core on node-c, the claim named
+   "admin0" (`claim-board wait` in the background; only node-c has
+   d16). When it comes: `sh /root/mimir-work/d16/adm/test-mend.sh 2`
+   (formats, compiles and runs CommandServer.*; expected red: that one
+   test, 17 others pass), release, pull the formatted file. Then the
+   code: a run is counted where ran_locked is told; refusals ahead of
+   LatencyRun in execute_one are rejected_calls (an unknown command
+   only an error); a waiting command's error is known only when it is
+   answered, so failed_calls and errorstats need its reply where the
+   wait ends (forget_waiter, decided, decided_keys, read_strictly,
+   serve_ready). Then the order under "Next for step 0".
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
@@ -1097,9 +1107,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     output_bytes, total_reads_processed and writes_processed, the
     four acl_access_denied counters. CONFIG RESETSTAT counts itself
     after the reset.
-  **Next for step 0, in order:** (1) the counters' test,
-  build/admin/pending-commandstats-test.cpp, appended to
-  command_server_test.cpp and run red, then commandstats,
+  **Next for step 0, in order:** (1) the counters' test
+  (Resume here 1) run red, then commandstats,
   errorstats and the stats counters, fed from ran_locked; (2) the
   table's mark for secret arguments, so `redacted` is driven from
   it; (3) the INFO and CLIENT LIST models; (4) COMMANDLOG
@@ -1461,6 +1470,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, after the slow log's full run failed five tests on
+  wrong expectations, only CommandServer ran again, not the suite.**
+  Reason: only that test file changed, and the other suites had passed
+  on the same library.
 - **2026-12-24, a durable node whose store has stopped on a fault
   refuses SAVE, BGSAVE, BGREWRITEAOF and SHUTDOWN SAVE.** Reason: the
   ruling's ground is that every answered write is already on disk, and
