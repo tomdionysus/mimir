@@ -191,8 +191,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   in the background, release the claim when it ends, read
   d16/S6c.log (expected: 582 ran, 547 passed, 35 skipped, none
   failed), copy the formatted three files back, commit with
-  cluster_durable_test.cpp. Then items 3 and 4 below, written only
-  after that commit is in. A session has one wait, whatever its
+  cluster_durable_test.cpp. Then items 3 and 4 below (written
+  meanwhile in the worktree; synced to node-c only after item 2's
+  run has ended, so the run's tree is what was synced at 01:20Z). A session has one wait, whatever its
   name: start no second wait beside "durable".
   The clock ceiling: Dannan confirmed the hole on its develop
   (NodeCeiling::load() returns the sealed counter whenever counters
@@ -1716,6 +1717,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   keyed by its write's dot never conflicts, and whether a claim
   stands is read from the agreed record, never from the register.
   A row is owed only if the large-value design founds a space.
+  Corrected to Dagda the same night: the stopped, unreleased
+  feature/checkpoints does found one (DagdaCheckpointStore::commit,
+  a RegisterOp::put with refs into its checkpoint space); no such
+  space exists outside test stores, and its rule and settle are not
+  designed: they go to the maintainer if the branch is ever revived.
+  Mimir has no call to Dagda's Leases on a branch that ships, so
+  Dagda's 0.9.0 change to standing() and release() needs nothing.
 
 - **2026-12-24, the command logs hide what Valkey 8.1.1 hides, and
   nothing is written for a secret Mimir cannot hold.** `redacted`
