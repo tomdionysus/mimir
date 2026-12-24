@@ -73,10 +73,12 @@ processes. In order:
       **In hand: COMMANDLOG's large-request and large-reply.** The
       tests (ServerCommandLog, over a socket, as the values are bytes on the
       wire) are written in server_test.cpp in the admin worktree, not yet
-      committed; the code is not written. They come from the probe of
+      committed; the code is being written while their red run goes on node-a,
+      from a snapshot (build/native/red-src). They come from the probe of
       valkey-server 8.1.1, build/native/commandlog-probe.py, its answer
-      commandlog-probe.out beside it (untracked). Next: the tests seen red
-      natively, then the code, then the whole suite once.
+      commandlog-probe.out beside it (untracked). Next: the tests seen red,
+      the code finished (the CHANGELOG's line on the two logs with it), then
+      the whole suite once, by a copy of any-green.sh.
       What Valkey does:
       - Each log numbers its own entries from 0, on through RESET; at or over
         the threshold is logged, -1 is off; max-len 0 adds and trims nothing.
