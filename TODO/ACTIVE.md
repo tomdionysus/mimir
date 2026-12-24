@@ -12,31 +12,46 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-0. **In hand: the design for joining a running cluster, on paper only**
-   (ruled for 0.3.0, Decisions 2026-12-24). It goes to the coordinating
-   session, and nothing of it is built until the answer: the maintainer is
-   asking why four nodes survive no more losses than three, and that may
-   shape the placement. It covers wanted() of Mimir's own on Dannan's
-   agree::Admission, the store's catch_up where seed() does not fit, every
-   use of the genesis list as the replica set in Agreements (change, read,
-   catch-up, notify), retire(), and the fourth live node's steps after the
-   0.3.0 upgrade. Nothing is installed at 0.2.1: a node with another genesis
-   is refused, and one with the same genesis has no vote and hears no
-   commits (read from the 0.2.1 and Dannan 0.14.2 sources, not run).
+0. **In hand: the design for joining and placement, on paper only**
+   (0.3.0, Decisions 2026-12-24), to be written as
+   build/designs/joining.md and sent to the coordinating session; nothing
+   of it is built until the maintainer answers. It covers: (1) wanted() of
+   Mimir's own on Dannan's agree::Admission, putting each shard on a
+   replica set chosen by capacity among nodes advertising `mimir`, over the
+   agreed roster; (2) joining, new nodes taking a share of the shards; (3)
+   a lost node's shards repaired onto the survivors, and when a dead node
+   is retired; (4) forwarding from a node outside a shard's set
+   (Routes::call, never MOVED); (5) the levels against the shard's set, and
+   the set's size (a setting, or by level); then every use of the genesis
+   list as the replica set in Agreements (recover, read_names, repair,
+   gather_names), catch_up where seed() does not fit, retire(), and the
+   fourth live node's steps after the live 0.3.0 upgrade. Nothing is
+   installed at 0.2.1: a node with another genesis is refused, and one with
+   the same genesis has no vote and hears no commits (read from the 0.2.1
+   and Dannan 0.14.2 sources, not run).
+   Tests it names: found on three, join a fourth and a fifth, shards spread
+   and values intact; kill nodes one after another with repair between, and
+   values intact.
+   Found by reading, to report with the paper: Dannan's transfer() refuses
+   a slot of more names than one message carries (max_names, 4096, in
+   dannan/agree/wire.h), so at 256 shards a cluster past about a million
+   keys could not move its shards. A cap at Dannan's layer.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **Next.** keyspace_hits and misses, expired_keys and the
+   a. **Next after the paper.** keyspace_hits and misses, expired_keys and the
       acl_access_denied counters (CONFIG RESETSTAT clears the first three,
       not the last). Valkey 8.1.1's figures are in
       build/admin/stats-probe2.out, section hits-misses; its commands are in
       stats-probe2.sh. Database::look_up_keys already finds a read's keys.
-      Written and queued for one core: build/admin/hits-probe.sh, what each
-      command adds to each counter on Valkey 8.1.1 (output to
-      build/admin/hits-probe.out). The tests come from its answers:
-      reads_its_keys alone decides today's keymiss, and may not match.
-      then the order under "Next for step 0".
+      What each command adds to each counter on Valkey 8.1.1 was measured
+      on 2026-12-24 (build/admin/hits-probe.out, complete; the script is
+      beside it): the tests come from it. reads_its_keys does not match: some
+      writing commands count (GETEX, GETDEL, GETSET, SET with GET, COPY's
+      source, SORT, the STORE forms' sources, XACK, XCLAIM, XREADGROUP),
+      XREAD counts each stream twice, and MEMORY USAGE counts nothing. Then
+      the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
@@ -1573,6 +1588,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   it. Mimir's recommendation is to leave them as they are until 0.3.0.
   With those facts before them the maintainer kept "Wait for 0.3.0"
   (relayed by the coordinating session).
+- **2026-12-24, placement on replica sets comes into 0.3.0 with joining**
+  (the maintainer's correction, relayed by the coordinating session): every
+  node holding every key was never the plan at any durability level. Shards
+  go on replica sets by placement::by_capacity among nodes advertising
+  `mimir`, move by transfer(), and a node outside a set forwards (ruling
+  38). `decided` is a majority of the shard's set; `ephemeral` keeps
+  answering. This ends the hold on "routing with placement". Reason: only
+  then does a new node add storage and write throughput, and a cluster
+  outlive more losses, by repair between them. Paper first.
 - **2026-12-24, joining a running cluster is in Mimir 0.3.0** (the
   maintainer, relayed by the coordinating session), on Dannan's
   agree::Admission, with a wanted() of Mimir's own and the store's catch_up
@@ -2776,7 +2800,7 @@ The maintainer's standing orders, relayed by the coordinating session on
   and moving slots between replica sets are Dannan's roster, placement and
   `transfer()`, with what persists in Dagda. Mimir only follows the replica
   set Dannan names for a slot. A node joins a Mimir cluster when Dannan's
-  placement by transfer lands (unscheduled in Dannan); until then a cluster
+  placement by transfer lands (in Dannan 0.15.0 as Admission); until then a cluster
   is its founding nodes. Why: the stack's rule 3, one owner for each piece.
 - **The audit's rulings** (the maintainer, 2026-12-08, on
   `TODO/2026-12-08-dependency-audit.md`):
