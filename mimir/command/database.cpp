@@ -199,8 +199,6 @@ bool reads_whole_keyspace(const Spec& spec) {
 bool reads_unnamed_keys(const Spec& spec, const std::vector<std::string>& args) {
   const std::string_view name = spec.name;
   if (reads_whole_keyspace(spec)) return true;
-  // Its key is not one COMMAND GETKEYS gives.
-  if (name == "memory") return args.size() > 2 && iequals(args[1], "USAGE");
   if (name != "sort" && name != "sort_ro") return false;
   for (size_t i = 2; i + 1 < args.size(); ++i) {
     if (iequals(args[i], "BY") && args[i + 1].find('*') != std::string::npos) return true;
@@ -586,6 +584,8 @@ void Database::notify_locked(size_t db, char cls, std::string_view event, std::s
 
 void Database::look_up_keys(const Spec& spec, const std::vector<std::string>& args, size_t db) {
   if (!(_notify_flags & (notify_keyspace | notify_keyevent)) || !reads_its_keys(spec)) return;
+  // MEMORY USAGE only measures its key: Valkey tells no miss of it.
+  if (spec.name == "memory") return;
   keyspace::Keyspace& keys = _speculating && _scratches.count(db) ? *_scratches.at(db) : *_dbs[db];
   for (auto key : keys_of(spec, args)) {
     if (!keys.find(key)) notify_locked(db, 'm', "keymiss", key);
@@ -601,6 +601,8 @@ std::vector<std::string_view> names_read(const Spec& spec, const std::vector<std
   // A script's keys are its calls' to read.
   if (has_flag(spec.flags, "noscript")) return {};
   const std::string_view name = spec.name;
+  // It measures its key, which Valkey counts as no look-up.
+  if (name == "memory") return {};
   const auto first = [&args] { return args.size() > 1 ? std::vector<std::string_view>{args[1]} : std::vector<std::string_view>{}; };
   const auto any_of = [&args](size_t from, std::initializer_list<std::string_view> options) {
     for (size_t i = from; i < args.size(); ++i)

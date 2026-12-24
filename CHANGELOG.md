@@ -15,7 +15,7 @@ Fixed:
   could read as missing, a list as empty, a counter as 0. A read that names its keys is
   now confirmed with a majority there, as on a `CLIENT STRICT ON` connection, so it is
   slower. A read that cannot be confirmed is answered with a `LOADING` error: `SCAN`,
-  `KEYS`, `DBSIZE`, `RANDOMKEY`, `MEMORY USAGE`, `SORT` with a `BY` or `GET` pattern, a
+  `KEYS`, `DBSIZE`, `RANDOMKEY`, `SORT` with a `BY` or `GET` pattern, a
   transaction that only reads, and a script reading a key it did not declare. Try again,
   or ask another node.
 - A record in a node's store that cannot be decoded when the node fills its keys after a
@@ -88,6 +88,8 @@ Fixed:
   error, as it is for `GET`, until writes across several keys are supported. On a
   `CLIENT STRICT ON` connection these reads are now confirmed with a majority. 0.2.1 and
   0.2.2 have this fault.
+- `MEMORY USAGE` did not declare its key either, with the same effects: it answered nil for
+  a key that was there. It is mended in the same way.
 
 Changed:
 

@@ -131,6 +131,7 @@ TEST(CommandNotifications, NewAndKeymissOnlyWhenAsked) {
   EXPECT_EQ(w.run({"CONFIG", "GET", "notify-keyspace-events"}), array({bulk("notify-keyspace-events"), bulk("nEm")}));
   w.run({"GET", "nosuch"});
   w.run({"MGET", "a", "other"});
+  w.run({"MEMORY", "USAGE", "nosuch"});
   w.run({"SET", "b", "1"});
   w.run({"SET", "b", "2"});
   EXPECT_EQ(w.take(), (Events{"__keyevent@0__:keymiss nosuch", "__keyevent@0__:keymiss other", "__keyevent@0__:new b"}));

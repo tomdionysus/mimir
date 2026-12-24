@@ -57,6 +57,12 @@ std::vector<std::string_view> after_streams(const std::vector<std::string>& args
   return keys;
 }
 
+// MEMORY USAGE's key; its other subcommands name none.
+std::vector<std::string_view> memory_usage_key(const std::vector<std::string>& args) {
+  if (args.size() < 3 || !iequals(args[1], "USAGE")) return {};
+  return {args[2]};
+}
+
 // Valkey's arity, flags and key positions for each; Mimir's class.
 const std::array specs{
     // Strings.
@@ -315,7 +321,7 @@ const std::array specs{
     Spec{"role", 1, "noscript loading stale fast", 0, 0, 0, Class::connection, server::role},
     Spec{"wait", 3, "", 0, 0, 0, Class::connection, server::wait},
     Spec{"waitaof", 4, "noscript", 0, 0, 0, Class::connection, server::waitaof},
-    Spec{"memory", -2, "readonly", 0, 0, 0, Class::read, server::memory},
+    Spec{"memory", -2, "readonly", 0, 0, 0, Class::read, server::memory, nullptr, memory_usage_key},
     Spec{"slowlog", -2, "admin loading stale", 0, 0, 0, Class::admin, server::slowlog},
     Spec{"lastsave", 1, "loading stale fast", 0, 0, 0, Class::connection, server::lastsave},
     // What a standalone Valkey answers of its cluster, modules and debugging,

@@ -921,6 +921,32 @@ TEST(CommandAgreement, ACountedReadInsideAWritingExecReadsItsKeys) {
   }
 }
 
+// MEMORY USAGE names its key as any read does, its other subcommands none.
+TEST(CommandAgreement, MemoryUsageNamesItsKey) {
+  AgreementBed bed;
+  EXPECT_EQ(bed.run({"SET", "k", "v"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"SET", "other", "1"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"MEMORY", "USAGE", "k"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"EXEC"}),
+            "-ERR this command writes more than one key, which Mimir refuses until Dannan's atomic commit across replica sets (ruling 35)\r\n");
+  bed.run({"DISCARD"});
+  EXPECT_EQ(bed.run({"MULTI"}), "+OK\r\n");
+  EXPECT_EQ(bed.run({"EXPIRE", "k", "100"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"MEMORY", "USAGE", "k"}), "+QUEUED\r\n");
+  EXPECT_EQ(bed.run({"MEMORY", "DOCTOR"}), "+QUEUED\r\n");
+  EXPECT_TRUE(bed.run({"EXEC"}).starts_with("*3\r\n:1\r\n:"));
+  const auto undeclared = bed.run({"EVAL", "redis.call('SET', KEYS[1], 'x'); return redis.call('MEMORY', 'USAGE', 'k')", "1", "other"});
+  EXPECT_NE(undeclared.find("this command names another: 'k'"), std::string::npos) << undeclared;
+  // Another node commits a key whose notice has not come yet.
+  bed.registers->record(0, "far") = string_record("v");
+  EXPECT_EQ(bed.run({"MEMORY", "USAGE", "far"}), "$-1\r\n");
+  EXPECT_EQ(bed.run({"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+  EXPECT_TRUE(bed.run({"MEMORY", "USAGE", "far"}).starts_with(":"));
+  bed.registers->refuse_reads = 1;
+  EXPECT_EQ(bed.run({"MEMORY", "USAGE", "far"}), "-CLUSTERDOWN no majority of the key's replicas answered\r\n");
+}
+
 // The reads whose keys follow numkeys name them as any read does: each is
 // confirmed with a majority on a strict connection, and refused without one.
 TEST(CommandAgreement, AStrictReadOfSeveralCountedKeysSeesWhatAMajorityHolds) {
@@ -1000,7 +1026,7 @@ TEST(CommandAgreement, ANodeCatchingUpAnswersNothingItHasNotConfirmed) {
     const auto reply = bed.run(args);
     EXPECT_TRUE(reply.starts_with("-LOADING ")) << args[0] << ": " << reply;
   };
-  loading({"MEMORY", "USAGE", "k"});
+  EXPECT_TRUE(bed.run({"MEMORY", "USAGE", "other"}).starts_with(":"));
   loading({"SORT", "k", "BY", "w_*"});
   loading({"SORT_RO", "k", "GET", "w_*"});
   // A script reads the keys it declares, and no other.
