@@ -208,6 +208,17 @@ TEST(KeyspaceKeyspace, ARandomKeyIsLive) {
   for (uint64_t seed : {0ull, 1ull << 40, ~0ull}) EXPECT_EQ(keys.random_key(seed), "live");
 }
 
+// The one live key is found however many expired keys are met before it: the
+// search starts just past it, so it comes last.
+TEST(KeyspaceKeyspace, ARandomKeyIsFoundPastManyExpired) {
+  dannan::test::SteppedWall wall;
+  Keyspace keys(wall);
+  for (int i = 0; i < 100; ++i) keys.put("dead" + std::to_string(i), string_entry("v", wall.unix_ms() + 1));
+  keys.put("live", string_entry("v"));
+  wall.advance(1ms);
+  EXPECT_EQ(keys.random_key(position_of("live") + 1), "live");
+}
+
 // An expired key is expired wherever it is met, and told as expired once: a
 // write over it (which then makes a new key), an erase (which then finds
 // nothing), the full listing, and a random pick that finds only the dead.

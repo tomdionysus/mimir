@@ -79,7 +79,10 @@ Fixed:
 - The background removal of expired keys stopped about halfway through a small keyspace at
   each step, leaving the rest for later steps. A step now goes on until it has removed
   every expired key or used its budget. Such a key was never served, only kept in memory
-  longer.
+  longer. 0.2.1 and 0.2.2 have this fault.
+- `RANDOMKEY` could answer nil while the keyspace held a live key, when it met many expired
+  keys first. It now goes on until it finds a live key or none is left. 0.2.1 and 0.2.2
+  have this fault.
 - `ZUNION`, `ZINTER`, `ZDIFF`, `ZINTERCARD` and `SINTERCARD` did not declare the keys they
   read. Inside a `MULTI` that also writes, or in a script, a key that nothing else in it
   named was read as missing: the reply was empty or 0, with no error. Their keys now count

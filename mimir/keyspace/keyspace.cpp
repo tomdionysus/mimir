@@ -171,16 +171,14 @@ std::vector<std::string> Keyspace::keys() {
 }
 
 std::optional<std::string> Keyspace::random_key(uint64_t seed) {
-  // A random position, then the first live key at or after it, wrapping once.
-  for (int attempt = 0; attempt < 2 && !_keys.empty(); ++attempt) {
-    auto it = _keys.lower_bound(std::pair<uint64_t, std::string_view>(seed, std::string_view()));
-    for (size_t looked = 0; looked < _keys.size(); ++looked) {
-      if (it == _keys.end()) it = _keys.begin();
-      if (!expired(it->second)) return it->first.second;
-      auto here = it++;
-      forget_expired(here);
-      if (_keys.empty()) return std::nullopt;
-    }
+  // A random position, then the first live key at or after it, wrapping. Each
+  // key passed has expired and is removed, so the search ends.
+  auto it = _keys.lower_bound(std::pair<uint64_t, std::string_view>(seed, std::string_view()));
+  while (!_keys.empty()) {
+    if (it == _keys.end()) it = _keys.begin();
+    if (!expired(it->second)) return it->first.second;
+    auto here = it++;
+    forget_expired(here);
   }
   return std::nullopt;
 }
