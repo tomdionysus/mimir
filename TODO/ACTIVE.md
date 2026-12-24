@@ -32,6 +32,10 @@ processes. In order:
       not the last). Valkey 8.1.1's figures are in
       build/admin/stats-probe2.out, section hits-misses; its commands are in
       stats-probe2.sh. Database::look_up_keys already finds a read's keys.
+      Written and queued for one core: build/admin/hits-probe.sh, what each
+      command adds to each counter on Valkey 8.1.1 (output to
+      build/admin/hits-probe.out). The tests come from its answers:
+      reads_its_keys alone decides today's keymiss, and may not match.
       then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
