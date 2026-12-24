@@ -117,6 +117,17 @@ processes. In order:
       so a key nothing else names reads as missing and the reply is silently
       wrong, on any connection. Test:
       ACountedReadInsideAWritingExecReadsItsKeys.
+      **Red run, 2026-12-24** (d16/Sadm-counted-red.log, 4 tests, 2 failed):
+      the writing EXEC and the unconfirmed strict read are proven. Two passed
+      without the mend. Client tracking was never at fault: it finds keys by
+      the ACL's specs (track_reads_locked), so that claim is withdrawn, and
+      its test stays as a guard. The catching-up test was weak (its key was
+      confirmed by an earlier line) and needs a fresh key for each command.
+      In ACountedReadInsideAWritingExecReadsItsKeys the EVAL declaring two
+      keys is refused under ruling 35 whatever the mend does; that line is
+      wrong. Check too whether the mended EXEC over two keys is refused the
+      same way: then the mend turns a silent wrong answer into a named error
+      until transact(). The mend is made in the worktree, not yet synced.
       0.2.1 (live) and 0.2.2 have both faults. The maintainer: the mend ships
       "Only in 0.3.0", no patch (Decisions). Its line is in the
       CHANGELOG of the same worktree, for the same commit; the red result goes to the coordinating
