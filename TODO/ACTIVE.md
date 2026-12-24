@@ -128,16 +128,17 @@ processes. In order:
       (mimir/admin/node_changes.cpp) are written with their tests
       (admin_node_changes_test.cpp, 8, on fixtures/changes_bed.h) and the
       README's table. None of it has been compiled.
-      The listener, the lists, the ACL reads and the changes are proved by one
-      run, build/native/admin-run.sh (snapshots admin-red, with the routes, the
-      root's wiring and the two later-change checks taken out, and
-      admin-green), so that the suite is built and run once for the four, not
-      twice. Not started: it follows the run under c, on the same tree on the
-      server. Their commits stay apart (listen-e and listen-green show the
-      earlier states). Next after it: the `events` route,
-      worked out under Decisions ("The admin event stream"), its code in
-      mimir/admin/events.{h,cpp} and its tests in
-      mimir/test/admin_events_test.cpp, not in admin-run.sh's snapshots.
+      The `events` route, the eighth commit, is written as Decisions says
+      ("The admin event stream"): mimir/admin/events.{h,cpp}, its two
+      settings, the listener's stop, admin_events_test.cpp (6), README,
+      CHANGELOG and mimir-node(1). Never compiled.
+      The listener, the lists, the ACL reads, the changes and the events are
+      proved by one run, build/native/admin-run.sh (snapshots admin-red, with
+      the routes, the root's wiring, the stream settings and the two
+      later-change checks taken out, and admin-green), so that the suite is
+      built and run once for the five. Not started: it follows the run under
+      c, on the same tree on the server. Their commits stay apart (listen-e
+      and listen-green show the earlier states).
       The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
