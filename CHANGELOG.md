@@ -98,6 +98,10 @@ Upgrading:
 - From 0.2.1 or 0.2.2 there is no rolling upgrade: Dannan 0.15.0 speaks a new wire version
   and refuses the old one. Stop every node, install 0.3.0, found a new cluster and restore
   the data from an export (the restore tool, below). The steps come with the release.
+- Keep the export. 0.2.x cannot open a 0.3.0 store: to go back, found a 0.2.x cluster again
+  and restore the same export, which does not hold what was written after it.
+- A 0.3.0 cluster is founded once. After that a node is added by joining it, with no
+  outage and no new cluster.
 
 Still to land before the release (removed then):
 
