@@ -1638,6 +1638,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   until Dannan's forwarded transactions arrive, and 0.3.0 does not wait for
   the paged move. This goes against joining.md's recommendation to wait for
   both; the bounds are Dannan's and temporary, and the docs say so.
+  The maintainer was then shown the figure (a slot of over 4096 names cannot
+  move, so past about a million keys at 256 shards a cluster cannot grow or
+  repair) and kept it, "with the limit stated". It is in the CHANGELOG's
+  0.3.0 section; the README and docs state it when joining lands.
 - **2026-12-24, the counted reads' mend ships "Only in 0.3.0"** (the
   maintainer, relayed by the coordinating session). No 0.2.x patch. 0.2.1
   and 0.2.2 keep the fault: ZUNION, ZINTER, ZDIFF, ZINTERCARD and SINTERCARD
