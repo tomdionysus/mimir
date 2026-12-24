@@ -115,13 +115,16 @@ processes. In order:
         has ended, since both use the same tree on the server.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
-      Then the other routes. `keyspace`, `clients` and `slowlog` are
+      Then the other routes. `keyspace`, `clients`, `config` (reading) and
+      `slowlog` are
       written, never compiled (mimir/admin/node_lists.{h,cpp},
-      admin_lists_test.cpp, 6 tests, `Database::clients`, `keyspace` and
-      `logged`, MONITOR's `quote_into` moved to args.h, wired in the
+      admin_lists_test.cpp, 8 tests, `Database::clients`, `keyspace`,
+      `settings_now` and `logged`, MONITOR's `quote_into` moved to args.h, wired in the
       listener): the fifth commit, its own red and green after the
       listener's, and not in the listener's snapshots. Next
-      `persistence`.
+      `acl/users` and `acl/log` (reading), then the changes with their audit
+      line. `persistence` waits for feature/durable-store: custody, the
+      store's kind and recovery's progress exist only there.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
       InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
@@ -1568,6 +1571,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the admin node lists** (this session's). `keyspace` has no
+  average ttl: Mimir measures none, and a 0 would be read as one. Text from
+  a client that is not UTF-8 (a slow log argument, a user or client name) is
+  shown quoted and escaped as MONITOR shows it, since JSON carries no other
+  bytes. A setting's value is neither sorted nor filtered on, and
+  Valkey's secret setting names are answered null, in one list, though Mimir
+  has none of them yet. A slow log filter cannot name the arguments, so a
+  caller without `mimir:data.read` cannot guess at them. `persistence`
+  follows feature/durable-store, where what it reports exists.
 - **2026-12-24, how the admin listener is wired** (this session's). A
   member's version is the one it already advertises under Mimir's own name,
   so no new advert. An admin certificate that cannot be read refuses the
