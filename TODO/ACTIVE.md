@@ -76,8 +76,14 @@ processes. In order:
       a command that is held to run again (CLIENT PAUSE, an EVALSHA looked up
       in the cluster, a SUBSCRIBE waiting for its routes) spends the skip on
       being held, and is answered when it runs; CLIENT CACHING is spent the
-      same way. Database::execute clears both on a postponed command too. Its
-      test first, seen red, then its own commit.
+      same way. Database::execute clears both on a postponed command too. The
+      same cause in MIGRATE: it is answered after its run, and the connection
+      then looked only at REPLY OFF. Three tests and the mend are written in
+      the admin worktree, not committed; build/native/skip-job.sh, queued,
+      runs the three on the old code (red-src), then the whole suite once on
+      the mended tree. Until it ends nothing in that worktree is edited. Then:
+      check all three were red, commit, push, move this to COMPLETED.
+      After it, step 0 has only b, which waits for the listener.
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
