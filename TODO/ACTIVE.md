@@ -35,7 +35,10 @@ processes. In order:
    woken command run by agreement that answered -WRONGTYPE always stayed
    blocked, right for an awaited key of another type, wrong for the
    destination (the path without agreement already told them apart).
-   Written, uncommitted, not yet built: the fix in database.cpp (where
+   Written, uncommitted, its run (CommandBlocking.* once, node-c, log
+   d16/Sadm-stats.log) started 2026-12-24; build/admin/blmove.patch is
+   that commit alone, to keep it apart from the counters' edits to the
+   same file: the fix in database.cpp (where
    `proposal.woken` is read), its test
    CommandBlocking.AMoveOntoAnotherTypeEndsTheWaitWithItsError, and its
    CHANGELOG line. The counters' test ABlockingCommandCountsWhenItEnds
@@ -1162,10 +1165,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     (the error table carries a field saying so, which on_error and
     write_reply read); ran_locked then counts the failure and not the
     error. For a run by agreement the mark is kept in Called.
-  - A handler's refusal of a subcommand (its arity, or unknown) is
-    thrown after LatencyRun has started, and must be told apart from a
-    failure: Valkey counts the first as rejected, the second as an
-    error alone.
+  - A handler's refusal of a subcommand is told apart in ran_locked: a
+    name ACL does not know (Acl::known false) is an error alone; an
+    arity error naming exactly the command's own full name, one with a
+    '|', is rejected. Any other failure (MSET's odd arguments) is failed.
+  - The counters are a value type of their own in a new header,
+    mimir/command/command_stats.h: ran, rejected, error, merge, clear.
+  - call_command's own refusals (unknown command, arity, noscript,
+    read-only, ACL) are counted as errors there and their table marked,
+    so that one pcall swallows still counts once.
+  - MIGRATE's failure is known only in finish_migrate: its call is
+    counted when it is accepted, its failure and error there.
+  - latencystats needs finer steps than LATENCY HISTOGRAM's: a sparse
+    map of HDR buckets at two significant digits, as Valkey's (values
+    below 256 ns exact, then 128 buckets a doubling), read at 50, 99 and
+    99.9 (latency-tracking-info-percentiles, a setting Mimir lacks).
   **Where the code goes:** ran_locked is given the reply (a leading '-'
   is a failure); refusals in execute_one and run_locked go to one
   function for rejected calls, and the unknown-command and arity ones
