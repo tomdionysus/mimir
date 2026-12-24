@@ -14,21 +14,23 @@ Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
 1. Admin step 0: red as predicted (12 of 12 failed). The green build
    failed, so no green yet: LatencyRun read an optional wait as a
-   number, mended in build/wt-admin and build/admin/mend. A wait named
-   "admin0" is queued for one core on node-c, then
-   `GREEN=1 JOBS=1 sh /root/mimir-work/d16/adm/run.sh <cpu>` (the mend
+   number, mended in build/wt-admin and build/admin/mend. **Running**
+   on node-c, one core, the claim named "admin0":
+   `GREEN=1 JOBS=1 sh /root/mimir-work/d16/adm/run.sh 2` (the mend
    and the suite once; expected 590 ran, 35 skipped, none failed; logs
    d16/Sadm.log and Sadm-suite.log). Both run scripts now exit with
    their green run's result. Then: release the claim, pull the
    formatted files, commit on feature/admin-api, push.
 2. INFO persistence shows the store and the fill, and SAVE, BGSAVE,
    BGREWRITEAOF and SHUTDOWN SAVE answer as Valkey on a durable node
-   (Decisions), refused when the store has stopped on a fault: written with its docs in build/wt-durable,
-   uncommitted ("In hand: 6c"). **Running** on node-c, one core, the
+   (Decisions), refused when the store has stopped on a fault: written
+   with its docs in build/wt-durable, uncommitted ("In hand: 6c"). **Running** on node-c, one core, the
    claim named "info": `JOBS=1 sh /root/mimir-work/d16/runinfo.sh 3`
    (red, then the suite and the client tests once; summary
    d16/Sinfo.log). Valkey 8.1.1's reply lines were probed first and are
-   those in the tests.
+   those in the tests. Then: release the claim, pull the formatted
+   files (src's four and info-new's three), commit on
+   feature/durable-store, push, COMPLETED.
 3. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
@@ -61,9 +63,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   develop 087326d6f, for stores that are thrown away (item 6).
 - **Versions:** the last release is 0.2.2 (0.2.3 was dropped, below; a stale
   local tag 0.2.3 remains in this clone, and main and the CMake version still
-  read 0.2.3). Current work is feature/durable-store at 3946b62 (6b and
-  6c item 2 committed; 6c items 3 and 4 written on it, uncommitted;
-  "In hand" below), toward
+  read 0.2.3). Current work is feature/durable-store at 81006d4 (6b and
+  6c committed; the INFO step written on it, uncommitted), toward
   0.3.0; it builds only against Dannan develop, pinned at efd28c4f
   (MIMIR_DANNAN_COMMIT; tools/ci.sh refuses another) until 0.16.0.
 - **In progress 2026-12-23: the write-path rethink, first** (the
@@ -208,11 +209,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   dev16-diff.sh are there). The code landed (3946b62, c015d5f;
   COMPLETED). Left:
   - INFO persistence shows the store, from DurableStore::figures():
-    written 2026-12-24 by build/custody/info6c.py. DatabaseSettings has
+    written 2026-12-24. DatabaseSettings has
     `store`, a function the root gives (Decisions). Red run: the tests
     and database.h with the three old files in build/custody/info-old
     (connection.cpp, server_commands.cpp, mimir_node.cpp); expected red
     are InfoSaysWhetherTheNodesViewIsWhole, InfoShowsTheStore,
+    ANodeWithAStoreAnswersPersistenceAsValkey,
     PersistenceAndReplicationTakeMimirsMeaning and the client test
     NodeRestart.InfoShowsTheStoreANodeKeeps. Then green: the suite
     once and the client tests once.
@@ -1721,6 +1723,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, a durable node whose store has stopped on a fault
+  refuses SAVE, BGSAVE, BGREWRITEAOF and SHUTDOWN SAVE.** Reason: the
+  ruling's ground is that every answered write is already on disk, and
+  a stopped store keeps nothing more; Valkey's SAVE also fails when it
+  cannot write. SHUTDOWN SAVE FORCE still stops the node.
 - **2026-12-24, the maintainer ruled "Answer as Valkey" for SAVE,
   BGSAVE, BGREWRITEAOF and LASTSAVE on a node that keeps its data on
   disk.** SAVE says OK, since every answered write is on disk at a
