@@ -115,13 +115,13 @@ processes. In order:
         has ended, since both use the same tree on the server.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
-      Then the other routes. `keyspace` and `clients` are written, never
-      compiled (mimir/admin/node_lists.{h,cpp}, admin_lists_test.cpp, 4
-      tests, `Database::clients` and `Database::keyspace`, wired in the
+      Then the other routes. `keyspace`, `clients` and `slowlog` are
+      written, never compiled (mimir/admin/node_lists.{h,cpp},
+      admin_lists_test.cpp, 6 tests, `Database::clients`, `keyspace` and
+      `logged`, MONITOR's `quote_into` moved to args.h, wired in the
       listener): the fifth commit, its own red and green after the
-      listener's, and not in the listener's snapshots. Next `persistence`,
-      then `slowlog` from CommandLog::newest behind a reader on Database
-      that takes the lock, its arguments only with `mimir:data.read`.
+      listener's, and not in the listener's snapshots. Next
+      `persistence`.
    c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
       server.cpp, info.cpp, database's tests, tls_test.cpp's
       InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
