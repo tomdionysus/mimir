@@ -40,8 +40,10 @@ processes. In order:
    The fourth live node joins after the live 0.3.0 upgrade; nothing is
    installed at 0.2.1.
    **The 0.3.0 upgrade is one-way**: once a node's store is at 0.3.0 an
-   older version cannot be put back. Mimir has no CHANGELOG yet: one starts
-   with 0.3.0 and says so, and the upgrade's steps are written with it.
+   older version cannot be put back. The CHANGELOG's 0.3.0 section (on the
+   feature branches) must say so. It still says 0.3.0 founds a new cluster
+   from an export, while the decisions of 2026-12-24 speak of upgrading the
+   live cluster with its genesis kept: settle which before the release.
 1. Admin step 0, in build/wt-admin (feature/admin-api, 6b59f59 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
@@ -99,8 +101,8 @@ processes. In order:
       wrong, on any connection. Test:
       ACountedReadInsideAWritingExecReadsItsKeys.
       0.2.1 (live) and 0.2.2 have both faults. The maintainer: the mend ships
-      "Only in 0.3.0", no patch (Decisions). Its line goes in the new
-      CHANGELOG, in the same commit; the red result goes to the coordinating
+      "Only in 0.3.0", no patch (Decisions). Its line is in the
+      CHANGELOG of the same worktree, for the same commit; the red result goes to the coordinating
       session when it runs.
       After it, its own commit and test first: MEMORY USAGE names no key in
       the table either (database.cpp's reads_unnamed_keys treats it as
