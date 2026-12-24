@@ -214,9 +214,18 @@ void push_reply(lua_State* L, std::string_view bytes, size_t& at) {
   }
 }
 
+// Pushes the field `name` of the table at `index`, read raw: the table is a
+// script's, and a metatable of its own that raised here, outside any protected
+// call, would end the process.
+void raw_field(lua_State* L, int index, const char* name) {
+  const int t = index < 0 ? lua_gettop(L) + index + 1 : index;
+  lua_pushstring(L, name);
+  lua_rawget(L, t);
+}
+
 // The string field `name` of the table at `t`, if it is a string.
 std::optional<std::string> string_field(lua_State* L, int t, const char* name) {
-  lua_getfield(L, t, name);
+  raw_field(L, t, name);
   std::optional<std::string> out;
   if (lua_type(L, -1) == LUA_TSTRING) {
     size_t n = 0;
@@ -250,8 +259,14 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
       return;
     case LUA_TTABLE: {
       const int t = index < 0 ? lua_gettop(L) + index + 1 : index;
-      lua_getfield(L, t, "err");
-      if (lua_isstring(L, -1)) {
+      // What one level of nesting pushes. A table may hold itself, so this is
+      // what bounds the recursion.
+      if (!lua_checkstack(L, 4)) {
+        reply.error("ERR reached lua stack limit");
+        return;
+      }
+      raw_field(L, t, "err");
+      if (lua_type(L, -1) == LUA_TSTRING) {
         std::string message = lua_tostring(L, -1);
         lua_pop(L, 1);
         if (!message.empty() && message[0] == '-') message.erase(0, 1);
@@ -259,8 +274,8 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         return;
       }
       lua_pop(L, 1);
-      lua_getfield(L, t, "ok");
-      if (lua_isstring(L, -1)) {
+      raw_field(L, t, "ok");
+      if (lua_type(L, -1) == LUA_TSTRING) {
         reply.simple(lua_tostring(L, -1));
         lua_pop(L, 1);
         return;
@@ -268,7 +283,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
       lua_pop(L, 1);
       // The RESP3 types, each only with a field of its own Lua type; a field
       // of another type leaves the table an array.
-      lua_getfield(L, t, "double");
+      raw_field(L, t, "double");
       if (lua_type(L, -1) == LUA_TNUMBER) {
         reply.real(lua_tonumber(L, -1));
         lua_pop(L, 1);
@@ -279,7 +294,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         reply.big_number(*digits);
         return;
       }
-      lua_getfield(L, t, "map");
+      raw_field(L, t, "map");
       if (lua_type(L, -1) == LUA_TTABLE) {
         const int m = lua_gettop(L);
         size_t pairs = 0;
@@ -302,7 +317,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         return;
       }
       lua_pop(L, 1);
-      lua_getfield(L, t, "set");
+      raw_field(L, t, "set");
       if (lua_type(L, -1) == LUA_TTABLE) {
         const int s = lua_gettop(L);
         size_t members = 0;
@@ -322,7 +337,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         return;
       }
       lua_pop(L, 1);
-      lua_getfield(L, t, "verbatim_string");
+      raw_field(L, t, "verbatim_string");
       if (lua_type(L, -1) == LUA_TTABLE) {
         const int v = lua_gettop(L);
         const auto format = string_field(L, v, "format");
@@ -695,7 +710,7 @@ int on_error(lua_State* L) {
   const int line = script_line(L, run.chunk);
   std::string message;
   if (lua_istable(L, 1)) {
-    lua_getfield(L, 1, "err");
+    raw_field(L, 1, "err");
     message = lua_isstring(L, -1) ? lua_tostring(L, -1) : "ERR unknown error";
     lua_pop(L, 1);
     run.error_counted = was_counted(L, 1);
@@ -1115,7 +1130,7 @@ std::string load_library(Scripting& scripting, const std::vector<std::string>& a
     if (load.direct_error) {
       refused = load.direct_error;
     } else if (lua_istable(L, -1)) {
-      lua_getfield(L, -1, "err");
+      raw_field(L, -1, "err");
       refused = std::string("ERR Error registering functions: ") + (lua_isstring(L, -1) ? lua_tostring(L, -1) : "ERR unknown error");
     } else {
       refused = std::string("ERR Error registering functions: ERR ") + (lua_isstring(L, -1) ? lua_tostring(L, -1) : "unknown error");

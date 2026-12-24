@@ -153,6 +153,47 @@ TEST(CommandScripting, EveryLibraryIsReadOnly) {
   EXPECT_EQ(bed.run({"EVAL", "local t = {}; t.x = 1; setmetatable(t, {}); rawset(t, 'y', 2); return t.x + t.y", "0"}), integer(3));
 }
 
+// What a script returns, or raises, is read raw, as Valkey reads it: a
+// metatable of the script's is never asked, so one that raises cannot reach
+// past the script.
+TEST(CommandScripting, AReturnedTablesMetatableIsNotAsked) {
+  Bed bed;
+  const std::string raising = "{__index=function() error('x') end}";
+  EXPECT_EQ(bed.run({"EVAL", "return setmetatable({}, " + raising + ")", "0"}), array({}));
+  EXPECT_EQ(bed.run({"EVAL", "return setmetatable({1, 2}, {__index=function(t, k) return 'y' end})", "0"}), array({integer(1), integer(2)}));
+  EXPECT_EQ(bed.run({"EVAL", "return setmetatable({}, {__index={err='E via'}})", "0"}), array({}));
+  EXPECT_EQ(bed.run({"EVAL", "return {setmetatable({}, " + raising + ")}", "0"}), array({array({})}));
+  // The globals raise on a name they do not hold.
+  EXPECT_EQ(bed.run({"EVAL", "return _G", "0"}), array({}));
+  // Raised: Valkey 8.1.1 itself ends on this one.
+  const std::string raised = "error(setmetatable({}, " + raising + "))";
+  EXPECT_EQ(bed.run({"EVAL", raised, "0"}), error("ERR unknown error" + suffix(command::sha1_hex(raised), 1)));
+  EXPECT_EQ(bed.run({"EVAL", "return 1", "0"}), integer(1));
+}
+
+// A field that marks a type is read only as a string, as Valkey reads it.
+TEST(CommandScripting, ANumberMarksNoErrorOrStatus) {
+  Bed bed;
+  EXPECT_EQ(bed.run({"EVAL", "return {err=5}", "0"}), array({}));
+  EXPECT_EQ(bed.run({"EVAL", "return {ok=5}", "0"}), array({}));
+}
+
+// Nesting is bounded by Lua's own stack: past it Valkey answers an error in
+// the innermost place.
+TEST(CommandScripting, ATableThatHoldsItselfReachesTheStackLimit) {
+  Bed bed;
+  const std::string limit = "-ERR reached lua stack limit\r\n";
+  const auto ends = [&limit](const std::string& reply) { return reply.size() > limit.size() && reply.substr(reply.size() - limit.size()) == limit; };
+  EXPECT_TRUE(ends(bed.run({"EVAL", "local t = {}; t[1] = t; return t", "0"})));
+  EXPECT_TRUE(ends(bed.run({"EVAL", "local t = {}; t.map = {a=t}; return t", "0"})));
+  EXPECT_EQ(bed.run({"FUNCTION", "LOAD", "#!lua name=l\nredis.register_function('f', function() local t = {}; t[1] = t; return t end)"}), bulk("l"));
+  EXPECT_TRUE(ends(bed.run({"FCALL", "f", "0"})));
+  // Deep, and within it.
+  std::string deep;
+  for (int i = 0; i < 3000; ++i) deep += "*1\r\n";
+  EXPECT_EQ(bed.run({"EVAL", "local t = {}; for i = 1, 3000 do t = {t} end return t", "0"}), deep + "*0\r\n");
+}
+
 TEST(CommandScripting, Cjson) {
   Bed bed;
   EXPECT_EQ(bed.run({"EVAL", "return cjson.encode({1, 2, {a=1}})", "0"}), bulk("[1,2,{\"a\":1}]"));

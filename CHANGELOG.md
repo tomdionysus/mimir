@@ -45,6 +45,11 @@ Fixed:
   was converted in a way the language leaves undefined. Such a timeout now never runs out,
   as 0 does, and any shorter one is waited for in full.
 
+- A script or function could end the node by returning a table whose metatable raises an
+  error, or hold it up for ever by returning a table that holds itself. A returned table is now read without
+  asking its metatable, and one nested past Lua's stack answers
+  `ERR reached lua stack limit` in its innermost place, both as Valkey does. An `err` or
+  `ok` field that is a number no longer makes the reply an error or a status.
 - A waiting `BLMOVE` or `BRPOPLPUSH` whose destination came to hold another type was never
   answered when an element arrived at its source. It now ends with the `WRONGTYPE` error, as
   Valkey ends it, and the source keeps the element.
