@@ -77,11 +77,17 @@ processes. In order:
    b. **In hand: the admin listener** (build/designs/admin-api.md, "The
       listener" and "Tests"; untracked), on this branch, against Dannan's
       develop in a private prefix; merged only after its 0.16.0's tag.
-      Nothing is written yet. First: the prefix moved to a develop commit
-      that has the password sign-on (ae377fd7 or later; the branch pins
-      efd28c4f), then the settings and the listener, tests red first. The
-      sign-on (PasswordSignOn, UserStore, FirstOf, `dannan-admin user`) and
-      the hiding of `admin.users` are wired with it.
+      Nothing is written yet. It is written against the present pin
+      (efd28c4f), whose kit has the Api, the token verifier and the HTTPS
+      server; no prefix is moved for it. Order, tests red first: the
+      `admin.*` settings; the listener with its two certificate pairs and the
+      kit's own routes; then `info`, `persistence`, `keyspace`, `clients` and
+      `slowlog`; then `config` and `acl`; then `events`.
+      What waits for the repin (item 3), since Dannan's agreement code changed
+      much between the two commits and the repin is made once: the password
+      sign-on (PasswordSignOn, UserStore, FirstOf, `dannan-admin user`; on
+      develop from ae377fd7), the hiding of `admin.users` with it, and the
+      stream's bounds that came after the pin.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1514,6 +1520,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the admin listener is written on the present Dannan pin**
+  (this session's). The password sign-on needs a later Dannan, whose
+  agreement code changed much; taking it now would make the repin twice.
+  Bearer tokens cover the listener and its routes until then.
 - **2026-12-24, how the large-request and large-reply logs are measured**
   (this session's, by the probe of valkey-server 8.1.1). `Session::replied`
   carries what an EXEC has answered so far, since Valkey logs each command in
