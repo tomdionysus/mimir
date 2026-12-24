@@ -379,6 +379,16 @@ TEST(Server, MigrateMovesKeysToAnotherServer) {
   ask(s, "EXISTS k", ":1\r\n");
 }
 
+// CLIENT REPLY SKIP drops the reply of the next command, though MIGRATE's
+// comes only once its target has answered, and drops no other.
+TEST(Server, ASkippedMigrateIsNotAnswered) {
+  ServerBed source;
+  ServerBed target;
+  Client s(source.listener.port());
+  s.send("SET k v\r\nCLIENT REPLY SKIP\r\nMIGRATE 127.0.0.1 " + std::to_string(target.listener.port()) + " k 0 1000\r\nEXISTS k\r\n");
+  EXPECT_EQ(s.read(9), "+OK\r\n:0\r\n");
+}
+
 TEST(Server, MigrateToNoServerIsAnIoError) {
   ServerBed source;
   Client s(source.listener.port());
@@ -550,6 +560,27 @@ TEST(Server, ALongTimeoutRunsItsFullLength) {
     const std::string timeout = form.in_ms ? days + "000" : days;
     parked_after(form, timeout, true, 399 * a_day, true);
     parked_after(form, timeout, true, 401 * a_day, false);
+  }
+}
+
+// CLIENT REPLY SKIP is not spent on a command CLIENT PAUSE holds: its reply
+// is dropped when it runs, and the next one's is not.
+TEST(Server, ASkippedWriteHeldByAPauseIsNotAnswered) {
+  ServerBed bed;
+  Client pausing(bed.listener.port());
+  Client writer(bed.listener.port());
+  const auto held = [&] { return ServerBed::wait_until([&] { return bed.database.waiting() == 1; }); };
+  // Alone, then first of a run of writes to one key.
+  for (const auto& [writes, replies] :
+       std::vector<std::pair<std::string, std::string>>{{"SET k a\r\n", "$1\r\na\r\n"}, {"SET k b\r\nSET k c\r\n", "+OK\r\n$1\r\nc\r\n"}}) {
+    SCOPED_TRACE(writes);
+    pausing.send("CLIENT PAUSE 100000 WRITE\r\n");
+    ASSERT_EQ(pausing.read(5), "+OK\r\n");
+    writer.send("CLIENT REPLY SKIP\r\n" + writes + "GET k\r\n");
+    ASSERT_TRUE(held());
+    pausing.send("CLIENT UNPAUSE\r\n");
+    ASSERT_EQ(pausing.read(5), "+OK\r\n");
+    EXPECT_EQ(writer.read(replies.size()), replies);
   }
 }
 

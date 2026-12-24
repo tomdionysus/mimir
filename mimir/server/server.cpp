@@ -239,8 +239,10 @@ class Connection : public std::enable_shared_from_this<Connection> {
       out.clear();
     }
     _session.request_bytes = request.bytes;
+    const bool silent = _session.silent();
     auto executed = _server->_database.execute(_session, request.args, out, wake());
     if (executed.migrate) {
+      _migrate_silent = silent;
       migrate(std::move(*executed.migrate));
       return false;
     }
@@ -296,7 +298,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
   void answered_migrate(std::string reply) {
     _migrating = false;
     if (_closing) return;
-    if (!_session.reply_off) _stream->send(std::move(reply));
+    if (!_migrate_silent) _stream->send(std::move(reply));
     process();
     read();
   }
@@ -478,8 +480,10 @@ class Connection : public std::enable_shared_from_this<Connection> {
   // protocol error met reading ahead, raised once they have run.
   std::deque<Request> _ahead;
   std::optional<std::string> _broken;
-  // MIGRATE is talking to its target.
+  // MIGRATE is talking to its target; and whether its reply is dropped, as
+  // CLIENT REPLY was when it began.
   bool _migrating = false;
+  bool _migrate_silent = false;
   bool _reading = false;
   bool _closing = false;
 };

@@ -142,6 +142,29 @@ TEST(CommandTracking, OptInAndOptOutFollowClientCaching) {
   EXPECT_TRUE(a.take().empty());
 }
 
+// CLIENT CACHING is for the next command that runs: one CLIENT PAUSE holds
+// has not spent it.
+TEST(CommandTracking, ClientCachingOutlastsAPause) {
+  Bed bed;
+  Client a(bed), b(bed);
+  a.run({"HELLO", "3"});
+  a.run({"CLIENT", "TRACKING", "ON", "OPTIN"});
+  EXPECT_EQ(a.run({"CLIENT", "CACHING", "YES"}), ok());
+  EXPECT_EQ(b.run({"CLIENT", "PAUSE", "1000", "ALL"}), ok());
+  std::string out;
+  const auto held = bed.database.execute(a.session, {"GET", "k"}, out, [](std::string) {});
+  ASSERT_TRUE(held.postponed);
+  bed.wall.advance(std::chrono::milliseconds(1100));
+  EXPECT_EQ(bed.database.cancel_wait(*held.wait), std::optional<std::string>(""));
+  a.run({"GET", "k"});
+  b.run({"SET", "k", "1"});
+  EXPECT_EQ(a.take(), std::vector<std::string>{invalidate({"k"})});
+  // Spent by the one that ran.
+  a.run({"GET", "k"});
+  b.run({"SET", "k", "2"});
+  EXPECT_TRUE(a.take().empty());
+}
+
 TEST(CommandTracking, RefusesWhatValkeyRefuses) {
   Bed bed;
   Client a(bed);

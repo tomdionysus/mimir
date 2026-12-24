@@ -62,6 +62,9 @@ Fixed:
   `commandlog-reply-larger-than` bytes on the wire (1 MiB unless set; -1 turns one off), as
   Valkey 8.1 counts them. Each is the node's own, in memory, and holds up to
   `commandlog-large-request-max-len` or `commandlog-large-reply-max-len` entries.
+- After `CLIENT REPLY SKIP`, a command held by `CLIENT PAUSE`, and a `MIGRATE`, were answered
+  when their reply should have been dropped. A held command also lost the `CLIENT CACHING`
+  given for it.
 - `LATENCY HISTOGRAM` left out the time a write's own code ran, and could count a script's
   commands twice when the write was tried again. It now counts that time, and each command
   once. The wait for the other nodes is not part of a command's time.

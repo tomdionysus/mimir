@@ -713,6 +713,9 @@ Executed Database::execute(Session& session, const std::vector<std::string>& arg
   }
   Executed executed = execute_one(session, args, out, std::move(wake));
   if (session.silent()) out.resize(before);
+  // A command held to be run again spends nothing meant for the next command:
+  // it is still that command when it runs.
+  if (executed.postponed) return executed;
   session.reply_skip = false;
   if (session.reply_skip_next) {
     session.reply_skip = true;
