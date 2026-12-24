@@ -1426,8 +1426,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
      the coordinating session. Each node: stop, install, edit the config,
      make custody, start. The same upgrade closes the open default user
      (Decisions, 2026-12-24): users in secrets.yaml, the site its own user
-     with EVAL, `default` off, in an order that never leaves the site
-     refused; that order is still to be written.
+     with EVAL, `default` off. The order, so that the site is never
+     refused (a proposal, shown to the maintainer with the release plan):
+     a. While all three are stopped, each node's settings get
+        `auth: {plaintext: true}`, with the listener on loopback only, and
+        its secrets.yaml three users: `default` as it is today, the site's,
+        and an operator's. Passwords are made on the nodes, never printed.
+     b. Start, restore the keys, compare. Sign in afresh as the operator and
+        as the site's user, on each node.
+     c. Give the site its user and password in the store URL in its own
+        secrets.yaml, and restart it one node at a time. Before the next,
+        CLIENT LIST shows its connections under its own user, it has made a
+        write that takes and releases its lock (EVAL), and ACL LOG is empty.
+     d. When no connection is left on `default`: ACL SETUSER default off,
+        once, as the operator; it is agreed, so every node follows. Prove
+        that a fresh connection with no password is refused on each node and
+        that the site still serves and writes.
+     e. Put `user default off` in each node's secrets.yaml.
+     The way back, until e, is the operator's ACL SETUSER default on.
+     To check first, on a test cluster at 0.3.0: whether a restarted node
+     takes its users from its settings or from the store when they differ
+     (that decides how e is done), and the smallest command set the site
+     needs, from its own code.
 - **Stopped: `feature/checkpoints`.** What it holds is in COMPLETED.md; the
   (2026-12-13, told the coordinating session) A Dagda register commit
   finishes when fsynced on the committing node only, so if the branch were
@@ -1569,10 +1589,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   upgrade** (the maintainer, relayed by the coordinating session): real
   users with passwords in secrets.yaml, the hosted site given a user of its
   own that may run EVAL, and `default` off. Nothing changes before.
-  Reason: today any program on those hosts may run any command. To settle
-  in the upgrade plan: 0.2.1 refuses a password sent in clear, so how the
-  site signs in on loopback (TLS, or the setting that allows it), and that
-  the site takes a user name and password in its settings.
+  Reason: today any program on those hosts may run any command.
+  Found the same day: the site's store URL takes a
+  user name and password, read from its own secrets.yaml, and it speaks only
+  to the node on its own host. Mimir's proposal is `auth.plaintext` with the
+  listener on loopback, not TLS: the password then never leaves the host.
+  A listener on any other address needs TLS. The order is in item 6 of the
+  release steps.
 - **2026-12-24, latency-tracking-info-percentiles takes what Valkey's
   strtod takes, but refuses nan.** Reason: a percentile that is no number
   can only be shown as nonsense. Valkey's own answer to nan was not probed.
