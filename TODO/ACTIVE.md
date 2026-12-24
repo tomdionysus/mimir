@@ -21,14 +21,19 @@ processes. In order:
    fails and takes JOBS.
    When it ends: release the claim, pull the formatted files into
    build/wt-admin, commit on feature/admin-api, push.
-2. INFO persistence shows the store and the fill, and SAVE's refusal
-   says what the node keeps: written with its docs in build/wt-durable,
+2. INFO persistence shows the store and the fill, and SAVE, BGSAVE,
+   BGREWRITEAOF and SHUTDOWN SAVE answer as Valkey on a durable node
+   (Decisions), refused when the store has stopped on a fault: written with its docs in build/wt-durable,
    uncommitted, never compiled ("In hand: 6c"). Staged on node-c; a
    wait named "info" is queued for one core there, then
+   saveprobe.sh there first (Valkey's exact lines, which the tests
+   hold from memory), then
    `JOBS=1 sh /root/mimir-work/d16/runinfo.sh <cpu>` (red, then the
    suite and the client tests once; summary d16/Sinfo.log).
-3. SAVE, BGSAVE, BGREWRITEAOF and LASTSAVE answer as Valkey on a
-   durable node (Decisions), tests first, after 2's gate.
+3. LASTSAVE answers the store's last sync, once Dagda's develop has
+   `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
+   (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
+   answers the node's start time, as the README says.
 4. The repin once, at Dannan 0.16.0's tag.
 Nothing in this list waits on the maintainer. On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
@@ -218,9 +223,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     say when it ends. `mimir_view_whole` is the field for it, in the
     same step.
   - **SAVE and friends on a durable node (ruled 2026-12-24, see
-    Decisions):** not written yet. It comes after the INFO step's gate,
-    tests first. DurableStore::Figures has no last-sync time, so
-    LASTSAVE needs a source for it.
+    Decisions):** written into the INFO step, one gate for both, except
+    LASTSAVE, which waits on Dagda ("Resume here" 3).
   - To check at the repin: the top CMakeLists.txt says the pinned
     Dagda "does not yet keep 0.16.0's slot floors across a restart";
     the comment is corrected with the pin (its store does write and
