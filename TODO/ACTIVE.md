@@ -61,7 +61,7 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 6f5786a pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 60a8262 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
@@ -90,50 +90,30 @@ processes. In order:
       stream's bounds that came after the pin.
       The pinned kit is read, and what the code needs from it is in
       build/designs/admin-api.md, "The pinned kit, as read".
-      Written in build/wt-admin, uncommitted, never built: the settings,
-      mimir/admin/settings.{h,cpp} (`add_settings`, `read_settings`) and
-      mimir/test/admin_settings_test.cpp (13 tests), both in CMake. To run:
-      red (a read_settings that returns the defaults unchecked), then green.
-      Not wired: the root calls neither yet, so that c is committed first
-      from its own files. Then the listener in the root: Api, TokenVerifier,
-      Common, DannanRoutes, http::Server; a WARN at start when step-up is off.
-   c. **In hand, first: on this branch's Dannan pin a node given `tls.port`
-      could not start** (Dannan's listener refuses a TLS context that names no
-      groups or signature algorithms). 0.2.1 and 0.2.2 do not have it, by
-      reading: both pin Dannan 0.14.1, and the lists became required in
-      0.15.0. The policy is in Decisions (2026-12-24, the TLS policy).
-      - Written in build/wt-admin, uncommitted: mimir/test/client/tls_test.cpp
-        and its CMakeLists.txt, tools/mimir_node.cpp (`tls_policy`, for the
-        admin listener to use too, and `rethrow_tls`), README.md, the manual
-        page, CHANGELOG.md.
-      - Run once (node-c, 2026-12-24): red 8 of 8 on the old root ("has no key
-        exchange groups"). Mended: the suite 641 ran, 606 passed, 0 failed, 35
-        skipped; the client tests 21 of 22. The one failure,
-        TakesAClassicalClientCertificateOnlyWhenAllowed, was the test's own
-        reader: the node answered both times, but openssl writes what it
-        receives past its own buffered output, so "+PONG" landed in the middle
-        of a line, and the helper wanted it alone. The same fault could have
-        let a "must not answer" check pass wrongly, so all eight run again.
-      - Mended (the helper takes a line that ends with "+PONG"). Running on
-        node-d (two cores held):
-        build/native/tls-run2.sh, in the background, runs the eight once from
-        a snapshot (build/native/green-src), so build/wt-admin may be edited.
-        It pulls the formatted test back into the snapshot: copy
-        mimir/test/client/tls_test.cpp from there before committing.
-      - Then commit those six files alone (explicit paths) and push, and
-        install libhiredis-dev on whichever of node-b and node-d still lacks
-        it, one core claimed (node-a and node-c have 1.2.0-6+b3). Tell the
-        coordinating session the package and version.
-   d. **The negotiated group in INFO**: written in build/wt-admin, never
-      built. `Session::tls_group` (table.h), set from `Stream::group()`
-      (server.cpp), counted by `INFO clients` as `mimir_tls_groups`
-      (info.cpp), an empty value when no TLS connection is open; tests
-      TlsConnectionsAreCountedByGroup (new) and EverythingIsThisText in
-      command_info_test.cpp. Its own commit, after c. Still to do: a test by
-      the real binary in tls_test.cpp (INFO clients over TLS says
-      `X25519MLKEM768=1`), the README and CHANGELOG lines (take it out of
-      "Still to land"), then red (info.cpp without the figure) and green, with
-      every client test and the suite once.
+      Written in build/wt-admin, uncommitted, never built, all in the run
+      under c:
+      - The settings: mimir/admin/settings.{h,cpp} (`add_settings`,
+        `read_settings`), mimir/test/admin_settings_test.cpp (13 tests).
+      - `GET /api/v1/info`: mimir/admin/info_routes.{h,cpp}, INFO's sections
+        as JSON from its model; `Database::info` (the reader that takes the
+        lock); mimir/test/admin_info_test.cpp (3 tests) on
+        mimir/test/fixtures/admin_bed.h, the bed for every later route.
+      Neither is wired into the root yet. Next: the listener in the root
+      (Api, TokenVerifier, Common, DannanRoutes, http::Server; a WARN at
+      start when step-up is off), then the other routes.
+   c. **The negotiated group in INFO** (`mimir_tls_groups`; table.h,
+      server.cpp, info.cpp, database's tests, tls_test.cpp's
+      InfoCountsTheNegotiatedGroup, CHANGELOG): written, uncommitted.
+      build/native/next-run.sh is queued in the background (two cores, any
+      server): it runs c and b's new tests red from build/native/next-red,
+      then next-green with every client test and the suite once, and pulls the
+      formatted files back into next-green. When it passes: copy them into
+      build/wt-admin (layout only may differ), then commit three times, by
+      explicit paths: the group in INFO; the admin settings; the info route
+      with Database::info and the bed. Push both remotes.
+   d. libhiredis-dev is on node-a, node-c and node-d; node-b is unchecked:
+      next-run.sh installs it if it runs there, else with one core claimed,
+      and the coordinating session is told the version.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1566,6 +1546,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the admin info route** (this session's). It answers every
+  section INFO has, `commandstats` and the rest included, and adds no
+  `cluster` section of its own: catching up, damaged records and repairs are
+  already figures of `persistence`. Figures keep their INFO names, so the
+  two are read side by side.
 - **2026-12-24, the admin listener's settings** (this session's).
   `admin.listen.port` turns it on; there is no default port. The keys are
   spelt as Dannan's develop spells a listener's. The package's pair is what

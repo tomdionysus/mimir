@@ -2,6 +2,22 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: the TLS port post-quantum by default (feature/admin-api 60a8262)
+
+- On this branch's Dannan pin a node given `tls.port` could not start: the
+  listener refuses a TLS context that names no groups or signature
+  algorithms. 0.2.1 and 0.2.2 do not have the fault, by reading (Dannan
+  0.14.1; the lists became required in 0.15.0).
+- The port takes X25519MLKEM768 and ML-DSA-65; three relaxations, refused by
+  default, allow what is classical (Decisions, the TLS policy).
+- Red, on the old code: 8 of 8 failed as meant. On the mended code: the
+  suite 641 ran, 606 passed, 0 failed, 35 skipped; the client tests 22 ran,
+  21 passed. The one failure was the test's reader, not the node: openssl
+  writes what it receives past its own buffered output, so "+PONG" landed in
+  the middle of a line. The helper mended, the eight TLS tests ran again: 8
+  of 8. The other client tests were not run again.
+- Not run: the differential gate, sanitizers (owed once on the whole branch).
+
 ## 2026-12-24: CLIENT REPLY SKIP over a held command and MIGRATE (admin step 0)
 
 feature/admin-api 6f5786a. Found by reading, not reported by a client.
