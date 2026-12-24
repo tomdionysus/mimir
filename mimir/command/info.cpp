@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <string_view>
 
@@ -72,15 +73,20 @@ Info info_of(Database& database, const std::vector<std::string>& asked, uint64_t
   }
   if (wanted("clients")) {
     uint64_t pubsub = 0, watching = 0;
+    std::map<std::string, uint64_t> groups;
     for (const auto& [id, s] : database.sessions_locked()) {
       pubsub += (s->subscriptions > 0 || s->shard_subscriptions > 0) ? 1 : 0;
       watching += s->watched.empty() ? 0 : 1;
+      if (!s->tls_group.empty()) ++groups[s->tls_group];
     }
     section("Clients");
     number("connected_clients", database.sessions_locked().size());
     number("blocked_clients", database.waiting_locked());
     number("pubsub_clients", pubsub);
     number("watching_clients", watching);
+    // The TLS connections open now by key exchange group: who still needs the
+    // classical ones, before their relaxation is taken back.
+    add("mimir_tls_groups", Info::Fields(groups.begin(), groups.end()));
   }
   if (wanted("memory")) {
     section("Memory");

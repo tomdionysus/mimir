@@ -235,7 +235,8 @@ tls:
 
 Each connection that uses one is logged at WARN, and a client that can do the post-quantum
 exchange still gets it. An ordinary client of today needs the first two. RSA is never
-accepted.
+accepted. `INFO clients` counts the open TLS connections by key exchange group
+(`mimir_tls_groups`), so you can see when the classical ones are no longer needed.
 
 ## Use it from a client
 

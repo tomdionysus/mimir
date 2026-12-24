@@ -71,6 +71,9 @@ struct Session {
   // It came over TLS: AUTH on a plaintext connection is refused unless the
   // settings allow it (ruling 28).
   bool tls = false;
+  // The key exchange group its handshake agreed on, as TLS names it; empty on a
+  // plaintext connection. Set before the database is told of the session.
+  std::string tls_group;
   // CLIENT REPLY: OFF suppresses every reply; SKIP the next command's.
   bool reply_off = false;
   bool reply_skip = false;

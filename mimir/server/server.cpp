@@ -144,6 +144,7 @@ class Connection : public std::enable_shared_from_this<Connection> {
     _session.created_ms = _server->_database.now_ms();
     _session.address = _stream->peer().address().to_string() + ":" + std::to_string(_stream->peer().port());
     _session.tls = _stream->is_tls();
+    _session.tls_group = _stream->group();
     _server->_database.welcome(_session);
     // Published messages are queued on the stream from the publisher's thread,
     // waiting on nothing; a stream gone takes nothing.

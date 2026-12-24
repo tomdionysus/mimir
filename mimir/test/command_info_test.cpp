@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -80,7 +81,7 @@ TEST(CommandInfo, EverythingIsThisText) {
                                "\r\n"
                                "server_mode:standalone\r\nredis_mode:standalone\r\nprocess_id:0\r\n"
                                "uptime_in_seconds:90061\r\nuptime_in_days:1\r\nhz:10\r\n"
-                               "\r\n# Clients\r\nconnected_clients:1\r\nblocked_clients:0\r\npubsub_clients:0\r\nwatching_clients:0\r\n"
+                               "\r\n# Clients\r\nconnected_clients:1\r\nblocked_clients:0\r\npubsub_clients:0\r\nwatching_clients:0\r\nmimir_tls_groups:\r\n"
                                "\r\n# Memory\r\nmaxmemory:0\r\nmaxmemory_policy:noeviction\r\n"
                                "\r\n# Persistence\r\nloading:0\r\naof_enabled:0\r\nmimir_catching_up:0\r\nmimir_store_damaged_records:0\r\n"
                                "mimir_store_repairs:0\r\nmimir_store_repair_failed:\r\nmimir_store_damaged_records_not_kept:0\r\n"
@@ -140,6 +141,31 @@ TEST(CommandInfo, FiguresAreValues) {
                   {"rejected_calls", uint64_t{0}},
                   {"failed_calls", uint64_t{0}}});
   is("Keyspace", "db0", Info::Fields{{"keys", uint64_t{2}}, {"expires", uint64_t{1}}, {"avg_ttl", uint64_t{0}}});
+}
+
+// The TLS connections open now, by the key exchange group each agreed on; one
+// in plaintext is in none, and one that has gone is counted no more.
+TEST(CommandInfo, TlsConnectionsAreCountedByGroup) {
+  Bed bed;
+  const auto groups = [&bed] {
+    const Info info = command::info_of(bed.database, {"clients"}, bed.wall.unix_ms());
+    const Info::Value* found = figure(info, "Clients", "mimir_tls_groups");
+    return found ? std::optional(std::get<Info::Fields>(*found)) : std::nullopt;
+  };
+  EXPECT_EQ(bed.run({"PING"}), "+PONG\r\n");
+  EXPECT_EQ(groups(), Info::Fields{});
+  std::vector<command::Session> sessions(3);
+  const std::vector<std::string> agreed{"X25519MLKEM768", "x25519", "X25519MLKEM768"};
+  for (size_t i = 0; i < sessions.size(); ++i) {
+    sessions[i] = bed.make_session();
+    sessions[i].tls = true;
+    sessions[i].tls_group = agreed[i];
+    EXPECT_EQ(bed.run_as(sessions[i], {"PING"}), "+PONG\r\n");
+  }
+  EXPECT_EQ(groups(), (Info::Fields{{"X25519MLKEM768", uint64_t{2}}, {"x25519", uint64_t{1}}}));
+  bed.database.forget(sessions[1]);
+  EXPECT_EQ(groups(), (Info::Fields{{"X25519MLKEM768", uint64_t{2}}}));
+  for (auto& session : sessions) bed.database.forget(session);
 }
 
 // Sections are chosen by name in any case; one asked for twice is told once,

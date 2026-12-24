@@ -114,12 +114,15 @@ class NodeTls : public ::testing::Test {
   };
 
   // One PING by openssl's client, trusting `own` alone.
-  Talked ping(const Pair& own, const std::vector<std::string>& more) {
+  Talked ping(const Pair& own, const std::vector<std::string>& more) { return ask(own, more, "PING", "+PONG"); }
+
+  // One command by that client, answered once a line ends with `reply`.
+  Talked ask(const Pair& own, const std::vector<std::string>& more, const std::string& command, const std::string& reply) {
     std::vector<std::string> argv{openssl,    "s_client",   "-connect", "127.0.0.1:" + std::to_string(_port), "-CAfile", own.chain, "-verify_return_error",
                                   "-ign_eof", "-nocommands"};
     argv.insert(argv.end(), more.begin(), more.end());
     dannan::test::ChildOptions options;
-    options.input = "PING\r\n";
+    options.input = command + "\r\n";
     const auto log = _dir.path() / "client.log";
     Talked out;
     dannan::test::ChildProcess client(argv, log, std::move(options));
@@ -128,7 +131,7 @@ class NodeTls : public ::testing::Test {
       out.said += *line + "\n";
       // openssl writes what it receives past its own buffered account, so the
       // reply can land in the middle of one of its lines.
-      if (!line->ends_with("+PONG")) continue;
+      if (!line->ends_with(reply) && !line->ends_with(reply + "\r")) continue;
       out.answered = true;
       break;
     }
@@ -150,6 +153,13 @@ TEST_F(NodeTls, IsPostQuantumByDefault) {
   EXPECT_TRUE(talked.answered) << talked.said << logged();
   EXPECT_NE(talked.said.find("X25519MLKEM768"), std::string::npos) << talked.said;
   EXPECT_EQ(stop().find("mimir.resp.classical"), std::string::npos) << logged();
+}
+
+TEST_F(NodeTls, InfoCountsTheNegotiatedGroup) {
+  const auto own = pair("node", "ML-DSA-65");
+  ASSERT_TRUE(start(own)) << logged();
+  const auto talked = ask(own, {"-groups", "X25519MLKEM768"}, "INFO clients", "mimir_tls_groups:X25519MLKEM768=1");
+  EXPECT_TRUE(talked.answered) << talked.said << logged();
 }
 
 TEST_F(NodeTls, RefusesAClassicalGroupByDefault) {

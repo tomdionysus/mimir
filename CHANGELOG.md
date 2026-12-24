@@ -116,6 +116,9 @@ Changed:
   `tls.relaxations.mimir.resp` allow classical groups with TLS 1.2, the node's own classical
   certificate, and clients' classical certificates; each use is logged at WARN. A node that
   serves ordinary TLS clients today needs the first two (README, "TLS").
+- `INFO clients` has a new line, `mimir_tls_groups`: the open TLS connections counted by
+  the key exchange group each agreed on, so an operator can see who still needs the
+  classical ones.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.
@@ -142,7 +145,7 @@ Still to land before the release (removed then):
 
 - Durable acceptor state in Dagda's DurableStore, proven by stopping every node of a
   three-node cluster and reading every key back; INFO `persistence` shows the store.
-- The negotiated group in INFO; post-quantum links between nodes on Dannan 0.15.0;
+- Post-quantum links between nodes on Dannan 0.15.0;
   MIGRATE's TLS post-quantum too.
 - A value over the measured safe size is refused at once, with an error naming the limit.
 - The restore tool and its digest command.
