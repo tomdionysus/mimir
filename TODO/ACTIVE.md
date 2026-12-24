@@ -20,12 +20,23 @@ processes. In order:
    every missing counter, the 17 others passed; the core is released.
    Valkey 8.1.1 was then probed for the cases the test leaves out (EXEC,
    scripts, refusals, blocking, the error-name limit, the sections:
-   "The counters' probe" under step 0). No product code is written yet.
-   Next, in order: tests for the probed cases; see them red; the code;
-   `sh /root/mimir-work/d16/adm/test-mend.sh <cpu>` for the green (one
-   core on node-c, the only machine with d16; sync the changed files to
-   adm/src first); the full suite once; CHANGELOG; commit and push. Then
-   the order under "Next for step 0".
+   "The counters' probe" under step 0). Those cases are ten tests in
+   command_stats_test.cpp (uncommitted, in the tests' CMake list), **seen
+   red** on 2026-12-24 with the first: 11 failed, the 17 others passed;
+   the core is released. No product code is written yet. Next, in order:
+   the code; `sh /root/mimir-work/d16/adm/test-stats.sh <cpu>
+   'CommandServer.*:CommandStats.*'` for the green (one core on node-c,
+   the only machine with d16; rsync mimir/ to adm/src first); the full
+   suite once; CHANGELOG; commit and push. Then the order under "Next
+   for step 0".
+   **Found by the red run, not the counters':** a parked BLMOVE (and, by
+   the same rule, BRPOPLPUSH) whose source is pushed to
+   while its destination holds another type never answers; Valkey 8.1.1
+   answers WRONGTYPE. The likely cause, not yet proven, is the rule in
+   Database's speculated run that a woken command answering -WRONGTYPE
+   stays blocked: it is right for an awaited key of another type, wrong
+   for the destination. ABlockingCommandCountsWhenItEnds covers it; it is
+   its own fix, commit and CHANGELOG line, ahead of the counters.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
