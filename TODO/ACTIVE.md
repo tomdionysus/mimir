@@ -61,24 +61,12 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 535ec79 pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 9708741 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand, build/wt-admin, uncommitted, one job queued for any
-      server** (red, then the whole suite once, 585 expected to pass; logs
-      S-mark-red.log and S-mark-green.log in /root/mimir-work/adm; it releases
-      its own claim):
-      - The secret mark: Spec::secret in table.h drives `redacted`; AUTH, ACL,
-        HELLO and MIGRATE carry it. Test:
-        CommandServer.EveryMarkedSecretIsHidden walks the table.
-      - RANDOMKEY answered nil past many expired keys though a live key was
-        there (Keyspace::random_key, the shrinking size again). Test:
-        KeyspaceKeyspace.ARandomKeyIsFoundPastManyExpired. Its own commit,
-        before the mark's.
-      The hosted site never calls RANDOMKEY (its develop, searched
-      2026-12-24), so no patch question arises.
-      Then the INFO and CLIENT LIST models (item 3 under "Next for step 0"),
+   a. **In hand, build/wt-admin, uncommitted; its job is running on node-a.**
+      The INFO and CLIENT LIST models (item 3 under "Next for step 0"),
       written and wired on feature/admin-api, uncommitted and not compiled:
       mimir/command/info.h and info.cpp, connection.cpp calling them, and
       command_info_test.cpp. Two of its six tests hold the whole text of INFO
@@ -86,10 +74,9 @@ processes. In order:
       new; the other four test the values and fail on a stub. The job is
       build/native/any-native.sh (it waits for two cores on any server, runs
       the six on the old code and a stub, then the whole suite once on the
-      new), started once the mark's job has ended, since its tree holds the
-      mark too. JSON is rendered with the admin `info` route, its first
-      consumer, by Dannan's json.
-      Leave database.cpp alone until the mark is committed.
+      new, 591 expected to pass; logs N-info-red.log and N-info-green.log in
+      /root/mimir-work/native). JSON is rendered with the admin `info` route,
+      its first consumer, by Dannan's json.
       This build is the first **native** one (no container), cold once, on
       any server; the mimir-dev image stays as the way back until it passes.
       Then valkey-server 8.1.1 goes on node-a and node-b (apt with

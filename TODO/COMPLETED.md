@@ -2,6 +2,22 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: secret arguments marked, and RANDOMKEY past expired keys (admin step 0)
+
+feature/admin-api 99f7efc and 9708741, one gate for the two.
+
+- RANDOMKEY gave up after a bounded number of tries, so it could answer nil
+  past many expired keys while a live one was there. It now goes on until it
+  finds one or none is left. The hosted site never calls it (its develop,
+  searched 2026-12-24).
+- Spec::secret says which of a command's arguments are secret; AUTH, ACL,
+  HELLO and MIGRATE carry it, and MONITOR and the slow log hide by it.
+- Red without the marks and the mend: 9 ran, 6 failed, the six expected.
+- The whole suite, once: 620 ran, 585 passed, 0 failed, 35 skipped
+  (Differential), 13 disabled: the 583 before and two new tests.
+- Not run: the client tests, the differential gate, sanitizers (owed once on
+  the whole branch).
+
 ## 2026-12-24: the keyspace counters, active expiry and MEMORY USAGE (admin step 0)
 
 feature/admin-api e2aa411, 31f751f and 535ec79, one gate for the three.
