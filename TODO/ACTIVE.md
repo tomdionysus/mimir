@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-14. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-24. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -44,20 +44,39 @@ processes. In order:
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand, no code yet.** keyspace_hits and misses, expired_keys and
-      the acl_access_denied counters. The rules measured on Valkey 8.1.1 are
-      in build/admin/hits-probe.out (complete); the tests come from it.
-      CONFIG RESETSTAT clears hits, misses and expired_keys, not the ACL
-      ones, which therefore live outside CommandStats.
-      The design: hits and misses are counted beside
-      Database::look_up_keys, whether or not notifications are on, from one
-      function giving the names a call reads, repeats kept (reads_its_keys
-      does not match: GETEX, GETDEL, GETSET, SET with GET, COPY's source,
-      SORT, the STORE forms' sources, XACK, XCLAIM and XREADGROUP count,
-      XREAD counts each stream twice, MEMORY USAGE nothing). SORT's BY and
-      GET names are counted where sort.cpp looks them up. A speculating run
-      adds to _called.stats, so a run made again counts once. A call that
-      fails its argument parse counts nothing.
+   a. **In hand: tests written, no code yet.** keyspace_hits and misses,
+      expired_keys, evicted_keys (0) and acl_access_denied_auth, _cmd, _key
+      and _channel, all lines of INFO's Stats section. The rules measured on
+      Valkey 8.1.1 are in build/admin/hits-probe.out (complete). Four red
+      tests from it are in build/wt-admin's command_server_test.cpp,
+      uncommitted, never compiled: InfoCountsHitsAndMissesAsValkeys (197
+      rows), InfoCountsHitsInsideTransactionsAndScripts,
+      InfoCountsExpiredKeysAsValkeys, InfoCountsAclDenialsAsValkeys. They
+      stay out of a2's commit.
+      The code, as worked out (all in mimir/command):
+      - CommandStats gains hits, misses and expired_keys, merged as the rest
+        are; CONFIG RESETSTAT clears them. The ACL counts live outside it,
+        since RESETSTAT keeps them, and in Called too, so a script run again
+        counts once; they are added in acl_refusal_locked (after its
+        deleted-user case) and log_auth_failure_locked.
+      - One function gives the names a call reads, repeats kept: none for
+        noscript commands; args[1] for GETEX, GETDEL, GETSET, SET with GET,
+        COPY, SORT, XACK, XCLAIM, XAUTOCLAIM, GEORADIUS and BYMEMBER, and
+        BITFIELD with neither SET nor INCRBY; the sources of BITOP and the
+        STORE forms; all of PFMERGE's; XREAD's twice; XREADGROUP's once up
+        to the first missing, twice when it answers; else keys_of for a
+        readonly command.
+      - Found or not is sampled with Keyspace::contains before the handler,
+        in the keyspace it will run on, and counted after it, unless the
+        reply is an ERR for its arguments (an ERR counts nothing, but for
+        "no such key", LCS's wrong type and SORT's scores). In the four
+        places a handler runs: execute, the confirmed read, run_locked and
+        speculate_keys (into _called.stats, after it is emptied).
+      - SORT's BY and GET names are counted in sort.cpp's look_up.
+      - expired_keys: in the keyspaces' expired listener (bind_listeners),
+        and where EXPIRE (generic.cpp), SET and GETEX (strings.cpp) delete a
+        key that was there for a time already past.
+      - The keymiss events stay as they are.
    a2. **First, before a.** ZUNION, ZINTER, ZDIFF, ZINTERCARD and
       SINTERCARD have no key finder in table.cpp, so keys_of gives none
       (found by reading, 2026-12-24). A strict connection's read of them is
@@ -65,7 +84,8 @@ processes. In order:
       from its partial view, and client tracking and keymiss events miss
       their keys. The mend is numkeys_first in their five rows, in its own
       commit. Its tests are written in build/wt-admin, uncommitted, not yet
-      run: AStrictReadOfSeveralCountedKeysSeesWhatAMajorityHolds and lines
+      run (they are on node-c's tree, d16/adm/src, beside the code of
+      6b59f59): AStrictReadOfSeveralCountedKeysSeesWhatAMajorityHolds and lines
       in ANodeCatchingUpAnswersNothingItHasNotConfirmed
       (command_agreement_test.cpp), TheKeysOfACountedReadAreTracked
       (command_tracking_test.cpp). They wait for one core on node-c, where
