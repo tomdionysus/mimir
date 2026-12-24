@@ -65,46 +65,23 @@ processes. In order:
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
-   a. **In hand: red run done (4 of 4 failed, 2026-12-24), green next.** keyspace_hits and misses,
-      expired_keys, evicted_keys (0) and acl_access_denied_auth, _cmd, _key
-      and _channel, all lines of INFO's Stats section. The rules measured on
-      Valkey 8.1.1 are in build/admin/hits-probe.out (complete). Four red
-      tests from it are in build/wt-admin's command_server_test.cpp,
-      uncommitted: InfoCountsHitsAndMissesAsValkeys (197
-      rows), InfoCountsHitsInsideTransactionsAndScripts,
-      InfoCountsExpiredKeysAsValkeys, InfoCountsAclDenialsAsValkeys.
-      The code, uncommitted in the same worktree (all in mimir/command;
-      red run of the tests first, against the code without it):
-      - CommandStats gains hits, misses and expired_keys, merged as the rest
-        are; CONFIG RESETSTAT clears them. The ACL counts live outside it,
-        since RESETSTAT keeps them, and in Called too, so a script run again
-        counts once; they are added in acl_refusal_locked (after its
-        deleted-user case) and log_auth_failure_locked.
-      - One function gives the names a call reads, repeats kept: none for
-        noscript commands; args[1] for GETEX, GETDEL, GETSET, SET with GET,
-        COPY, SORT, XACK, XCLAIM, XAUTOCLAIM, GEORADIUS and BYMEMBER, and
-        BITFIELD with neither SET nor INCRBY; the sources of BITOP and the
-        STORE forms; all of PFMERGE's; XREAD's twice; XREADGROUP's once up
-        to the first missing, twice when it answers; else keys_of for a
-        readonly command.
-      - Found or not is sampled with Keyspace::contains before the handler,
-        in the keyspace it will run on, and counted after it, unless the
-        reply is an ERR for its arguments (an ERR counts nothing, but for
-        "no such key", LCS's wrong type and SORT's scores). In the four
-        places a handler runs: execute, the confirmed read, run_locked and
-        speculate_keys (into _called.stats, after it is emptied).
-      - SORT's BY and GET names are counted in sort.cpp's look_up.
-      - expired_keys: in the keyspaces' expired listener (bind_listeners),
-        and where EXPIRE (generic.cpp), SET and GETEX (strings.cpp) delete a
-        key that was there for a time already past.
-      - The keymiss events stay as they are.
-   a2. After a, its own commit and test first: MEMORY USAGE names no key in
-      the table (database.cpp's reads_unnamed_keys treats it as unnamed), so
-      by reading it answers nil inside an EXEC that writes, and LOADING where
-      it could be confirmed. ACL has key specs of its own (acl_table.inc)
-      and is not affected. Valkey counts no hit or miss for it, so the
-      counters must leave it out once it has a finder; the CHANGELOG's
-      LOADING list then drops it. Then the order under "Next for step 0".
+   a. **In hand, build/wt-admin, three commits, all red runs done
+      2026-12-24, one whole suite with all three before any is pushed:**
+      - Active expiry: Keyspace::expire_step compared the keys visited with
+        a size that shrank as it removed them, so a step stopped about
+        halfway (53 of 100 removed with room for 1,000). Test:
+        KeyspaceKeyspace.AStepOfActiveExpiryWithRoomRemovesEveryExpiredKey.
+      - INFO's keyspace_hits, keyspace_misses, expired_keys, evicted_keys (0)
+        and the four acl_access_denied counts, by the rules probed on Valkey
+        8.1.1 (build/admin/hits-probe.out). Tests:
+        CommandServer.InfoCounts*. All passed with the code but active
+        expiry's part, which waits for the mend above.
+      - MEMORY USAGE names its key: refused by name in a writing EXEC or
+        script that does not hold it (it answered nil), confirmed with a
+        majority when strict or catching up (it answered nil or LOADING); no
+        hit, miss or keymiss event for it, as Valkey. Test:
+        CommandAgreement.MemoryUsageNamesItsKey.
+      Then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
