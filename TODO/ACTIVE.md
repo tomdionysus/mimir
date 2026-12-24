@@ -134,7 +134,10 @@ processes. In order:
       admin-green), so that the suite is built and run once for the four, not
       twice. Not started: it follows the run under c, on the same tree on the
       server. Their commits stay apart (listen-e and listen-green show the
-      earlier states). Next after it: the `events` route.
+      earlier states). Next after it: the `events` route,
+      worked out under Decisions ("The admin event stream"), its code in
+      mimir/admin/events.{h,cpp} and its tests in
+      mimir/test/admin_events_test.cpp, not in admin-run.sh's snapshots.
       The design is build/designs/admin-api.md, "The internal client".
       `persistence` waits for
       feature/durable-store: custody, the store's kind and recovery's
@@ -1586,6 +1589,23 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **The admin event stream** (`GET /api/v1/events`, `mimir:read`), 2026-12-24:
+  - One sampler for all streams, running only while one is open: once a
+    second it takes one reading (INFO's clients, stats and persistence) and
+    offers it to each. Not a reading a stream, since each takes the
+    database's lock.
+  - A reading is `operations_per_second` (the commands counted between two
+    readings over the injected time between them; null in the first),
+    `connected_clients`, `blocked_clients` and `catching_up`. No memory
+    figure, which the design had: Mimir measures none, and one is not made
+    up. It is added with `used_memory`.
+  - It is sent when it differs from the last one sent; a stream still writing
+    skips it and gets the latest when it is ready. After 15 s with nothing
+    sent, a comment line.
+  - `admin.streams` (1024) and `admin.streams_per_subject` (64), past either
+    429 `rate_limited`. Mimir's own until the kit has them.
+  - Stopping the listener ends every stream first: the HTTP server waits for
+    what is in flight, and a stream has no end of its own.
 - **2026-12-24, the admin node lists** (this session's). `keyspace` has no
   average ttl: Mimir measures none, and a 0 would be read as one. Text from
   a client that is not UTF-8 (a slow log argument, a user or client name) is
