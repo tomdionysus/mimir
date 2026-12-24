@@ -236,9 +236,18 @@ std::optional<std::string> string_field(lua_State* L, int t, const char* name) {
   return out;
 }
 
+// The errors inside a script's reply, for INFO: those the script made, and how
+// many a command it called had counted already.
+struct NestedErrors {
+  CommandStats own;
+  size_t counted = 0;
+};
+
 // The value at `index` as a reply, by Valkey's rules. `resp3_script`: the
 // script asked for RESP3 (redis.setresp(3)), so its booleans are RESP3's.
-void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script) {
+// `nested` counts the errors inside the reply; the reply being one itself is
+// the caller's to count.
+void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script, NestedErrors& nested, size_t depth = 0) {
   switch (lua_type(L, index)) {
     case LUA_TNUMBER:
       reply.integer(static_cast<int64_t>(lua_tonumber(L, index)));
@@ -262,6 +271,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
       // What one level of nesting pushes. A table may hold itself, so this is
       // what bounds the recursion.
       if (!lua_checkstack(L, 4)) {
+        nested.own.error("-ERR reached lua stack limit");
         reply.error("ERR reached lua stack limit");
         return;
       }
@@ -270,6 +280,10 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         std::string message = lua_tostring(L, -1);
         lua_pop(L, 1);
         if (!message.empty() && message[0] == '-') message.erase(0, 1);
+        if (depth > 0 && was_counted(L, t))
+          ++nested.counted;
+        else if (depth > 0)
+          nested.own.error("-" + message);
         reply.error(message);
         return;
       }
@@ -308,9 +322,9 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         while (lua_next(L, m)) {
           // The key copied: converting it in place would upset lua_next.
           lua_pushvalue(L, -2);
-          write_reply(L, -1, reply, resp3_script);
+          write_reply(L, -1, reply, resp3_script, nested, depth + 1);
           lua_pop(L, 1);
-          write_reply(L, -1, reply, resp3_script);
+          write_reply(L, -1, reply, resp3_script, nested, depth + 1);
           lua_pop(L, 1);
         }
         lua_pop(L, 1);
@@ -330,7 +344,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
         lua_pushnil(L);
         while (lua_next(L, s)) {
           lua_pushvalue(L, -2);
-          write_reply(L, -1, reply, resp3_script);
+          write_reply(L, -1, reply, resp3_script, nested, depth + 1);
           lua_pop(L, 2);
         }
         lua_pop(L, 1);
@@ -362,7 +376,7 @@ void write_reply(lua_State* L, int index, resp::Reply& reply, bool resp3_script)
       reply.array(static_cast<size_t>(count));
       for (int i = 1; i <= count; ++i) {
         lua_rawgeti(L, t, i);
-        write_reply(L, -1, reply, resp3_script);
+        write_reply(L, -1, reply, resp3_script, nested, depth + 1);
         lua_pop(L, 1);
       }
       return;
@@ -838,6 +852,18 @@ void set_array(lua_State* L, const char* name, const std::vector<std::string>& i
   lua_pop(L, 1);
 }
 
+// Answers with the value at the top. As Valkey counts, the command fails once
+// for all the errors of its own inside it, and once for each counted before.
+void answer(lua_State* L, Call& call, bool resp3_script) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
+  NestedErrors nested;
+  write_reply(L, -1, call.reply, resp3_script, nested);
+  const size_t failures = nested.counted + (nested.own.error_replies() > 0 ? 1 : 0);
+  if (failures == 0) return;
+  const std::string name = Acl::full_name(call.args);
+  for (size_t i = 0; i < failures; ++i) nested.own.failed(name);
+  call.database.add_stats_locked(nested.own);
+}
+
 void run_script(Call& call, const std::string& sha, const std::string& body, size_t numkeys_at, bool read_only) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
   auto numkeys = parse_integer(call.args[numkeys_at]);
   if (!numkeys) throw CommandError(not_integer);
@@ -884,7 +910,7 @@ void run_script(Call& call, const std::string& sha, const std::string& body, siz
     throw CommandError(message);
   }
   call.error_counted = lua_istable(L, -1) && was_counted(L, -1);
-  write_reply(L, -1, call.reply, run.resp == 3);
+  answer(L, call, run.resp == 3);
   lua_settop(L, 0);
 }
 
@@ -1213,7 +1239,7 @@ void run_function(Call& call, bool read_only_command) DANNAN_NO_THREAD_SAFETY_AN
     throw CommandError(message);
   }
   call.error_counted = lua_istable(L, -1) && was_counted(L, -1);
-  write_reply(L, -1, call.reply, run.resp == 3);
+  answer(L, call, run.resp == 3);
   lua_settop(L, 0);
 }
 

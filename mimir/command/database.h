@@ -263,6 +263,8 @@ class Database {
   // INFO's commandstats, errorstats and command counters: per node and in
   // memory, as Valkey's.
   const CommandStats& stats_locked() DANNAN_REQUIRES(_mutex) { return _stats; }
+  // Counts a script's reply holds beside its command's own run.
+  void add_stats_locked(const CommandStats& more) DANNAN_REQUIRES(_mutex) { (_speculating ? _called.stats : _stats).merge(more); }
   // CONFIG RESETSTAT.
   void reset_stats_locked() DANNAN_REQUIRES(_mutex) {
     _latency.clear();

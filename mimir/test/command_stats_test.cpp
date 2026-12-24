@@ -141,6 +141,40 @@ TEST(CommandStats, AScriptsErrorIsCountedOnce) {
   EXPECT_EQ(bed.errors("NOSCRIPT"), "count=1");
 }
 
+// Errors inside what a script returns: each its own counts, the script fails
+// once for them all, and once more for each that a command counted before.
+TEST(CommandStats, ErrorsNestedInAScriptsReply) {
+  StatsBed bed;
+  bed.run({"SET", "k", "text"});
+  const auto eval = [&bed](const std::string& script) {
+    bed.reset();
+    bed.run({"EVAL", script, "1", "k"});
+  };
+  eval("return {{err='MYERR in'}, {{err='OTHER in'}}}");
+  EXPECT_EQ(bed.counts("eval"), "1/0/1");
+  EXPECT_EQ(bed.errors("MYERR"), "count=1");
+  EXPECT_EQ(bed.errors("OTHER"), "count=1");
+  EXPECT_EQ(bed.all_errors(), "2");
+  eval("return {map={a={err='MYERR in'}}}");
+  EXPECT_EQ(bed.counts("eval"), "1/0/1");
+  EXPECT_EQ(bed.errors("MYERR"), "count=1");
+  eval("return {redis.pcall('INCR', KEYS[1])}");
+  EXPECT_EQ(bed.counts("incr"), "1/0/1");
+  EXPECT_EQ(bed.counts("eval"), "1/0/1");
+  EXPECT_EQ(bed.all_errors(), "1");
+  eval("return {1, {err='MYERR in'}, redis.pcall('nosuch')}");
+  EXPECT_EQ(bed.counts("eval"), "1/0/2");
+  EXPECT_EQ(bed.errors("MYERR"), "count=1");
+  EXPECT_EQ(bed.errors("ERR"), "count=1");
+  EXPECT_EQ(bed.all_errors(), "2");
+  bed.reset();
+  bed.run({"MULTI"});
+  bed.run({"EVAL", "return {{err='MYERR in'}}", "0"});
+  bed.run({"EXEC"});
+  EXPECT_EQ(bed.counts("eval"), "1/0/1");
+  EXPECT_EQ(bed.counts("exec"), "1/0/0");
+}
+
 TEST(CommandStats, AScriptFailingInExec) {
   StatsBed bed;
   bed.run({"SET", "k", "text"});
