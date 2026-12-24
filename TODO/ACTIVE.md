@@ -186,11 +186,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   holds old.cpp (the committed node, blob 705ae151, for the red run) and
   run.sh (a copy is build/custody/run.sh): format with clang-format-19,
   red, green, the client tests, the suite and the differential gate,
-  once each, into d16/S6b.log and DIFF6b.log. A wait named "custody" is
-  queued for two cores on node-c (queued again 22:05Z after the session
-  restarted and lost its place; no run has started, no log exists; a
-  session that finds no wait of its own on the board queues one); when it
-  is granted: `ssh node-c sh
+  once each, into d16/S6b.log and DIFF6b.log. The wait named "custody"
+  (two cores, node-c) ended at 00:01Z on 2026-12-24 when a one-core
+  wait named "probe" (any machine, the Valkey slow-log probe) took its
+  place: a session has one wait, whatever its name, and the new one
+  kept the queue place. No run has started, no log exists. When the
+  probe has run and its core is released, queue "custody" again
+  (`claim-board wait <node-c> --only --cores 2 ... --for 75m
+  --name custody`, node-c by its board name); a session that finds no
+  wait of its own on the board queues one. When it is granted: `ssh node-c sh
   /root/mimir-work/d16/r6b/run.sh <cpus>` in the background, release the
   claim when it ends, copy the formatted sources back (rsync the five
   files from d16/src), then commit. Expected: red fails 10 of the 12
@@ -1106,7 +1110,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   build/admin/run.sh) is the whole run, `sh run.sh <cpus>`, its
   log d16/Sadm.log and the suite's d16/Sadm-suite.log. Steps (1)
   and (2) below are done.
-  **Written after the staging and synced, 2026-12-24 00:10Z:** the
+  **Written after the staging and synced, 2026-12-24 00:00Z:** the
   retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
   command_agreement_test.cpp, with a new fixture mode
@@ -1202,8 +1206,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the unmended database.cpp; build16 a copy of the dev build):
   mount both over /t/src and /t/build16 in the container, beside
   d16 as /t. Do not sync database.* or server_commands.cpp there
-  before the red run. The custody wait is third in line since
-  23:45Z (priority sessions ahead).
+  before the red run. The probe wait is third in line (00:01Z,
+  priority sessions ahead); the custody wait follows it.
   Expected by the definition under the 3 us ticking clock
   of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
   step: one tick accepting, one in the handler); an EXEC or EVAL
