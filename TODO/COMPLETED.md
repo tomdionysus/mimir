@@ -2,6 +2,27 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: the slow log, and a command's own run time (admin step 0)
+
+feature/admin-api. SLOWLOG and COMMANDLOG slow keep real entries, per
+node, in memory and bounded; LATENCY HISTOGRAM and the log measure a
+command's own run, its handler in an agreement included and the wait
+left out; a run made again counts what it called once; MONITOR and the
+log hide what Valkey 8.1.1's slow log hides.
+
+- Red as predicted: 12 of 12 failed on the old code.
+- The whole suite, once: 590 ran, 550 passed, 35 skipped
+  (Differential), 5 failed, all in CommandServer and all wrong
+  expectations, no code changed for them:
+  - HDR steps read 33 and 528 us where the tests said 32 and 512
+    (the step at 33,023 ns; the recorded Valkey probe shows 16 and 66);
+  - a CONFIG SET of a slow-log setting is the node's own and needs no
+    agreement, so it runs 3 us on the tests' clock, not 6;
+  - the entries test used AUTH without `auth.plaintext`.
+- Corrected, then CommandServer once: 17 of 17. The rest of the suite
+  was not run again: only that test file changed.
+- Not run: the client tests, the differential gate, sanitizers.
+
 ## 2026-12-24: INFO shows the store, and SAVE answers as Valkey
 
 feature/durable-store 81d8a55. INFO persistence has `mimir_view_whole`,

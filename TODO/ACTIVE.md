@@ -12,15 +12,11 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-1. Admin step 0: red as predicted (12 of 12 failed). The green build
-   failed, so no green yet: LatencyRun read an optional wait as a
-   number, mended in build/wt-admin and build/admin/mend. **Running**
-   on node-c, one core, the claim named "admin0":
-   `GREEN=1 JOBS=1 sh /root/mimir-work/d16/adm/run.sh 2` (the mend
-   and the suite once; expected 590 ran, 35 skipped, none failed; logs
-   d16/Sadm.log and Sadm-suite.log). Both run scripts now exit with
-   their green run's result. Then: release the claim, pull the
-   formatted files, commit on feature/admin-api, push.
+1. Admin step 0, next part: INFO's commandstats, errorstats and stats
+   counters on feature/admin-api, the written test red first
+   (build/admin/pending-commandstats-test.cpp); then the order under
+   "Next for step 0". The slow log and the timing mend are done
+   (COMPLETED).
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
@@ -1070,117 +1066,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   suits it (a chain_faults() count that fails Mimir's suite).
   **Owed by Mimir, with the redesign's design text:** the
   order-free merge part of the summary; then the property test and
-  the fuzz target on the delta decoder. The Valkey probe for step
-  0 is written (build/slowlog-probe.sh), not yet run.
-  **Step 0, where it stands (2026-12-23 night):** on
-  feature/admin-api (build/wt-admin), uncommitted and never
-  compiled: mimir/command/command_log.h and .cpp, the CommandLog
-  value (one class for COMMANDLOG's three logs, SLOWLOG the first:
-  add with a max_len, reset keeps numbering, newest(count), and
-  kept(args) cutting at 32 arguments and 128 bytes with Valkey's
-  texts, from its source, to confirm by probe); both in the CMake
-  lists; mimir/test/command_log_test.cpp (suite CommandLog, five
-  tests); in command_server_test.cpp the corrected expectations of
-  LatencyHistogramAsValkeysTracking with their reason, and the
-  fault case LatencyCountsAWritesRunInItsAgreement (two scripts by
-  agreement: 16 us step for one call, 512 for fifty; both read the
-  4 step today). build/admin/command_log_stub.cpp is the red run's
-  stand-in for command_log.cpp (copy it over on the build server
-  for the red run only, touch the real one after). The
-  coordinating session is told of the COMMANDLOG gap and why
-  scripts stand in for SUNIONSTORE. Not yet done, in order: (1)
-  run the Valkey probe (the script is on node-c as
-  /root/mimir-work/d16/slowlog-probe.sh; a debian:trixie container
-  on one core, first inside the custody grant) and take every
-  SLOWLOG expectation from its output; (2) the SLOWLOG and
-  COMMANDLOG slow tests in command_server_test.cpp; (3) one red
-  run (the new suite, the two latency tests, the slow log tests
-  fail; nothing else); (4) the mend in database.cpp and the
-  handlers; (5) the gate once. Not yet covered by a test: a
-  retried speculation counting a script's inner commands twice
-  was not covered; it now is, see "Written after the staging"
-  below. What was read,
-  not to be read again: a command that runs whole in execute_one
-  ends at LatencyRun's destructor (database.cpp about 1010, which
-  dies before the lock and before AfterUnlock proposes); every
-  path that answers later has a Waiter (`_waiters[wait]`): ACL,
-  CONFIG and FUNCTION changes and SCRIPT LOAD (about 1042 to
-  1083), WATCH (1133), strict reads and a reading EXEC with
-  watches (1165 to 1194, answered in read_strictly about 2622),
-  and writes by agreement (1237 to 1280), whose handlers run in
-  speculate_keys (1533), speculate_acl, _functions, _script and
-  _config and are answered in decided (1861), decided_keys (2234)
-  or decided_batch; inner commands of a transaction or script run
-  in run_locked (2733), which records each at once, so a retried
-  speculation counts them twice; serve_ready (2926) runs a parked
-  read's handler; cancel_wait (3066) is the timeout. Session has
-  `address` and `name`. Only EXEC is flagged skip_slowlog.
-  **Staged on node-c, 2026-12-23 23:58Z, nothing compiled:**
-  d16/adm/src has the tests, both CMakeLists and command_log.*
-  with the old database.h, database.cpp and server_commands.cpp
-  (the red state); d16/adm/mend has the mended three, the real
-  command_log.cpp and the stub; d16/adm/run.sh (from
-  build/admin/run.sh) is the whole run, `sh run.sh <cpus>`, its
-  log d16/Sadm.log and the suite's d16/Sadm-suite.log. Steps (1)
-  and (2) below are done.
-  **The Valkey probe ran, 2026-12-24 00:10Z** (Valkey 8.1.1, one
-  core, released; output kept untracked at
-  build/admin/slowlog-probe.out, 887 lines, all read; the INFO
-  stats, memory and clients sections from line 745 are the field
-  list for the INFO model).
-  What it shows, each to be a test before the code changes:
-  - a command is logged after it ran, on the threshold as it then
-    is: CONFIG SET of the threshold to 0 is entry 0, to -1 is not
-    logged; SLOWLOG GET, LEN and RESET log themselves (RESET after
-    emptying). At or over the threshold is logged.
-  - SLOWLOG GET 0 is empty; a count under -1 or not a number is
-    "ERR count should be greater than or equal to -1"; two counts
-    is the unknown-subcommand error naming 'GET' and SLOWLOG HELP.
-  - cuts as the two written tests expect (31 arguments then "...
-    (N more arguments)"; 128 bytes then "... (N more bytes)", "1
-    more bytes" at 129).
-  - refused commands (arity, unknown) are not logged; commands that
-    ran and failed (INCR on text, WRONGTYPE) are.
-  - a transaction: MULTI is logged, a queued command is not until
-    EXEC runs it, each then as its own entry, and EXEC is not. A
-    script: each command it called is an entry before the EVAL's
-    own, its arguments as the script wrote them, under the
-    caller's address and name. BLPOP that timed out after a second
-    is logged at 43 us: the wait is left out.
-  - the name is the connection's when the entry is made (CLIENT
-    SETNAME and HELLO SETNAME show their own new name).
-  - secrets, "(redacted)" in place: every argument of AUTH; HELLO's
-    two after AUTH; every argument after the subcommand of ACL
-    SETUSER, ACL GETUSER and ACL DELUSER (the user's name too);
-    CONFIG SET's value of masterauth, primaryauth, masteruser and
-    requirepass (only that value in a SET of several); MIGRATE's
-    one after AUTH and two after AUTH2. A failed AUTH is logged.
-    Mimir's `redacted` (database.cpp) covers AUTH, HELLO and ACL
-    SETUSER from argument 3: to mend, as a mark in the command
-    table, with MONITOR's use of it checked against Valkey's.
-  - slowlog-log-slower-than under -1 and slowlog-max-len under 0
-    are refused: "ERR CONFIG SET failed (possibly related to
-    argument '<name>') - argument must be between -1 [or 0] and
-    9223372036854775807 inclusive". With slowlog-max-len 0 the
-    entries held stay and nothing is added (LEN stayed 2).
-  - CONFIG GET commandlog-* names: commandlog-execution-slower-than,
-    commandlog-slow-execution-max-len,
-    commandlog-request-larger-than,
-    commandlog-large-request-max-len, commandlog-reply-larger-than,
-    commandlog-large-reply-max-len (defaults 10000, 128, 1048576,
-    128, 1048576, 128); latency-tracking-info-percentiles "50 99
-    99.9".
-  - COMMANDLOG slow is SLOWLOG's own log (one numbering, one
-    length); commandlog-execution-slower-than and
-    slowlog-log-slower-than are one setting under two names (set
-    one, CONFIG GET of the other shows it), as the two max-len
-    names are. large-request and large-reply each have their own
+  the fuzz target on the delta decoder. 
+  **Step 0's first part is done (COMPLETED, 2026-12-24):** the slow
+  log, COMMANDLOG slow and the run's own time, committed on
+  feature/admin-api. What the Valkey 8.1.1 probe showed
+  (build/admin/slowlog-probe.out, untracked; its INFO stats, memory
+  and clients sections from line 745 are the INFO model's fields)
+  and the next parts need:
+  - COMMANDLOG large-request and large-reply each have their own
     numbering from 0; the value is the request's or the reply's
     bytes on the wire (SET big <40 bytes> is 69, GET small 24; GET
     big's reply 47); at or over the threshold is logged, after the
     command ran (the CONFIG SET of the threshold to 20 is entry 0
     at 70 bytes; COMMANDLOG GET -1 large-request logs itself in
-    both); -1 and 0 are accepted for the two byte thresholds.
+    both); -1 and 0 are accepted for the two byte thresholds. The
+    four settings' lower bounds are not probed: the next probe.
   - INFO commandstats: `cmdstat_<name>:calls=,usec=,
     usec_per_call=N.NN,rejected_calls=,failed_calls=`, subcommands
     as `config|get`; calls counts every run, failed ones too (INCR
@@ -1197,159 +1097,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     output_bytes, total_reads_processed and writes_processed, the
     four acl_access_denied counters. CONFIG RESETSTAT counts itself
     after the reset.
-  **From the probe, written and synced 2026-12-24 00:55Z
-  (build/wt-admin, uncompiled; tests in d16/adm/src, code in
-  d16/adm/mend):**
-  - Tests, both under run.sh's red filter `CommandServer.SlowLog*`:
-    SlowLogEntriesAsValkeys (refused and failed commands, MULTI and
-    the queued commands, a script's calls, the name at the time of
-    the entry, the secrets of AUTH, HELLO and ACL SETUSER, GETUSER
-    and DELUSER, max-len 0 with no number used, the count errors,
-    the two CONFIG SET refusals, the two names of each slow-log
-    setting, the other two logs' four settings and defaults) and
-    SlowLogHidesMigratesSecrets (AUTH, AUTH2, and AUTH before
-    KEYS). Both run on a clock of 1 ns ticks, so every entry is
-    0 us. Checked by reading: the reply helpers, MIGRATE's NOKEY
-    with AUTH, EXEC's skip_slowlog flag, a queued command not timed
-    when queued, each inner command told by `run_locked`.
-  - Code: `redacted` (database.cpp) hides everything after ACL
-    SETUSER, GETUSER and DELUSER and MIGRATE's AUTH and AUTH2;
-    `_config` has Valkey 8.1's six commandlog-* names;
-    `checked_setting` (server_commands.cpp) bounds the thresholds
-    at -1 and the lengths at 0 in Valkey's words; CONFIG SET writes
-    each slow-log setting under both its names.
-  - Not written, with the reason: CONFIG SET's secret values
-    (requirepass, masterauth, primaryauth, masteruser) are not
-    Mimir settings, so such a CONFIG SET is refused and never
-    logged; `admin.users` is redacted with the admin listener's
-    settings, test first, when they exist. The lower bounds of the
-    four large-request and large-reply settings are not probed
-    (only that -1 and 0 are taken for a threshold): they go in the
-    next probe, with item 4 (COMMANDLOG large-request and
-    large-reply).
-  - Expected at the gate: red, the old code fails the five
-    CommandLog tests, the two Latency tests, the four SlowLog tests
-    and ARunMadeAgainCountsWhatItCalledOnce; green, 6a's 579 and
-    eleven new tests: 590 ran, 35 skipped, none failed.
-  - Next for step 0, after the runs: the table's mark for secret
-    arguments so `redacted` is driven from it; commandstats,
-    errorstats and the stats counters from the lines above; the
-    INFO model. The counters' test is written ahead and held out
-    of the tree until the slow log's gate is green (a test in the
-    staged tree with no code would fail that gate):
-    build/admin/pending-commandstats-test.cpp,
-    CommandServer.InfoCountsCommandsAsValkeys, to be appended to
-    command_server_test.cpp after the formatted files are pulled
-    back, then run red before the counters are written.
-  **Written after the staging and synced, 2026-12-24 00:00Z:** the
-  retried-run test, CommandAgreement.
-  ARunMadeAgainCountsWhatItCalledOnce in
-  command_agreement_test.cpp, with a new fixture mode
-  `Registers::drop_next` (a key's change reported unknown and not
-  kept, so the retry runs the handler again on the record as it
-  was; the system registers are left alone, so a script's sharing
-  cannot take the drop). It runs an EVAL calling INCR once through
-  one dropped try and expects LATENCY HISTOGRAM to count incr once
-  and eval once. Checked by reading: AgreementBed runs EVAL, the
-  reply's head is as `one()` builds it in command_server_test.cpp,
-  and `decided` proposes an unknown outcome again. It is in
-  run.sh's red filter (red on the old code: incr counted twice)
-  and its format list.
-  **Written, 2026-12-23 23:55Z, uncompiled, in build/wt-admin
-  only:** the whole mend and the slow log. database.h and
-  database.cpp: LatencyRun, ran_locked (the histogram and the
-  slow log, after `redacted`), add_run_locked, the Waiter's
-  `timed`, `ran` and `called` (a `Called`: counts and the slow
-  entries of the last run), `_called`, `_slow`, forget_waiter's
-  telling, `true` at the two committed forgets, and the handler
-  timed in speculate_keys, speculate_acl, _functions, _config,
-  _script, read_strictly and serve_ready. server_commands.cpp:
-  SLOWLOG and COMMANDLOG's slow read, count and reset `_slow`.
-  CommandLog gained `add(Entry, max_len)` for an entry made
-  earlier (the stub in build/admin has it too). Two more tests in
-  command_server_test.cpp, from Valkey's documentation:
-  SlowLogKeepsRunsAtOrOverItsThreshold and
-  SlowLogTrimsToItsLengthAndCutsWhatItKeeps (a CONFIG SET goes by
-  agreement and is told after its setting is installed, so one
-  that lowers the threshold to its own 6 us is entry 0, as
-  Valkey logs it).
-  **Next, in order:** (1) write build/admin/run.sh for node-c:
-  one container with d16 at /t, adm/src over /t/src and
-  adm/build16 over /t/build16; format with clang-format-19 (the
-  mend files by `--style=file:/t/src/.clang-format`); RED with
-  the stub copied over command_log.cpp and the filter
-  `CommandLog.*:CommandServer.Latency*:CommandServer.SlowLog*`
-  through `sh /t/dev16-run.sh '<filter>'` (expected red: the five
-  CommandLog tests, LatencyHistogramAsValkeysTracking,
-  LatencyCountsAWritesRunInItsAgreement and the two SlowLog
-  tests); then the real command_log.cpp and the three mend files
-  copied in and touched, and the whole suite once (expected 590
-  run: 6a's 579 and eleven new, five CommandLog, five
-  CommandServer and one CommandAgreement; 35 skipped, none
-  failed). (2) Sync
-  to node-c: the test files, both CMakeLists and command_log.*
-  into adm/src; database.h, database.cpp, server_commands.cpp,
-  the real command_log.cpp and the stub into adm/mend, never into
-  adm/src by hand. (3) When cores come: the Valkey probe first
-  (d16/slowlog-probe.sh, one core), then from it the tests for
-  secrets (ACL SETUSER probably redacts from argument 2, CONFIG
-  SET of a secret, MIGRATE's AUTH), a transaction's and a
-  script's commands, rejected commands, and slowlog-max-len 0;
-  mend `redacted` and the table's mark to match; then the red and
-  green runs on their own claim, after 6b's. (4) Pull the
-  formatted files back, commit on feature/admin-api, push.
-  **The mend's shape (settled by reading, 2026-12-23 night):** in database.h the Waiter gains `timed`,
-  `ran` (nanoseconds) and `called` (what the commands its handler
-  called cost in its last run by agreement: per name a
-  LatencyHistogram, later the slow entries too, bounded by
-  slowlog-max-len, never the whole list of calls);
-  `record_latency_locked` becomes `ran_locked(session, args,
-  time)`, the one place that feeds the histogram (name by
-  Acl::full_name) and the slow log, which counts into the member
-  `_called` while `_speculating` and into `_latency` otherwise;
-  `add_run_locked(wait, time)` marks the waiter timed and adds;
-  `forget_waiter(id, committed = false)` tells a timed waiter
-  with a session (its `called` first, only when committed, then
-  itself), so every way a wait ends tells once, with no edit at
-  the answer sites but `true` at decided's and decided_keys'
-  committed forget (database.cpp about 1963 and 2285). LatencyRun
-  holds the session, the args and a reference to `executed`: at
-  its end, a command with `executed.wait` and not postponed adds
-  its span to the waiter, any other is told at once (so no edit
-  at the eight wait sites; WATCH and a parked blocking read are
-  told when their wait ends). speculate_keys clears `_called`,
-  reads the clock either side of the handler (1533), adds the
-  span to `_waiters[proposal.wait]` and moves `_called` there,
-  replacing the last try's; read_strictly (2622) and serve_ready
-  (2959) time their handler the same way; run_locked (2772 to
-  2780) calls ran_locked. speculate_acl, _functions, _config and
-  _script run handlers too: read them and time them alike. The
-  clock is now read whether or not latency-tracking is on.
-  Valkey 8.1's source, from memory, to be held to the probe: an
-  inner command of a script is logged under the caller's address
-  and name; skipped commands carry a flag (EXEC, and likely AUTH
-  and HELLO); ACL SETUSER, MIGRATE and CONFIG SET of a secret
-  redact arguments instead. Dannan's password sign-on note
-  (read): `admin.users` holds password hashes, secrets that
-  Mimir's CONFIG GET and any redaction walk must treat as such.
-  The admin tree is staged on node-c at d16/adm (src synced from
-  build/wt-admin with the tests and the real command_log.cpp, and
-  the unmended database.cpp; build16 a copy of the dev build):
-  mount both over /t/src and /t/build16 in the container, beside
-  d16 as /t. Do not sync database.* or server_commands.cpp there
-  before the red run. The probe has run. The admin run takes its
-  own two-core claim after 6c's green run (one wait at a time).
-  Expected by the definition under the 3 us ticking clock
-  of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
-  step: one tick accepting, one in the handler); an EXEC or EVAL
-  by agreement running two commands 18 us (the 32 step: one tick
-  accepting, five round and inside the handler), each inner
-  command 3 us; the reading EXEC stays 15 us. The fault case: two
-  scripts by agreement, one running one command and one fifty,
-  with a slow log threshold between their times (a handler reads
-  no clock, so SUNIONSTORE cannot be stepped: tell the
-  coordinating session). COMMANDLOG's large-request and
-  large-reply follow the slow log's gate on the same class.
+  **Next for step 0, in order:** (1) the counters' test,
+  build/admin/pending-commandstats-test.cpp, appended to
+  command_server_test.cpp and run red, then commandstats,
+  errorstats and the stats counters, fed from ran_locked; (2) the
+  table's mark for secret arguments, so `redacted` is driven from
+  it; (3) the INFO and CLIENT LIST models; (4) COMMANDLOG
+  large-request and large-reply on the CommandLog class, after
+  their probe. CONFIG SET's secret values (requirepass, masterauth
+  and the like) are not Mimir settings, so nothing hides them;
+  `admin.users` is redacted with the admin listener's settings,
+  test first.
   ACL and
   CONFIG are typed already; INFO (connection.cpp `info`) and CLIENT
   LIST (`client_line`) need a model and a renderer; a command's run
