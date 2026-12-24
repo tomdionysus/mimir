@@ -74,9 +74,14 @@ processes. In order:
       COMPLETED).
       So is CLIENT REPLY SKIP over a held command and MIGRATE (6f5786a,
       COMPLETED). Step 0 has only b left, which waits for the listener.
-   b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
-      UserStore, FirstOf and `dannan-admin user`. It is wired with the
-      listener, after step 0.
+   b. **In hand: the admin listener** (build/designs/admin-api.md, "The
+      listener" and "Tests"; untracked), on this branch, against Dannan's
+      develop in a private prefix; merged only after its 0.16.0's tag.
+      Nothing is written yet. First: the prefix moved to a develop commit
+      that has the password sign-on (ae377fd7 or later; the branch pins
+      efd28c4f), then the settings and the listener, tests red first. The
+      sign-on (PasswordSignOn, UserStore, FirstOf, `dannan-admin user`) and
+      the hiding of `admin.users` are wired with it.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
