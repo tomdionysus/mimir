@@ -8,10 +8,12 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24, 01:25Z. 6b landed (b1ebe79). **Waiting for
-cores:** 6c's green run on node-c, the wait named "durable"
-(background task bdpfy81i8 of the session that queued it; a new
-session checks waits_list and queues its own if none is there).
+State at 2026-12-24, 01:42Z. 6b landed (b1ebe79). **Running:**
+6c item 2's format and suite on node-c, cpus 2 and 3, on the claim
+named "durable" (granted 01:42Z, until 02:42Z; background task
+bz9rhan7k of the session that started it; log d16/S6c.log). When it
+ends: release the claim at once, read the log, copy the three
+formatted files back, commit item 2.
 Next in order: 6c item 2's commit; 6c item 4's red run, then item 3
 (the root, written) and the green run, then their docs;
 the admin
