@@ -58,14 +58,25 @@ processes. In order:
       GET names are counted where sort.cpp looks them up. A speculating run
       adds to _called.stats, so a run made again counts once. A call that
       fails its argument parse counts nothing.
-   a2. **Found by reading, not yet shown by a test** (2026-12-24): ZUNION,
-      ZINTER, ZDIFF, ZINTERCARD and SINTERCARD have no key finder in
-      table.cpp, so keys_of gives none. By the code, a strict connection's
-      read of them is not confirmed with a majority, a node still catching
-      up answers them from its partial view, and client tracking and
-      keymiss events miss their keys. The mend is numkeys_first in their
-      five rows, a test red first, in its own commit before the counters.
-      Then the order under "Next for step 0".
+   a2. **First, before a.** ZUNION, ZINTER, ZDIFF, ZINTERCARD and
+      SINTERCARD have no key finder in table.cpp, so keys_of gives none
+      (found by reading, 2026-12-24). A strict connection's read of them is
+      not confirmed with a majority, a node still catching up answers them
+      from its partial view, and client tracking and keymiss events miss
+      their keys. The mend is numkeys_first in their five rows, in its own
+      commit. Its tests are written in build/wt-admin, uncommitted, not yet
+      run: AStrictReadOfSeveralCountedKeysSeesWhatAMajorityHolds and lines
+      in ANodeCatchingUpAnswersNothingItHasNotConfirmed
+      (command_agreement_test.cpp), TheKeysOfACountedReadAreTracked
+      (command_tracking_test.cpp). They wait for one core on node-c, where
+      the warm build tree is.
+      0.2.1 (live) and 0.2.2 have the same table: there too a strict read of
+      the five is served unconfirmed. Plain reads in 0.2.1 have no
+      catching-up check for any command. No live connection was strict when
+      looked at. Told the coordinating session, which puts a patch release
+      to the maintainer if it is wanted; recommended: none if the site
+      confirms it uses no strict connection with them.
+      Then a, then the order under "Next for step 0".
    b. Dannan's develop (ae377fd7) has the password sign-on: PasswordSignOn,
       UserStore, FirstOf and `dannan-admin user`. It is wired with the
       listener, after step 0.
