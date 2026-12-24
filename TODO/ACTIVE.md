@@ -1184,16 +1184,36 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     output_bytes, total_reads_processed and writes_processed, the
     four acl_access_denied counters. CONFIG RESETSTAT counts itself
     after the reset.
-  **From the probe, next:** (a) tests in command_server_test.cpp for
-  the secrets, the transaction and script entries, the refused
-  and failed commands, max-len 0, the count errors and the two
-  CONFIG SET refusals, each from the lines above; (b) check what
-  Mimir does for each by reading (a queued command and EXEC in
-  `execute_one`'s LatencyRun, the two setting names as one, the
-  CONFIG SET bounds); (c) the table's mark for secret arguments
-  and `redacted` driven from it; sync, and add the tests to
-  run.sh's red filter. Then the runs, then commandstats and the
-  counters from the lines above.
+  **From the probe, in hand 2026-12-24 00:30Z (build/wt-admin,
+  uncompiled, NOT yet synced to the build server):**
+  (a) written: CommandServer.SlowLogEntriesAsValkeys in
+  command_server_test.cpp, one test for the refused and failed
+  commands, MULTI and the queued commands, a script's calls, the
+  name at the time of the entry, the secrets of AUTH, HELLO and
+  ACL SETUSER, GETUSER and DELUSER, max-len 0, the count errors,
+  the two CONFIG SET refusals and the two names of one setting.
+  It runs on a clock that stands still, so every entry is 0 us.
+  To check before it is synced: that the reply helpers it uses
+  (`simple`, `error`, `bulks`, `ok`, `array`, `integer`, `bulk`)
+  exist in that file under those names; that Mimir has ACL
+  GETUSER and DELUSER and the WRONGPASS text; that a TickingTime
+  of 0 is allowed.
+  (b) one code line changed: `redacted` in database.cpp hides
+  everything after ACL SETUSER, GETUSER and DELUSER (it hid only
+  SETUSER's from the third). This is a mend file: it goes to
+  d16/adm/mend, never adm/src.
+  (c) still to do, in order: read what Mimir does for a queued
+  command, MULTI and EXEC in `execute_one`'s LatencyRun, for the
+  two setting names as one, the CONFIG SET bounds and the count
+  errors, and mend each; AUTH's every argument, CONFIG SET's
+  secret values (masterauth, primaryauth, masteruser,
+  requirepass, and `admin.users` forms) and MIGRATE's AUTH and
+  AUTH2 in `redacted`, with a test for the last three; MONITOR's
+  use of `redacted` checked against Valkey's; then the table's
+  mark for secret arguments so `redacted` is driven from it.
+  Then sync (the test to adm/src, database.cpp to adm/mend), add
+  `CommandServer.SlowLogEntries*` to run.sh's red filter, the
+  runs, and commandstats and the counters from the lines above.
   **Written after the staging and synced, 2026-12-24 00:00Z:** the
   retried-run test, CommandAgreement.
   ARunMadeAgainCountsWhatItCalledOnce in
