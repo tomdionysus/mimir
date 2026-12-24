@@ -40,6 +40,11 @@
 // its custody and is not made new. A node with cluster.state and no custody
 // does not start.
 //
+// A node that keeps state keeps what its acceptors voted for in DIR/acceptors
+// (Dagda's DurableStore, sealed under the node-local key its custody gives),
+// so a write a client was answered for outlives the node's stops and its
+// host's power. A throwaway node keeps it in memory.
+//
 // Every setting is also a key in a YAML file (--config PATH, $MIMIR_CONFIG, or
 // /usr/local/etc/mimir/config.yaml when it exists), in secrets.yaml beside
 // it, or a MIMIR_* variable, the flags winning: `--port 6379` is
@@ -66,6 +71,7 @@
 #include <boost/asio/post.hpp>
 #include <boost/asio/signal_set.hpp>
 #include <boost/asio/steady_timer.hpp>
+#include <boost/asio/thread_pool.hpp>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -79,6 +85,9 @@
 #include <thread>
 #include <vector>
 
+#include "dagda/agree/durable_store.h"
+#include "dagda/domain/domain_id.h"
+#include "dagda/domain/storage_key.h"
 #include "dannan/agree/memory_store.h"
 #include "dannan/agree/registers.h"
 #include "dannan/config/config.h"
@@ -226,6 +235,27 @@ class IoThreads {
   asio::io_context& _io;
   asio::executor_work_guard<asio::io_context::executor_type> _work;
   std::vector<std::thread> _threads;
+};
+
+// The thread the acceptors' store does its disk work on, which may block.
+// Joined, never stopped: what the store queued (a keep's sync above all) is
+// done before the node is, whether it stops or its start fails part way.
+class DiskThread {
+ public:
+  DiskThread() : _pool(1) {}
+  ~DiskThread() { join(); }
+  DiskThread(const DiskThread&) = delete;
+  DiskThread& operator=(const DiskThread&) = delete;
+  asio::any_io_executor executor() { return _pool.get_executor(); }
+  void join() {
+    if (_joined) return;
+    _joined = true;
+    _pool.join();
+  }
+
+ private:
+  asio::thread_pool _pool;
+  bool _joined = false;
 };
 
 // A throwaway node's state directory, removed when it goes.
@@ -381,14 +411,14 @@ int main(int argc, char** argv) {
     node_config.version = "mimir-node " + std::string(mimir::version);
     node_config.agreement_slots = shards;
     node_config.agreement_genesis = genesis;
-    // One rule for every node, a cluster of one included (the maintainer, 2026-11-20: no
-    // special case for a single node): a node whose state is not new restarted
-    // without its acceptor state, and does not vote until it has caught up.
-    if (!fresh) logger.info("this node restarted without its acceptor state: it catches up before it votes");
 
     signal(SIGPIPE, SIG_IGN);
     asio::io_context io;
     IoThreads threads(io, 2);
+    // Made before the node, which holds the store, and so joined after both
+    // are gone: the files outlive the store's last disk work.
+    std::optional<DiskThread> disk;
+    if (stateful) disk.emplace();
     // Destroyed before the io threads end: a node destroyed after its io
     // stopped never returns.
     const dannan::Ports ports{steady, wall, environment, files, *sink, suite};
@@ -397,9 +427,30 @@ int main(int argc, char** argv) {
     mimir::cluster::Agreements::register_types(node->context());
     node->start();
     for (const auto& revocation : revocations) node->context().identity().revoke(revocation);
-    // The acceptors' store, held in memory until 0.3.0's DurableStore; the
-    // space serves whichever store it is given.
-    auto store = std::make_shared<dannan::agree::MemoryStore>(node->context().time().executor(), fresh);
+    // The acceptors' store; the space serves whichever it is given. A node
+    // that keeps state keeps what it voted for on disk, sealed under its
+    // node-local key (the stack's rule 2); a throwaway node has no disk of its
+    // own and nothing to come back to.
+    std::shared_ptr<dannan::agree::AcceptorStore> store;
+    if (stateful) {
+      dagda::agree::DurableStoreOptions store_options;
+      store_options.fresh = fresh;
+      store = std::make_shared<dagda::agree::DurableStore>(
+          dagda::agree::DurableStore::Parts{
+              files, node_config.state_path / "acceptors",
+              std::make_shared<const dagda::domain::StorageKey>(dagda::domain::StorageKey::require_node_local(node->context().identity())),
+              dagda::domain::domain_v1, std::string(mimir::cluster::space), disk->executor(), node->context().time().executor(), logger.child("acceptors"),
+              suite},
+          dagda::agree::DurableStore::Codec{}, store_options);
+    } else {
+      store = std::make_shared<dannan::agree::MemoryStore>(node->context().time().executor(), fresh);
+    }
+    // One rule for every node, a cluster of one included (the maintainer,
+    // 2026-11-20: no special case for a single node): a store that is not
+    // whole (a node from before 0.3.0, a lost or damaged disk) does not vote
+    // until the node has caught up.
+    const bool whole = store->ready();
+    if (!whole) logger.info("this node restarted without its acceptor state: it catches up before it votes");
     auto space = std::make_unique<mimir::cluster::Space>(node->context(), store);
     if (founder)
       space->found(10s, [](dannan::agree::Outcome outcome) {
@@ -434,14 +485,19 @@ int main(int argc, char** argv) {
       throw dannan::config::ConfigError(e.what());
     }
     mimir::command::Database& database = *made;
-    // A member that restarted without its acceptor state catches up before
-    // it votes (the restart rule); its view fills as it does.
-    if (!space->store().ready()) {
-      logger.info("waiting " + std::to_string(std::chrono::duration_cast<std::chrono::seconds>(mimir::cluster::recovery_wait).count()) +
-                  " seconds for every write under way at the restart to end, then asking the other nodes for every key they hold");
-      agreements->recover([&logger] {
+    // A node that started before has a view to fill. With its store whole it
+    // votes at once and reads every key it or its peers hold at a majority;
+    // without, it catches up before it votes (the restart rule), and its view
+    // fills as it does.
+    if (!fresh) {
+      if (whole)
+        logger.info("this node kept its acceptor state and votes at once: reading every key at a majority to fill its view");
+      else
+        logger.info("waiting " + std::to_string(std::chrono::duration_cast<std::chrono::seconds>(mimir::cluster::recovery_wait).count()) +
+                    " seconds for every write under way at the restart to end, then asking the other nodes for every key they hold");
+      agreements->recover([&logger, whole] {
         say("{\"event\":\"caught_up\"}");
-        logger.info("caught up with the cluster: this node's acceptors vote again");
+        logger.info(whole ? "this node's view is whole again" : "caught up with the cluster: this node's acceptors vote again");
       });
     }
     // PUBLISH and keyspace notifications reach every node's subscribers.
@@ -535,14 +591,17 @@ int main(int argc, char** argv) {
     // stops first, so no write in flight is proposed again; then the database
     // and its agreements, which hold the space by reference, then the space,
     // then the node. A store completion that runs after them reaches nothing
-    // of them (Dannan 0.10.0).
+    // of them (Dannan 0.10.0). The store goes with its last holder, the node,
+    // and its disk work is done before the node says it stopped.
     fanout.reset();
     node->stop();
     made.reset();
     database_settings = {};
     agreements.reset();
     space.reset();
+    store.reset();
     node.reset();
+    if (disk) disk->join();
     threads.join();
     say("{\"event\":\"stopped\"}");
     return 0;

@@ -157,6 +157,29 @@ class Cluster {
     if (!_nodes[i]->wait(std::chrono::steady_clock::now() + std::chrono::seconds(10))) throw std::runtime_error("node " + std::to_string(i) + " did not die");
   }
 
+  // Node `i`, stopped or killed, is started again on its own state, ports and
+  // id: back when it listens. wait_ready(i) says when it takes part again.
+  void restart(size_t i) { start(i); }
+
+  // Ready when a write through it commits: the cluster is founded and this
+  // node takes part.
+  void wait_ready(size_t i) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    std::string last;
+    while (std::chrono::steady_clock::now() < deadline) {
+      try {
+        Client client(_ports[i]);
+        const auto reply = client.command({"SET", "mimir-client:ready:" + std::to_string(i), "1"});
+        if (reply && reply->type == REDIS_REPLY_STATUS && text(reply.get()) == "OK") return;
+        last = reply ? text(reply.get()) : client.error();
+      } catch (const std::runtime_error& e) {
+        last = e.what();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    throw std::runtime_error("node " + std::to_string(i) + " never took a write: " + last + "\n" + log(i));
+  }
+
   // What node `i` wrote to its log, for a failure's message.
   std::string log(size_t i) const {
     std::ifstream in(log_path(i));
@@ -208,25 +231,6 @@ class Cluster {
       if (!line) throw std::runtime_error("node " + std::to_string(i) + " never listened: " + log(i));
       if (line->find("\"event\":\"listening\"") != std::string::npos) return;
     }
-  }
-
-  // Ready when a write through it commits: the cluster is founded and this
-  // node takes part.
-  void wait_ready(size_t i) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    std::string last;
-    while (std::chrono::steady_clock::now() < deadline) {
-      try {
-        Client client(_ports[i]);
-        const auto reply = client.command({"SET", "mimir-client:ready:" + std::to_string(i), "1"});
-        if (reply && reply->type == REDIS_REPLY_STATUS && text(reply.get()) == "OK") return;
-        last = reply ? text(reply.get()) : client.error();
-      } catch (const std::runtime_error& e) {
-        last = e.what();
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    }
-    throw std::runtime_error("node " + std::to_string(i) + " never took a write: " + last + "\n" + log(i));
   }
 
   dannan::test::TempDir _dir;
