@@ -8,7 +8,15 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-23. Version steps (tags, bumps, packages, staging,
+State at 2026-12-24, about 01:45Z. **Now running:** 6b's script on
+node-c (format, red, green, client, suite, differential, once), on
+the "custody" claim (two cores, cpus 1 and 3, until 02:25Z); release
+the claim the moment it ends, then read d16/S6b.log. Next in order:
+6b's commit and push; 6c's green run on its own claim; the admin
+step 0 red and green run (`sh /root/mimir-work/d16/adm/run.sh
+<cpus>`) on its own claim; the repin once, at Dannan 0.16.0's tag.
+Owed to Dagda: a real row for its keep-both table with the answer to
+its large-object draft 2. Version steps (tags, bumps, packages, staging,
 announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - **History rewritten 2026-12-14 (COMPLETED):** commit hashes in TODO and
@@ -194,7 +202,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   probe ran and "custody" was queued again at 00:12Z (`claim-board
   wait <node-c> --only --cores 2 ... --for 75m --name custody`,
   node-c by its board name); a session that finds no wait of its own
-  on the board queues one, and starts no second wait beside it. When it is granted: `ssh node-c sh
+  on the board queues one, and starts no second wait beside it.
+  **Granted 01:10Z on 2026-12-24; the script was started about
+  01:40Z on cpus 1 and 3** (the other two held by others' jobs),
+  writing d16/r6b/run.out and d16/S6b.log; nothing of it is read
+  yet. When it was to be granted: `ssh node-c sh
   /root/mimir-work/d16/r6b/run.sh <cpus>` in the background, release the
   claim when it ends, copy the formatted sources back (rsync the five
   files from d16/src), then commit. Expected: red fails 10 of the 12
@@ -1355,8 +1367,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   the unmended database.cpp; build16 a copy of the dev build):
   mount both over /t/src and /t/build16 in the container, beside
   d16 as /t. Do not sync database.* or server_commands.cpp there
-  before the red run. The probe has run; the custody wait was
-  queued again at 00:12Z (two cores, node-c only, 75 minutes).
+  before the red run. The probe has run; the custody claim was
+  granted at 01:10Z on 2026-12-24 and 6b's script runs on it. The
+  admin run takes its own two-core claim after 6b's runs end.
   Expected by the definition under the 3 us ticking clock
   of LatencyHistogramAsValkeysTracking: SET and INCR 6 us (the 8
   step: one tick accepting, one in the handler); an EXEC or EVAL
