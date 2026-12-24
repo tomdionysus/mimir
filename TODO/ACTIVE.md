@@ -18,15 +18,14 @@ processes. In order:
    command_server_test.cpp, uncommitted, and synced to node-c's
    d16/adm/src. **Seen red** on 2026-12-24: that one test failed on
    every missing counter, the 17 others passed; the core is released.
-   Next is the code, then `sh /root/mimir-work/d16/adm/test-mend.sh
-   <cpu>` for its green (one core on node-c, the only machine with
-   d16), then the full suite once. Then the
-   code: a run is counted where ran_locked is told; refusals ahead of
-   LatencyRun in execute_one are rejected_calls (an unknown command
-   only an error); a waiting command's error is known only when it is
-   answered, so failed_calls and errorstats need its reply where the
-   wait ends (forget_waiter, decided, decided_keys, read_strictly,
-   serve_ready). Then the order under "Next for step 0".
+   Valkey 8.1.1 was then probed for the cases the test leaves out (EXEC,
+   scripts, refusals, blocking, the error-name limit, the sections:
+   "The counters' probe" under step 0). No product code is written yet.
+   Next, in order: tests for the probed cases; see them red; the code;
+   `sh /root/mimir-work/d16/adm/test-mend.sh <cpu>` for the green (one
+   core on node-c, the only machine with d16; sync the changed files to
+   adm/src first); the full suite once; CHANGELOG; commit and push. Then
+   the order under "Next for step 0".
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
@@ -1107,9 +1106,46 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     output_bytes, total_reads_processed and writes_processed, the
     four acl_access_denied counters. CONFIG RESETSTAT counts itself
     after the reset.
-  **Next for step 0, in order:** (1) the counters' test
-  (Resume here 1) run red, then commandstats,
-  errorstats and the stats counters, fed from ran_locked; (2) the
+  **The counters' probe (2026-12-24, Valkey 8.1.1; the output is
+  build/admin/stats-probe.out):**
+  - Rejected, with no call: arity (`CONFIG GET` bare under
+    `config|get`, `CONFIG` bare under `config`), NOAUTH, NOPERM, OOM,
+    MULTI or WATCH inside MULTI. An unknown command or subcommand is an
+    error only. A queued command is counted when EXEC runs it.
+  - EXEC: a command failing inside is failed for itself, not for exec;
+    EXECABORT, and EXEC or DISCARD without MULTI, are failed calls.
+    MULTI, DISCARD, WATCH and UNWATCH each count a call.
+  - Scripts: an error from redis.call, or from redis.pcall and then
+    returned, is failed for the inner command and for eval, and counted
+    once in errorstats; one that pcall swallows is failed for the inner
+    command only. A wrong arity inside is rejected for the inner
+    command. A script's own error (error_reply, a raise, a compile
+    error, NOSCRIPT) is failed for eval, counted once.
+  - A blocking command counts one call when it ends (served or timed
+    out), none while parked or if its client is killed; served onto a
+    wrong type it is failed. A command CLIENT PAUSE held counts once.
+  - An error's name is its first word, ':' as '_'; past 128 names the
+    rest go to errorstat_ERRORSTATS_OVERFLOW, total_error_replies still
+    counting all.
+  - INFO alone and `default` show Errorstats, not Commandstats or
+    Latencystats; `all` and `everything` show all three, headers even
+    when empty. CONFIG RESETSTAT clears keyspace_hits and misses, not
+    the acl_access_denied counters.
+  - Not known: how a refusal in RESP2 subscribed mode counts (that case
+    of the probe failed to send).
+  **Where the code goes:** ran_locked is given the reply (a leading '-'
+  is a failure); refusals in execute_one and run_locked go to one
+  function for rejected calls, and the unknown-command and arity ones
+  come before the lock is taken, so they must take it; a waiting
+  command's reply is known in decided, decided_keys, read_strictly,
+  watch_strictly, serve_ready and cancel_wait; what a run inside an
+  agreement counts is held in Called, as its latency is, since the run
+  may be made again; scripting.cpp's call_command checks arity itself,
+  before run_locked, and its error table must carry that the error is
+  already counted; connection.cpp `info` treats `default` as
+  `everything`, which commandstats must not.
+  **Next for step 0, in order:** (1) commandstats, errorstats and the
+  stats counters (Resume here 1); (2) the
   table's mark for secret arguments, so `redacted` is driven from
   it; (3) the INFO and CLIENT LIST models; (4) COMMANDLOG
   large-request and large-reply on the CommandLog class, after
@@ -1470,6 +1506,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-24, the counters' nested, refused and blocking cases follow a
+  probe of Valkey 8.1.1.** Reason: tests come from Valkey's behaviour,
+  and its documentation does not say how these count.
 - **2026-12-24, after the slow log's full run failed five tests on
   wrong expectations, only CommandServer ran again, not the suite.**
   Reason: only that test file changed, and the other suites had passed
