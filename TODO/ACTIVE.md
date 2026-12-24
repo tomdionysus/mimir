@@ -280,8 +280,19 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   step-up is still asked; Verifier, Verdict and Principal
   unchanged), gated 2835 of 2835. Mimir writes no scope inclusion
   of its own (as planned); its admin routes name their scopes and
-  the kit lets `mimir:admin` through. The Codec chain call is
-  next, then the password sign-on.
+  the kit lets `mimir:admin` through. The Codec chain call landed
+  2026-12-24 on Dannan's develop, f2bcce7c (untagged; its gate 2846
+  of 2846): MemoryStore::Codec::chain(summary, length, delta)
+  answers the summary and length a delta leaves, or nothing; keep()'s
+  contract lets a store keep a delta beside its base on that answer;
+  MemoryStore still applies and counts a disagreement
+  (chain_faults()); a codec with chain and the default summary is
+  refused at construction. Dannan's hold stands: no durable store
+  keeps on chain alone until 0.17.0's batched round or the owner's
+  two-part argument, so nothing changes in 0.3.0 (it applies at every
+  keep). Mimir meets the constructor's new optional arguments at the
+  repin (Dannan's docs/guide/transactions.md, "A delta kept without
+  the value", and upgrading.md). The password sign-on is next.
   6c, the finding (2026-12-23, by reading; told to the coordinating
   session and to Dannan): swapping the store is not the whole of 6c. A
   node that restarts with its DurableStore whole is ready() at once, so
