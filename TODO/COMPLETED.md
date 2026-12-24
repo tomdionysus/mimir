@@ -2,6 +2,24 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-24: INFO counts commands and errors (admin step 0)
+
+feature/admin-api 9d37ef0. INFO gains commandstats, errorstats and
+latencystats, and its stats section total_commands_processed,
+total_error_replies and unexpected_error_replies, counted as Valkey 8.1.1
+counts them; CONFIG RESETSTAT clears them.
+
+- Seen red first: 11 failed, the 17 others passed.
+- First run of the code: 42 ran, 40 passed, 2 failed. A bare `CONFIG` was
+  not counted as refused (code mended); the percentile test ran on the
+  real clock (test moved to the stepped one).
+- Rerun of CommandServer, CommandStats and CommandBlocking: 42 of 42.
+- The whole suite, once, the BLMOVE mend below included: 568 passed, 0
+  failed, 35 skipped (Differential), 13 disabled.
+- Not run: the client tests, the differential gate, sanitizers.
+- Left, in ACTIVE: errors nested in a script's reply, protocol errors, and
+  the percentile setting (50, 99 and 99.9 until then).
+
 ## 2026-12-24: a waiting BLMOVE answers its destination's type error
 
 feature/admin-api 27d7062. A parked BLMOVE or BRPOPLPUSH whose source is
@@ -13,7 +31,8 @@ source is a list, which keeps its element.
 
 - Seen red by the counters' ABlockingCommandCountsWhenItEnds; its own test
   is CommandBlocking.AMoveOntoAnotherTypeEndsTheWaitWithItsError.
-- CommandBlocking once: 13 of 13. The whole suite runs with the counters.
+- CommandBlocking once: 13 of 13. The whole suite ran with the counters,
+  above.
 
 ## 2026-12-24: the slow log, and a command's own run time (admin step 0)
 

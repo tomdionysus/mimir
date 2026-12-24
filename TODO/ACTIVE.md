@@ -12,44 +12,31 @@ State at 2026-12-24. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
-1. Admin step 0, next part: INFO's commandstats, errorstats and stats
-   counters, in build/wt-admin (feature/admin-api, bc243d2 pushed). The
-   test, CommandServer.InfoCountsCommandsAsValkeys, is in
-   command_server_test.cpp, uncommitted, and synced to node-c's
-   d16/adm/src. **Seen red** on 2026-12-24: that one test failed on
-   every missing counter, the 17 others passed; the core is released.
-   Valkey 8.1.1 was then probed for the cases the test leaves out (EXEC,
-   scripts, refusals, blocking, the error-name limit, the sections:
-   "The counters' probe" under step 0). Those cases are ten tests in
-   command_stats_test.cpp (uncommitted, in the tests' CMake list), **seen
-   red** on 2026-12-24 with the first: 11 failed, the 17 others passed;
-   the core is released. **The code is
-   written and builds** (feature/admin-api's worktree, uncommitted;
-   CHANGELOG has its entry). Its first run on 2026-12-24: 42 ran, 40
-   passed, 2 failed. A bare `CONFIG` was not counted as refused (mended in
-   refused_locked), and the percentile test ran on the real clock (moved
-   to CommandServer.InfoLatencyPercentiles). Next, in order:
-   a. The rerun of `CommandServer.*:CommandStats.*:CommandBlocking.*`,
-      then the full suite once, is running on node-c on a one-core claim:
-      logs Sadm-stats-three.log and Sadm-stats.log in d16. If green: pull
-      the formatted files back, commit, push, tell the coordinating
-      session (the BLMOVE mend, 27d7062, with it).
-   b. On the same claim, the second Valkey 8.1.1 probe,
-      build/admin/stats-probe2.sh (run with bash in a debian:trixie
-      container): a script's noscript, read-only and ACL refusals
-      (written as rejected calls of the inner command), an error nested
-      in a script's returned array and protocol errors (not counted now),
-      subscribed mode in RESP2 (written as rejected), hits and misses,
-      latency-tracking-info-percentiles, COMMANDLOG's bounds, and
-      metatables on what a script returns. Then release the core.
-   c. A script's returned table is read with lua_getfield outside any
+1. Admin step 0, in build/wt-admin (feature/admin-api, 9d37ef0 pushed).
+   INFO's command and error counters are done (COMPLETED). The second
+   Valkey 8.1.1 probe has run (build/admin/stats-probe2.out). Next, in
+   order, each with its test first:
+   a. A script's returned table is read with lua_getfield outside any
       protected call (write_reply in scripting.cpp), so a metatable whose
       `__index` raises may end the whole node. Read from the code, not
-      yet reproduced; older than the counters. Test first, from the
-      probe's answers, then raw reads, in its own commit.
-   d. The percentile setting with its test; then keyspace_hits and
-      misses, expired_keys and the acl_access_denied counters; then the
-      order under "Next for step 0".
+      yet reproduced; older than the counters. Valkey reads such tables
+      raw: a raising or answering `__index` is never called, `{err=...}`
+      behind one is an empty array, and the server lives. Valkey itself
+      ends on `error(setmetatable({}, {__index=function() error('x')
+      end}))`; Mimir must not. Its own commit.
+   b. Two counts that differ from Valkey's: each error nested in a
+      script's returned array counts, by name, in total_error_replies and
+      in the script command's failed_calls (one EVAL with two is calls=1,
+      failed_calls=2); a protocol error counts as errorstat_ERR and in
+      total_error_replies, and as no command. The probe confirms the rest
+      as written: noscript, read-only and ACL refusals inside a script,
+      and a refusal in RESP2 subscribed mode, are rejected calls.
+   c. latency-tracking-info-percentiles: 0 to 100, in the order given,
+      repeats kept, up to six decimals shown, empty allowed; the two
+      error texts are in the probe's output.
+   d. keyspace_hits and misses, expired_keys and the acl_access_denied
+      counters (CONFIG RESETSTAT clears the first three, not the last);
+      then the order under "Next for step 0".
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0, behind keep-both; Dagda says when). Until then it
