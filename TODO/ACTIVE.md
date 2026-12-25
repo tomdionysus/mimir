@@ -32,10 +32,12 @@ build/prof/window-queue.sh.
   coordinating session, 2026-12-25; the maintainer chose it: three build
   servers, nothing live, nothing tagged). Lugh's verifier is wired into
   feature/admin-api as an optional part, tests first, against Dannan
-  c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. Its tests
-  and build option are written in that worktree, uncommitted and not yet
-  built; the settings' reading and the root's wiring come next, then red,
-  green, the suite once, the docs, and the report. The prefix exists (another project's, on node-b, holding
+  c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. The
+  code, 11 tests and the docs are written in that worktree, uncommitted and
+  never compiled. When the run above has ended, build/native/trial-run.sh
+  (untracked) queues for two cores and runs the red tree, then the green one
+  with both suites once, with Lugh and without; then commit, push, and report
+  to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
   exactly those three): it is copied, never changed, and no prefix is built
   here. Its shape is under Decisions. The build takes cores only where they are free, because the run comes
   first and keeps this project's one place in the queue.
