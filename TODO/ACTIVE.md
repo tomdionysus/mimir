@@ -105,7 +105,8 @@ run waits for it.
     takes one off when reading, for every service. A name that is not UTF-8
     stays ours. Any text we made for it could also be another key's name, so
     it gets a path of its own shape, not a mark inside the name (proposed:
-    keys/<db>/name/<name> and keys/<db>/bytes/<its bytes in base64url>), with
+    keys/<db>/bytes/<its bytes in base64url>, one segment longer than
+    keys/<db>/<name>, whose own "/" is encoded, so the two cannot meet), with
     a test for each;
   - the fixed "/admin/": admin/vite.config.ts (the build's base and the
     manifest's entry) and screens_prefix in mimir/admin/screens.h, which
@@ -114,12 +115,9 @@ run waits for it.
     apiBase and to the router's base; allowed, since the library's check flags
     only addresses the browser itself sees;
   - an opened key, setting and user is held in the page's state, so it has no
-    address, a refresh loses it and nothing can link to it. Proposed real
-    paths: keys/<db>/<name>, config/<name>, acl/users/<name>. A key's name is
-    any bytes and is data, so its address needs an encoding, and it would be
-    kept in the browser's history and the front door's log. The coordinating
-    session is asking the maintainer; until the answer the key screen is
-    planned both ways;
+    address, a refresh loses it and nothing can link to it. The paths:
+    keys/<db>/<name> (the maintainer's answer, Decisions), config/<name>,
+    acl/users/<name>, each built with the library's helper;
   - the key search's terms are lost on a refresh: they go in the query of the
     list's own path (a filter, not a route; the coordinating session allows
     it);
@@ -1701,6 +1699,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, the maintainer, on key names in the admin's addresses: "Yes,
+  encoded"** (the question tool, through the coordinating session). An opened
+  key is at keys/<db>/<name>, encoded by the library's path helper. The
+  names are then kept in the browser's history and the front door's log,
+  which was put to the coordinating session with the question.
 - **2026-12-25, the maintainer, on admin routing and theme** (through the
   coordinating session): "Routing for admin interfaces: Proper grown up
   RESTful paths, no amateur-hour hash or query routing, real paths, path base
