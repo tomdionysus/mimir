@@ -11,8 +11,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. No cores are held; the trial's build is in the build servers'
-queue, and the three-node run is not queued.
+processes. No cores are held and nothing is queued: the trial's build waits
+for the coordinating session's word, and the three-node run for that build.
 
 **What happens next, in order**
 - **In hand, first: the admin console's trial** (asked for by the
@@ -22,8 +22,10 @@ queue, and the three-node run is not queued.
   against Dannan c5f15a453, Dagda's trial build (017b76403, this trial only,
   never a pin) and Lugh's client at d71d9ad. The code, 11 tests and the docs
   are in build/wt-admin, uncommitted and never compiled.
-  build/native/trial-run.sh (untracked) is queued for two cores on node-a,
-  node-b or node-c: it builds the red tree and runs the new tests, then the
+  Not queued: another project's build is the only one the first showing waits
+  for, so this one's wait was cancelled on 2026-12-25 and is made again when
+  the coordinating session says. build/native/trial-run.sh (untracked) then
+  waits for two cores on node-a, node-b or node-c, builds the red tree and runs the new tests, then the
   green one with both suites once, with Lugh and without; its output names
   are red and green under trial on the machine it was given. Then:
   - commit with the red evidence, push, report to the console's and the
