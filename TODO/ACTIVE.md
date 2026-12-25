@@ -33,8 +33,9 @@ for it.
   piece asked for (the header comparison missed it). Both calls ask for the
   whole value, in both trees; not compiled yet. No test has run.
   Queued: build/native/trial-run.sh (untracked) waits for two cores on node-a
-  (down since 21:19Z), node-b or node-c, and gives them back however it ends. It builds the
-  red tree and runs the new tests, then the green one with both suites once,
+  (down since 21:19Z), node-b or node-c, and gives them back however it ends. It compiles
+  the green tree first (the coordinating session's wish), builds the red tree
+  and runs the new tests, then the green one with both suites once,
   with Lugh and without; its output names are red and green under trial on
   that machine. Then:
   - decide where the three mends are committed: they do not compile at
