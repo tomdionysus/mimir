@@ -98,10 +98,14 @@ processes. In order:
       first cut, only `persistence` is left.
       **In hand**, in order:
       1. The built plugin served by a real node, as a Chromium test beside
-         admin/test/admin.test.ts, not begun. As read:
+         admin/test/admin.test.ts: admin/test/node.test.ts is written and
+         uncommitted on feature/admin-api (stand.ts's startConsole with it);
+         its first run on node-d is in hand. Each of its four cases is then
+         to be seen red once, by a breakage kept out of the branch. How it
+         stands up:
          - The console's page must be listening before the node starts, since
-           `admin.cors_origins` names its origin; stand.ts's CONSOLE_PAGE takes
-           any node's origin.
+           `admin.cors_origins` names its origin; stand.ts's startConsole
+           takes any node's origin.
          - The node: `--listen 127.0.0.1 --port 0`, `admin.listen.port: 0`,
            `admin.plugin` the built admin/build/plugin, an ECDSA P-256 pair and
            `tls.relaxations.mimir.admin.classical_certificate.refuse: false`;
@@ -112,8 +116,9 @@ processes. In order:
          - The node's binary is named by the environment, and without one the
            test is skipped and says so. On node-d one is built in
            /root/mimir-work/native/build; build the plugin afresh beside it.
-         - Worth asking of it: the overview, a live reading over the stream, a
-           key found and opened, and a change made with its If-Match.
+         - Its cases: the readings follow a client coming and going; one key
+           found among 3,000 and opened; a setting changed and then seen by a
+           client; no change offered that the scopes do not allow.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
