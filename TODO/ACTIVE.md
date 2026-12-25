@@ -116,18 +116,16 @@ processes. In order:
      idle node whole, and is no option. It holds the one keyspace lock, so a
      larger step costs callers directly. **In hand: its first test, the
      redesign's first red** (the coordinating session, 2026-12-25), on
-     feature/durable-store: written, not committed, waiting for two cores to
-     be built and seen red once. Its shape (Decisions): a client
-     test in mimir/test/client (new node_expiry_test.cpp, named in its
-     CMakeLists), on Cluster(1) from cluster.h. Fill 40,000 keys over
-     64 connections, all expiring at one later moment (PXAT); check by DBSIZE that
-     they are there before it; then 64 callers write 640 keys a second, each
-     living one second, while DBSIZE is sampled. The backlog must be gone in
-     10 s. Today's step removes at most 2,000 a second a database, so at most
-     20,000 can go. Not known until it runs: whether one node takes
-     the 40,000 writes from 64 connections inside the 60 s before they end; the
-     test says so by name if not, and the fill is then changed, not the bound. Seen red once, it
-     is committed DISABLED_ with its reason, enabled by the redesign's commit.
+     feature/durable-store: written, not committed, queued for two cores, not
+     yet built. The node program's timer loop is now a component,
+     mimir/command/expiry.h, given its executor and time by the root, with no
+     change of behaviour (100 ms, 200 keys a database). On stepped time:
+     40,000 keys end at one moment, 64 callers write each step, and after 100
+     steps of 100 ms at most 4,000 of the backlog may be left. By reading,
+     today's turn leaves 20,000 or more. Three tests beside it: a turn each
+     period, no turn once stopped, and a real node removing an expired key.
+     Then two commits: the component with those three, and the drain test
+     DISABLED_, which the redesign's commit enables (14 disabled then).
    - **Catch-up's class**: it runs as control, ahead of callers, with no share
      and no option. Mimir asks for names as control (agreements.cpp,
      gather_names); Dannan sends every agreement call as control (its node.cpp),
@@ -1582,12 +1580,15 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
-- 2026-12-25 (this session): the test that expiry drains under load drives a
-  real node over a socket, not Database::expire_step. Why: the 200 keys and the
-  100 ms live in the node program, the share's interface waits for Dannan's
-  (g5), and a test of today's call would have to be rewritten by the change it
-  is there to judge. It runs on the real clock, so its bound is set wide of
-  what today's step can do, and it asserts the count left, not a rate.
+- 2026-12-25 (the coordinating session's objection, then its agreement): the
+  test that expiry drains under load runs on stepped time, over the expiry
+  component and the in-process agreement fake, not on a real node over a
+  socket as first planned. Why: over a socket it is a race against the wall
+  clock on a shared machine, and the node program makes its own clock, with no
+  way in for a test added to what ships. The bound is Valkey 8.1's documented
+  one (its slow cycle tolerates no more than 10% of the expired keys in
+  memory); Valkey gives no time for it, so the 100 steps are ours. Only the
+  backlog is counted, by name, never the callers' own keys.
 - 2026-12-25 (the coordinating session): catch-up without a kept store is
   mended now, before the write-path redesign, by batches of at most 256.
   Repair of damaged records takes the same batches in the same change. Expiry's
