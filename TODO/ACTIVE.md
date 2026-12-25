@@ -20,7 +20,7 @@ queue, and the three-node run is not queued.
   after Dannan and Dagda: three build servers, nothing live, nothing tagged).
   Lugh's verifier is wired into feature/admin-api as an optional part,
   against Dannan c5f15a453, Dagda's trial build (017b76403, this trial only,
-  never a pin) and Lugh's client at d71d9ad. The code, 10 tests and the docs
+  never a pin) and Lugh's client at d71d9ad. The code, 11 tests and the docs
   are in build/wt-admin, uncommitted and never compiled.
   build/native/trial-run.sh (untracked) is queued for two cores on node-a,
   node-b or node-c: it builds the red tree and runs the new tests, then the
@@ -54,6 +54,11 @@ queue, and the three-node run is not queued.
   the records of ended keys while a replica is away (recommended: no cap by
   default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
   The coordinating session may want the last one asked sooner.
+- **To check: MIGRATE and TLS** (found by reading, 2026-12-25). MIGRATE
+  connects in plaintext only, so it cannot reach a target that listens on TLS
+  alone. Read Valkey 8's rule for when its MIGRATE uses TLS; if it can and
+  Mimir cannot, it is a gap to close, with the CAs named (Dannan refuses an
+  outgoing TLS connection that names none).
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
