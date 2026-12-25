@@ -2,6 +2,19 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the built screens tested on a real node (feature/admin-api)
+
+- admin/test/node.test.ts: five cases in Chromium against the mimir-node that
+  MIMIR_NODE names, skipped without it. 30 of 30 plugin tests passed on node-d
+  (25 before), typecheck and build clean.
+- Two runs before that had 28 of 29: the settings case's locator could match no
+  row, then it did not allow for step-up. The node was right both times.
+- By default a token from the settings changes no setting: the node answers
+  `step_up_required` and the console is asked. With `admin.step_up.acr: []` the
+  change is made and a client sees it. Both are cases; the README says so.
+- Each case seen red once by its own breakage, not kept (the commit's message
+  has them).
+
 ## 2026-12-25: the Keys screen looks past empty pages (feature/admin-api, after 48bf1d1)
 
 - At most 50 pages a click, 20 ms apart, stopping at the first with a key.
