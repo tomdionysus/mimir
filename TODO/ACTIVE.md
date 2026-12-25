@@ -38,7 +38,11 @@ build/prof/window-queue.sh.
   post-quantum route to the trial's issuer (ML-DSA-65, ML-KEM, TLS 1.3, the
   same issuer name) and the CA file for admin.lugh.ca, on node-a to node-c
   only, so Mimir takes Lugh's tokens in the trial; admin.step_up stays at its
-  default. When the run above has ended, build/native/trial-run.sh
+  default. The trial's node runs on node-a with test data only, its
+  admin listener on loopback 18475 over HTTPS behind the console's proxy, with
+  a certificate from the trial's CA (paths to come from the console's
+  session, which wants the commit, the binary's path and sha256, its
+  libraries and the start command when it is green). When the run above has ended, build/native/trial-run.sh
   (untracked) queues for two cores and runs the red tree, then the green one
   with both suites once, with Lugh and without; then commit, push, and report
   to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
