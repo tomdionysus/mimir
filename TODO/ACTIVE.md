@@ -61,53 +61,29 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, 346f251 pushed).
-   INFO's command and error counters, the percentile setting and the
-   script table mend are done (COMPLETED; the whole suite ran with them).
-   In order, each with its test first:
-   a. The INFO and CLIENT INFO models are done (17c1ebf, COMPLETED); their
-      JSON is rendered with the admin `info` route, its first consumer, by
-      Dannan's json. The native build passed, so builds no longer need the
-      mimir-dev image: build/native/any-green.sh is the pattern (two cores on
-      any server; /root/mimir-work/native there is warm on node-d).
-      COMMANDLOG's large-request and large-reply are done too (3775e4d,
-      COMPLETED).
-      So is CLIENT REPLY SKIP over a held command and MIGRATE (6f5786a,
-      COMPLETED). Step 0 has only b left.
-   b. **In hand: the plugin in admin/** for the console, with its manifest
-      (build/designs/admin-api.md, untracked). The listener and every route
-      of the first cut but `persistence` have landed on the branch
-      (COMPLETED, 2026-12-25), against Dannan's develop in a private prefix;
-      the branch is merged only after Dannan 0.16.0's tag.
-      What waits for the repin (item 3), since Dannan's agreement code changed
-      much between the two commits and the repin is made once: the password
-      sign-on (PasswordSignOn, UserStore, FirstOf, `dannan-admin user`; on
-      develop from ae377fd7), the hiding of `admin.users` with it, and the
-      stream's bounds that came after the pin.
-      The pinned kit is read, and what the code needs from it is in
-      build/designs/admin-api.md, "The pinned kit, as read".
-      The package's part is committed (346f251) and its check,
-      `tools/ci.sh package`, has not run: it needs a throwaway container and
-      Dannan 0.16.0's package. The certificate's recipe alone was run by hand.
-      Owed once on the whole branch before its merge: the client tests
-      whole, the differential gate and sanitizers.
-      The plugin is committed (b1c72fa). The node serves it (9d1a76b,
-      COMPLETED).
-      The key browser and its screen are committed (3db6094, COMPLETED). Of the
-      first cut, only `persistence` is left.
-      The built screens are tested on a real node (COMPLETED). Nothing more of
-      the plugin can be done before the repin.
-      Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
-      coordinating session says when a client-only prefix of it exists.
-      Known at this pin: with no plugin the manifest is answered `200 {}`,
-      where the kit's document says `404 not_found`. Dannan's develop already
-      answers 404 (Dannan, 2026-12-25), so the repin brings it.
-      `persistence` waits for feature/durable-store: custody, the store's kind
-      and recovery's progress exist only there.
-   c. Landed 2026-12-24 (COMPLETED): the negotiated group in INFO, the admin
-      settings and the info route.
-   d. Landed 2026-12-24: libhiredis-dev 1.2.0-6+b3 is on all four build
-      servers, and the coordinating session has the version.
+1. **The admin API and its plugin** (feature/admin-api, build/wt-admin; the
+   design is build/designs/admin-api.md, untracked). Step 0, the listener,
+   every route of the first cut but `persistence`, the key browser and the
+   built screens on a real node have landed on the branch (COMPLETED),
+   against Dannan's develop in a private prefix. Nothing more of it can be
+   done before the repin. The branch is merged only after Dannan 0.16.0's tag.
+   Left, and what each waits for:
+   - The repin (item 3): the password sign-on (PasswordSignOn, UserStore,
+     FirstOf, `dannan-admin user`; on Dannan's develop from ae377fd7), the
+     hiding of `admin.users` with it, the stream's bounds that came after the
+     pin, and `404 not_found` for a manifest with no plugin (`200 {}` now).
+   - feature/durable-store's merge: `persistence`, since custody, the store's
+     kind and recovery's progress exist only there.
+   - Dannan 0.16.0's package and a throwaway container: `tools/ci.sh package`,
+     which has not run (the package's part is 346f251; the certificate's
+     recipe alone was run by hand).
+   - The branch being whole: the client tests, the differential gate and
+     sanitizers, once each before the merge.
+   - Lugh's release on Dannan 0.16.0: its verifier. The coordinating session
+     says when a client-only prefix of it exists.
+   Builds are native: build/native/any-green.sh is the pattern.
+   **In hand:** Valkey's SET rate at 1 to 16 MiB, owed to Dagda
+   (build/native/valkey-large-run.sh, into valkey-large.out).
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it

@@ -119,6 +119,8 @@ The record, newest first. Each entry says what landed, with its gate counts.
 
 ## 2026-12-24: INFO's TLS groups, the admin settings, the info route (feature/admin-api e4df010, 26f2cb0, f15a24d)
 
+- libhiredis-dev 1.2.0-6+b3 and valkey-server 8.1.1 are on all four build
+  servers, for the real-client and differential gates.
 - `INFO clients` has `mimir_tls_groups`, the open TLS connections by key
   exchange group.
 - The admin API's settings are read and checked; `GET /api/v1/info` answers
