@@ -11,8 +11,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. The trial's second build is running on node-b, and the three-node
-run waits for it.
+processes. The trial's third build is queued, and the three-node run waits
+for it.
 
 **What happens next, in order**
 - **In hand, first: the admin console's trial** (asked for by the
@@ -27,16 +27,17 @@ run waits for it.
   comes from the name. Both of ours are now "mimir/commit_notice" and
   "mimir/shard_names", in the red tree and the green. A comparison of the
   pinned Dannan's headers with the trial's found one more: an Agreement's
-  call function takes a net::Progress, now given in cluster_store_test.cpp
-  (that file is not in the script's format list: format it on a build server
-  before the commit). Neither mend is compiled yet. The build now shows every
-  error, not the first alone.
-  Running since 2026-12-25 on node-b: build/native/trial-run.sh (untracked)
-  holds two cores there and gives them back however it ends. It builds the
+  call function takes a net::Progress, now given in cluster_store_test.cpp.
+  The second build (2026-12-25, node-b) compiled both mends and all the rest
+  but that same test: a store's value() now takes the offset and length of the
+  piece asked for (the header comparison missed it). Both calls ask for the
+  whole value, in both trees; not compiled yet. No test has run.
+  Queued: build/native/trial-run.sh (untracked) waits for two cores on node-a
+  (down since 21:19Z), node-b or node-c, and gives them back however it ends. It builds the
   red tree and runs the new tests, then the green one with both suites once,
   with Lugh and without; its output names are red and green under trial on
   that machine. Then:
-  - decide where the two mends are committed: they do not compile at
+  - decide where the three mends are committed: they do not compile at
     this branch's pin (Dannan efd28c4f), and the trial's Dagda is never a pin.
     Proposed: a branch of its own off feature/admin-api, merged back at the
     0.16.0 repin;
