@@ -34,10 +34,11 @@ build/prof/window-queue.sh.
   feature/admin-api as an optional part, tests first, against Dannan
   c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. The
   code, 10 tests and the docs are written in that worktree, uncommitted and
-  never compiled. The trial's issuer has a public CA's ECDSA
-  certificate, which the node refuses: unless the console's session finds a
-  post-quantum route to the same issuer name (the coordinating session is
-  asking), Mimir joins the trial on its configured tokens only. When the run above has ended, build/native/trial-run.sh
+  never compiled. The console's session gives services a
+  post-quantum route to the trial's issuer (ML-DSA-65, ML-KEM, TLS 1.3, the
+  same issuer name) and the CA file for admin.lugh.ca, on node-a to node-c
+  only, so Mimir takes Lugh's tokens in the trial; admin.step_up stays at its
+  default. When the run above has ended, build/native/trial-run.sh
   (untracked) queues for two cores and runs the red tree, then the green one
   with both suites once, with Lugh and without; then commit, push, and report
   to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
