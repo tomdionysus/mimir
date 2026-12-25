@@ -58,9 +58,7 @@ queue, and the three-node run is not queued.
   gaps under capability parity; accepted, see Decisions). The plan is
   build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
   MIGRATE uses TLS, whether it checks the target's name, and what it does with
-  port 0 and no TLS port. Then the tests, red first, then the code. Waiting on
-  the maintainer, through the coordinating session, and holding nothing up:
-  whether a target may have a classical certificate or group.
+  port 0 and no TLS port. Then the tests, red first, then the code.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -1633,6 +1631,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, the maintainer, on MIGRATE to a classical target: "Two named
+  relaxations (Recommended)"** (the question tool, through the coordinating
+  session). One setting for a classical certificate and one for a classical
+  group, mimir.migrate.classical_certificate and
+  mimir.migrate.classical_groups, each refused by default and WARNed when
+  used; both tested on and off. RSA stays refused either way.
 - **2026-12-25, MIGRATE over TLS** (the coordinating session). `tls.migrate`,
   off by default, never falls back to plaintext; its CAs are named in `tls.ca`
   and the node refuses to start without them. RSA targets are refused with no
