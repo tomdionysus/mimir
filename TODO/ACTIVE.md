@@ -98,19 +98,14 @@ processes. In order:
       left undecided then kept the server from stopping. The mend is in
       346f251; AdminBed::advance_held and the two tests that force it are
       uncommitted in build/wt-admin until that run passes.
-      The plugin's first cut is written in build/wt-admin/admin (uncommitted,
-      not yet compiled): overview with the live readings, Info, Clients, Slow
-      log, Config, ACL with the refusals, and Dannan's screens; its model is
-      the DNS backend's (../manannan/admin), with a stand-in shaped as
-      Mimir's own routes. Next: npm install for the lock, typecheck, build and
-      tests on a build server (build/native/plugin-run.sh, queued; it brings
-      package-lock.json back into build/native/plugin-src/admin). Then the
-      node serves it: admin.plugin in mimir/admin/settings, a new
-      mimir/admin/screens (the manifest checked, the files through Dannan's
-      StaticSite), both handed to the Listener by the root; tests in
-      admin_screens_test, admin_settings_test and client/admin_test. Then the
-      install rule and package, tools/ci.sh, and the README, manual page,
-      packaging.md and CHANGELOG.
+      The plugin is committed (b1c72fa). The node's side is written in
+      build/wt-admin, uncommitted: admin.plugin, mimir/admin/screens, the
+      Listener and the root; the install rule (MIMIR_ADMIN_SCREENS),
+      debian/rules and copyright (React and React Router are in the module),
+      tools/ci.sh's admin-build and admin steps, and the docs. Its build, the
+      whole suite and the real node's admin tests are queued
+      (build/native/screens-run.sh, from the snapshot screens-src; the
+      formatted files come back there). Then: commit it.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,

@@ -2,6 +2,17 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the Tir Admin plugin's first cut (feature/admin-api b1c72fa)
+
+- admin/: the overview with the live readings, Info, Clients, Slow log,
+  Config, the Redis users and refusals, and Dannan's screens, on the shared
+  screen library. Built to one module of 491 kB (128 kB compressed) and its
+  manifest.
+- Typechecked and built, 21 tests passed, 0 failed, once, in Chromium. The
+  tests and the screens were written together and the tests were not seen
+  failing first; they drive a stand-in for the node, not a node. No node has
+  served it yet.
+
 ## 2026-12-25: the admin API served (feature/admin-api 5964785, 244fb85, 4670c0a, 346f251)
 
 - The listener in the root, on `admin.listen.port`; the lists `keyspace`,
