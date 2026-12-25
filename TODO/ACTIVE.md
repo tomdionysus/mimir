@@ -61,7 +61,7 @@ processes. In order:
    be opened by 0.2.x, so the way back is 0.2.1 from the same export, without
    what was written since. From 0.3.0 on, nodes are added by joining. The
    CHANGELOG says so; the steps are written with the release.
-1. Admin step 0, in build/wt-admin (feature/admin-api, f15a24d pushed).
+1. Admin step 0, in build/wt-admin (feature/admin-api, 346f251 pushed).
    INFO's command and error counters, the percentile setting and the
    script table mend are done (COMPLETED; the whole suite ran with them).
    In order, each with its test first:
@@ -73,16 +73,12 @@ processes. In order:
       COMMANDLOG's large-request and large-reply are done too (3775e4d,
       COMPLETED).
       So is CLIENT REPLY SKIP over a held command and MIGRATE (6f5786a,
-      COMPLETED). Step 0 has only b left, which waits for the listener.
-   b. **In hand: the admin listener** (build/designs/admin-api.md, "The
-      listener" and "Tests"; untracked), on this branch, against Dannan's
-      develop in a private prefix; merged only after its 0.16.0's tag.
-      It is written against the present pin
-      (efd28c4f), whose kit has the Api, the token verifier and the HTTPS
-      server; no prefix is moved for it. Order, tests red first: the
-      `admin.*` settings; the listener with its two certificate pairs and the
-      kit's own routes; then `info`, `persistence`, `keyspace`, `clients` and
-      `slowlog`; then `config` and `acl`; then `events`.
+      COMPLETED). Step 0 has only b left.
+   b. **In hand: the plugin in admin/** for the console, with its manifest
+      (build/designs/admin-api.md, untracked). The listener and every route
+      of the first cut but `persistence` have landed on the branch
+      (COMPLETED, 2026-12-25), against Dannan's develop in a private prefix;
+      the branch is merged only after Dannan 0.16.0's tag.
       What waits for the repin (item 3), since Dannan's agreement code changed
       much between the two commits and the repin is made once: the password
       sign-on (PasswordSignOn, UserStore, FirstOf, `dannan-admin user`; on
@@ -90,47 +86,11 @@ processes. In order:
       stream's bounds that came after the pin.
       The pinned kit is read, and what the code needs from it is in
       build/designs/admin-api.md, "The pinned kit, as read".
-      The settings and `GET /api/v1/info` have landed (c). Written in
-      build/wt-admin, uncommitted, five commits in this order:
-      1. The listener in the root: mimir/admin/listener (the kit's fixed
-         routes, Dannan's and `info` on one HTTP server), its wiring in
-         tools/mimir_node.cpp, admin_listener_test.cpp (2), client/admin_test.cpp
-         (9, by the real binary), client/tls_client.h.
-      2. The lists `keyspace`, `clients`, `config` and `slowlog`:
-         mimir/admin/node_lists and values, admin_lists_test.cpp (8).
-      3. Reading `acl/users`, one user and `acl/log`: mimir/admin/acl_routes,
-         admin_acl_test.cpp (5).
-      4. The changes: the internal session, mimir/admin/changes (one class, in
-         place of the internal_client the design names), PUT and DELETE of a
-         user (admin_changes_test.cpp, 11), PATCH config, client kill and the
-         two log resets (mimir/admin/node_changes, admin_node_changes_test.cpp,
-         8, on fixtures/changes_bed.h).
-      5. The event stream, as Decisions says: mimir/admin/events, its two
-         settings, admin_events_test.cpp (6).
-      One run proves the five, so the suite is built and run once:
-      build/native/admin-run.sh, red (admin-red: the routes, the root's
-      wiring, the stream settings and the two later-change checks taken out)
-      and then green (admin-green). It compiles in
-      both. In the second run green's client tests passed (18 of 18), then
-      the suite hung in
-      AdminChanges.TheLogSaysHowAChangeEndedAfterTheDeadlineAnswered with
-      nothing failed before it, and red stopped at a crash. Both by reading
-      were the tests' own: that one advanced 31 s, where the kit ends the
-      connection a second after the 30 s deadline, so its answer raced the
-      connection's end and an undecided change then held the teardown for
-      ever; and `back()` of an empty audit. Mended in the worktree and both
-      snapshots (30 s; the bed decides what is left when it goes and joins
-      its thread; waits bounded; the job under `timeout`). The third run is
-      in line for two cores on any server; it proves or refutes the cause.
-      When both are as meant, commit from admin-green through the index
-      (`git --work-tree=<snapshot> add`), one commit a part; listen-e and
-      listen-green show the earlier states.
-      A sixth part, the package, is written in the worktree and not in the
-      snapshots, for its own commit after the five: the postinst's
-      self-signed P-256 pair, the listener on at 127.0.0.1:6381 in the
-      packaged settings, `openssl` a dependency, and checks in
-      `tools/ci.sh package`. That step has not run: it needs a throwaway
-      container and Dannan 0.16.0's package.
+      The package's part is committed (346f251) and its check,
+      `tools/ci.sh package`, has not run: it needs a throwaway container and
+      Dannan 0.16.0's package. The certificate's recipe alone was run by hand.
+      Owed once on the whole branch: the client tests whole, the
+      differential gate and sanitizers.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
       `persistence` waits for feature/durable-store: custody, the store's kind

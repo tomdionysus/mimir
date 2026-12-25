@@ -2,6 +2,32 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the admin API served (feature/admin-api 5964785, 244fb85, 4670c0a, 346f251)
+
+- The listener in the root, on `admin.listen.port`; the lists `keyspace`,
+  `clients`, `config`, `slowlog`, `acl/users` and `acl/log`; the changes (PUT
+  and DELETE of a user, PATCH of a setting, client kill, two log resets); the
+  event stream. `persistence` waits for feature/durable-store.
+- Red, with the routes, the wiring, the stream settings and the two
+  later-change checks taken out: 39 of 41 new suite tests and 8 of 9 client
+  tests failed as meant. The other three assert that something is absent, so
+  they pass without the code. Green, once: the suite 699 ran, 664 passed, 0 failed,
+  35 skipped (the differential tests); the admin and TLS client tests 18 of
+  18. The other client tests were not run.
+- Two earlier runs did not finish: one did not compile, and in the next a
+  test hung and another crashed. Both were the tests' faults: one advanced
+  the clock to the second at which the server also closes the connection, so
+  the answer raced the close; one read the last line of an empty log. Mended,
+  the same tests passed.
+- Committed in four, not the five planned: the reads are one commit, and the
+  changes and the event stream another, as the saved states divide them. Only
+  the last of the first three (4670c0a) is the code that was built and tested.
+- The package (346f251): the listener on at loopback, a self-signed P-256
+  pair made once by the postinst, `openssl` a dependency. The certificate's
+  recipe was run by hand on a build server and verified; the package has not
+  been built or installed.
+- Not run: the differential gate, sanitizers (owed once on the whole branch).
+
 ## 2026-12-24: INFO's TLS groups, the admin settings, the info route (feature/admin-api e4df010, 26f2cb0, f15a24d)
 
 - `INFO clients` has `mimir_tls_groups`, the open TLS connections by key
