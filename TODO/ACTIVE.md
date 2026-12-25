@@ -103,9 +103,14 @@ processes. In order:
       log, Config, ACL with the refusals, and Dannan's screens; its model is
       the DNS backend's (../manannan/admin), with a stand-in shaped as
       Mimir's own routes. Next: npm install for the lock, typecheck, build and
-      tests on a build server (build/native/plugin-run.sh); then the node
-      serves the module and its manifest, the package carries them, and
-      tools/ci.sh and the docs say so.
+      tests on a build server (build/native/plugin-run.sh, queued; it brings
+      package-lock.json back into build/native/plugin-src/admin). Then the
+      node serves it: admin.plugin in mimir/admin/settings, a new
+      mimir/admin/screens (the manifest checked, the files through Dannan's
+      StaticSite), both handed to the Listener by the root; tests in
+      admin_screens_test, admin_settings_test and client/admin_test. Then the
+      install rule and package, tools/ci.sh, and the README, manual page,
+      packaging.md and CHANGELOG.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
@@ -1547,6 +1552,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25: the admin screens are read from a directory, `admin.plugin`,
+  /usr/share/mimir/admin by default, and served by the kit's Common at
+  /admin/. When the default holds no manifest the node says so once and serves
+  the API alone, because a source build has no screens; a directory the
+  operator named, or a manifest that is not of contract 1 or whose module is
+  missing, stops the start, because a console would only find it broken later.
 - **The admin event stream** (`GET /api/v1/events`, `mimir:read`), 2026-12-24:
   - One sampler for all streams, running only while one is open: once a
     second it takes one reading (INFO's clients, stats and persistence) and
