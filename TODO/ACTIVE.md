@@ -98,8 +98,14 @@ processes. In order:
       left undecided then kept the server from stopping. The mend is in
       346f251; AdminBed::advance_held and the two tests that force it are
       uncommitted in build/wt-admin until that run passes.
-      The plugin's model is the DNS backend's (../manannan/admin): the same
-      files, versions and stand-in, with Mimir's own routes.
+      The plugin's first cut is written in build/wt-admin/admin (uncommitted,
+      not yet compiled): overview with the live readings, Info, Clients, Slow
+      log, Config, ACL with the refusals, and Dannan's screens; its model is
+      the DNS backend's (../manannan/admin), with a stand-in shaped as
+      Mimir's own routes. Next: npm install for the lock, typecheck, build and
+      tests on a build server (build/native/plugin-run.sh); then the node
+      serves the module and its manifest, the package carries them, and
+      tools/ci.sh and the docs say so.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
