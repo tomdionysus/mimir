@@ -269,7 +269,8 @@ The work, in order:
    Dagda's second shared pair for building ahead is on the build servers at
    /root/dagda-0160b (Dannan 23b3ca39, Dagda 48b105b7c; BUILD-STAMP in
    each); the first, /root/dagda-0160, is unchanged. Move to it when the
-   coordinating session says.
+   coordinating session says. The newest green pair is Dannan 2cede831 with
+   Dagda 6c77b6dac (2026-12-25), in no shared prefix that we know of.
 On Dannan: 0.16.0's tag. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
@@ -526,19 +527,22 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Dagda, 2026-12-23: Dannan 0.16.0's AcceptorStore gains load_page,
   which DurableStore does not yet override, so a page costs the whole
   slot until Dagda 0.10.0 (the ranged load is its scope there). Its
-  0.16.0 repin branch is feature/dannan-0160 at e4aaea8bd, built
-  against Dannan develop 5ad4c7ea; it compiles, its suite had not yet
-  run when told, and it merges to Dagda's develop only after Dannan
-  tags 0.16.0. For Mimir's repin on the branch (Decisions, build
+  0.16.0 repin branch is feature/dannan-0160, green at 6c77b6dac
+  (told 2026-12-25: 1,727 passed, 3 skipped, 0 failed) on Dannan develop
+  2cede831, with Dagda's develop d39125acb merged; a branch commit, not a
+  release, and it merges to Dagda's develop only after Dannan tags 0.16.0.
+  It lacks 88cefefc3 and 5f0d17deb, which come with Dagda's 0.9.0 stack.
+  Build ours with -Werror=return-type: Schedule and Time::after now return
+  contract::Cancel, and a fake that returns nothing must not compile. For Mimir's repin on the branch (Decisions, build
   ahead): DurableStore there runs on Dannan's defaults, so it keeps no
   stamp floor and a guarded transaction on its slots is refused
   (matters to the guarded EXEC and transact() work, not to 6b or 6c),
   load_page costs the whole slot and value() answers whole. Dagda's
   message types became names (NodeOptions::exchange.types, wire 4);
   Mimir links only DurableStore and StorageKey, so that does not touch
-  it. Repin after 6b and 6c, to the pair Dagda built (5ad4c7ea and
-  e4aaea8bd) or later, once Dagda says its suite is green. A Dannan
-  develop prefix for that pair is on every build server, read-only, at
+  it. Repin after 6b and 6c, to that pair (2cede831 and 6c77b6dac) or
+  later; Dagda's suite there is green, as this waited for. A Dannan
+  develop prefix for an older pair (5ad4c7ea, e4aaea8bd) is on every build server, read-only, at
   /root/dagda-0160/prefix (the coordinating session, 2026-12-23), so
   the repin build is not tied to one server.
   DurableStore in Dagda 0.10.0, as Dagda intends it (told 2026-12-23,
