@@ -63,8 +63,8 @@ three-node run waits for it.
 - **A standalone admin page** comes with the console project's shared host in
   the component library, and no shell is written here (see Decisions). In
   0.3.0 if that host is ready by the Dannan 0.16.0 repin, otherwise in the
-  first release after. At the repin, check that the kit takes a sign-in whose
-  Origin is "https://" and the Host asked, with no origin configured. Waiting
+  first release after. At the repin, check that the kit refuses a sign-in from
+  any other Origin with 403 (Decisions). Waiting
   on the maintainer, through the coordinating session: path prefixes or host
   names only, and light or dark.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
@@ -1643,9 +1643,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   coordinating session; the maintainer may overrule). It signs on and calls
   the plugin's own mount, so nothing can differ between the two frames. One
   shared host, written once in the component library, serves every project.
-  Sign-on is what that host offers: the kit's password session, a configured
-  token, and Lugh where issuers are configured (that may come later). Console
-  origins and Lugh's issuer addresses in settings are allowed.
+  Sign-on is what that host offers, two ways only: the kit's password session,
+  and Lugh where issuers are configured (that may come later). No page has a
+  token field and no token is built into a page's files, by the maintainer's
+  rule of 2026-12-13, "Nobody signs in by pasting a token"; configured tokens
+  are for programs that call the API. Console origins and Lugh's issuer
+  addresses in settings are allowed.
+- **2026-12-25, which Origin a sign-in may come from** (the coordinating
+  session). A route that sets or reads a cookie takes "https://" and the Host
+  asked, and nothing else. One that returns a bearer token and sets no cookie,
+  as the kit's POST /session, takes its own origin or one in the configured
+  list. Dannan's kit refuses any other with 403; no service writes its own.
 - **2026-12-25, the maintainer, on admin interfaces** (relayed): they
   "shouldn't care what they're served under", are "just containers for the
   admin plugin for that system", and "are expected to use the common component
