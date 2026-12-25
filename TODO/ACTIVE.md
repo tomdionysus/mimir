@@ -34,7 +34,10 @@ build/prof/window-queue.sh.
   feature/admin-api as an optional part, tests first, against Dannan
   c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. The
   code, 11 tests and the docs are written in that worktree, uncommitted and
-  never compiled. When the run above has ended, build/native/trial-run.sh
+  never compiled. Open with the coordinating session: whether the two
+  classical relaxations for calls to an issuer stay (this session's choice,
+  not a ruling; it recommends removing both). No build before the answer.
+  Then, when the run above has ended, build/native/trial-run.sh
   (untracked) queues for two cores and runs the red tree, then the green one
   with both suites once, with Lugh and without; then commit, push, and report
   to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
