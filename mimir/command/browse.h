@@ -53,9 +53,9 @@ struct KeyPage {
   uint64_t next = 0;
 };
 
-// Keys examined for one page at most, so that a pattern few keys match never
-// holds the database for long.
-inline constexpr size_t search_budget = 10'000;
+// Keys examined for one page at most: every command waits while a page looks, so
+// a pattern few keys match must not make it look for long.
+inline constexpr size_t search_budget = 1'000;
 
 // One key and the first part of its value.
 struct KeyView {
