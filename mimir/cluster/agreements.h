@@ -51,8 +51,8 @@ inline constexpr size_t shard_names_page = 1000;
 // name: past the deadline of every proposer that may count a promise this node
 // forgot, the longest a catch-up's own read at 10 s, and a margin.
 inline constexpr std::chrono::milliseconds recovery_wait = std::chrono::seconds(12);
-// How many names a node that restarted with its store reads at a majority in
-// one round, at most, as it fills its view.
+// How many names a node that restarted reads at a majority in one round, at
+// most, as it catches a shard up or, its store kept, fills its view.
 inline constexpr size_t fill_batch = 256;
 // How long a repair of stored records that did not decode keeps this node
 // abstaining before it is said to have failed, and how often it is tried
@@ -98,12 +98,15 @@ class Agreements final : public command::Agreements {
   // ready peers to meet every majority this node may have voted in (both
   // others of three) give every name they have voted on, one only promised
   // included, and all of them are read at a majority of the others and
-  // installed (Dannan's catch_up). Then this node's view is filled from them,
-  // and its acceptors vote again. A shard that cannot be caught up yet is
-  // tried again a second later. A stored record that does not decode as the
-  // view is filled is repaired before this node votes (0.3.0's design,
-  // section 8): read from a majority of the others (catch_up again) and
-  // written over the damaged one, so this node's acceptor never offers it.
+  // installed (Dannan's catch_up), at most fill_batch at a time. A batch that
+  // fails is tried again a second later with half as many names, and those
+  // before it stay installed, so a shard of any size is caught up in the end.
+  // Then this node's view is filled from them, and its acceptors vote again.
+  // Names that cannot be gathered yet are asked for again a second later. A
+  // stored record that does not decode as the view is filled is repaired
+  // before this node votes (0.3.0's design, section 8): read from a majority
+  // of the others (catch_up again, in the same batches) and written over the
+  // damaged one, so this node's acceptor never offers it.
   // A repair not finished in repair_wait is said in the log and INFO, and
   // tried again each repair_wait. `done` is posted once every shard is
   // caught up and repaired.
@@ -132,6 +135,7 @@ class Agreements final : public command::Agreements {
   void read_names(std::shared_ptr<Recovery> recovery);
   void own_names(std::shared_ptr<Recovery> recovery);
   void read_batch(std::shared_ptr<Recovery> recovery);
+  void install_batch(std::shared_ptr<Recovery> recovery);
   void finish_recovery(const std::shared_ptr<Recovery>& recovery);
   void repair(std::shared_ptr<Recovery> recovery);
   void repair_later(std::shared_ptr<Recovery> recovery);

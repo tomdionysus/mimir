@@ -29,6 +29,7 @@
 #include "dannan/agree/memory_store.h"
 #include "dannan/agree/registers.h"
 #include "dannan/agree/transaction.h"
+#include "dannan/agree/wire.h"
 #include "dannan/crypto/openssl/standard.h"
 #include "dannan/identity/cluster_key.h"
 #include "dannan/identity/node_identity.h"
@@ -102,6 +103,8 @@ class RecordingStore final : public agree::AcceptorStore {
   }
   void keep(agree::Slot slot, const agree::Held& held, std::function<void(Kept)> done) override {
     ++keeps;
+    for (size_t most = most_kept; held.names.size() > most && !most_kept.compare_exchange_weak(most, held.names.size());) {
+    }
     {
       // A record written whole over a damaged one replaces it, unless the
       // store fails to write it: the next `missed` writes over it do not
@@ -144,6 +147,8 @@ class RecordingStore final : public agree::AcceptorStore {
   std::atomic<int> loads{0};
   std::atomic<int> keeps{0};
   std::atomic<int> caught_ups{0};
+  // The most names one keep has carried.
+  std::atomic<size_t> most_kept{0};
 
  private:
   std::shared_ptr<agree::MemoryStore> _held;
@@ -950,6 +955,43 @@ TEST(ClusterDatabase, ADamagedRecordPastTheNumberKeptIsCounted) {
   EXPECT_NE(info.find("mimir_store_damaged_records_not_kept:1\r\n"), std::string::npos) << info;
 }
 
+// A shard's damaged records are repaired at most fill_batch at a time, so one
+// with more of them than a single change may name is repaired all the same, and
+// counts as one repair.
+TEST(ClusterDatabase, ARepairOfMoreNamesThanOneChangeMayHoldFinishes) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  std::vector<std::string> keys;
+  for (size_t i = 0; keys.size() < agree::max_names + 100; ++i) {
+    auto key = "repair:" + std::to_string(i);
+    if (shard_of(key, shards) == 0) keys.push_back(std::move(key));
+  }
+  ASSERT_EQ(cluster.run(0, {"SET", keys.front(), "v"}), "+OK\r\n");
+  const auto dumped = cluster.run(0, {"DUMP", keys.front()});
+  const auto body = dumped.find("\r\n");
+  ASSERT_NE(body, std::string::npos);
+  Record record;
+  record.payload = dumped.substr(body + 2, dumped.size() - body - 4);
+  const auto bytes = encode(record);
+  ASSERT_TRUE(bytes);
+  for (const auto& key : keys) ASSERT_TRUE(cluster.put_raw(0, key, *bytes).committed) << key;
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  for (const auto& key : keys) cluster.stores[2]->damage(name_of(0, key), 1);
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_TRUE(cluster.spaces[2]->store().ready());
+  EXPECT_FALSE(cluster.stores[2]->damage_left());
+  EXPECT_LE(cluster.stores[2]->most_kept.load(), fill_batch);
+  EXPECT_EQ(cluster.run(2, {"DBSIZE"}), ":" + std::to_string(keys.size()) + "\r\n");
+  EXPECT_EQ(cluster.run(2, {"GET", keys.back()}), "$1\r\nv\r\n");
+  const auto info = cluster.run(2, {"INFO", "persistence"});
+  EXPECT_NE(info.find("mimir_store_damaged_records:" + std::to_string(keys.size()) + "\r\n"), std::string::npos) << info;
+  EXPECT_NE(info.find("mimir_store_repairs:1\r\n"), std::string::npos) << info;
+}
+
 // A node's view is empty when it restarts: until it has caught up, a read that
 // names its keys is answered from a majority, never from that view.
 TEST(ClusterDatabase, ANodeCatchingUpReadsTheKeysNamedFromAMajority) {
@@ -1296,6 +1338,28 @@ TEST(ClusterDatabase, ACatchUpOverManyPagesGathersEveryName) {
   ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
   for (int i = 0; i < keys; ++i)
     EXPECT_EQ(cluster.run(2, {"GET", "key:" + std::to_string(i)}), "$" + std::to_string(std::to_string(i).size()) + "\r\n" + std::to_string(i) + "\r\n") << i;
+}
+
+// A shard's names are caught up at most fill_batch at a time, so no one read
+// is as large as the shard.
+TEST(ClusterDatabase, ACatchUpReadsAShardInBatches) {
+  Cluster cluster(3);
+  ASSERT_TRUE(cluster.converged());
+  ASSERT_TRUE(cluster.found(0).committed);
+  std::vector<std::string> keys;
+  for (size_t i = 0; keys.size() < fill_batch + 44; ++i) {
+    auto key = "batch:" + std::to_string(i);
+    if (shard_of(key, shards) == 0) keys.push_back(std::move(key));
+  }
+  for (const auto& key : keys) ASSERT_EQ(cluster.run(0, {"SET", key, "v"}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.converged());
+  auto caught = std::make_shared<std::promise<void>>();
+  cluster.agreements[2]->recover([caught] { caught->set_value(); });
+  ASSERT_EQ(caught->get_future().wait_for(30s), std::future_status::ready);
+  EXPECT_GT(cluster.stores[2]->most_kept.load(), 1u);
+  EXPECT_LE(cluster.stores[2]->most_kept.load(), fill_batch);
+  EXPECT_EQ(cluster.run(2, {"DBSIZE"}), ":" + std::to_string(keys.size()) + "\r\n");
 }
 
 TEST(ClusterDatabase, AnExpiryIsHeardOnceWhereverItIsFound) {

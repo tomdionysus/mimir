@@ -44,6 +44,11 @@ Fixed:
   repairs (`mimir_store_repairs`). If a repair takes more than a minute, `INFO persistence`
   names its shards (`mimir_store_repair_failed`) and so does the log; the repair is tried
   again every minute, and `SCAN`, `KEYS` and `DBSIZE` answer `LOADING`, naming the shards, until it finishes.
+- A node restarted without its stored state might never vote again. It read all of a
+  shard's keys from the other nodes in one request, which had to finish in 10 seconds and
+  could name at most 4,096 keys, and a repair of damaged records did the same. Both now
+  read at most 256 keys at a time, fewer after a failure, and keep what they have read, so
+  a shard of any size is caught up and repaired.
 - What a damaged record held is kept aside in memory, never served, for diagnosis. The new
   `MIMIR DAMAGED` (ACL categories `@admin` and `@dangerous`) lists each one: its shard, db,
   key, stored name, length, why it was refused, and its first bytes. Two new settings, read

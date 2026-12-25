@@ -149,14 +149,14 @@ struct Agreements::Recovery {
   std::vector<agree::Name> names;
   // The shards whose view has been filled from this node's store.
   size_t filled = 0;
+  // Of the shard's names, how many are read, and how many a round reads.
+  size_t read = 0;
+  size_t batch = fill_batch;
   // The store kept its state: nothing is installed in it, and the view is
-  // filled from what a majority holds. Of the shard's names, how many are
-  // read, how many a round reads, and those whose decided record did not
+  // filled from what a majority holds. The names whose decided record did not
   // decode; and the set that serves the shard, once a read was refused
   // naming it.
   bool kept = false;
-  size_t read = 0;
-  size_t batch = fill_batch;
   std::vector<agree::Name> refused;
   std::optional<agree::ReplicaSet> serving;
   // The stored names whose records did not decode, by shard, until each is
@@ -330,12 +330,32 @@ void Agreements::read_names(std::shared_ptr<Recovery> recovery) {
     std::erase_if(names, [](const agree::Name& name) { return agree::is_reserved(name); });
     return read_batch(std::move(recovery));
   }
+  recovery->read = 0;
+  install_batch(std::move(recovery));
+}
+
+void Agreements::install_batch(std::shared_ptr<Recovery> recovery) {
+  const size_t count = std::min(recovery->batch, recovery->names.size() - recovery->read);
+  const auto from = recovery->names.begin() + static_cast<std::ptrdiff_t>(recovery->read);
+  std::vector<agree::Name> names(from, from + static_cast<std::ptrdiff_t>(count));
   auto& agreement = _space.context().agreement();
   const auto& genesis = agreement.table().genesis;
-  agreement.catch_up(std::string(space), recovery->shard, names, genesis.nodes, genesis.version, std::chrono::seconds(10), _space.context().time().executor(),
-                     [this, open = _open, recovery](agree::Outcome caught) {
+  // A shard with no names is caught up too: its record and floors are.
+  agreement.catch_up(std::string(space), recovery->shard, std::move(names), genesis.nodes, genesis.version, std::chrono::seconds(10),
+                     _space.context().time().executor(), [this, open = _open, recovery, count](agree::Outcome caught) {
                        if (!*open) return;
-                       if (!caught.committed) return retry_shard(recovery);
+                       if (!caught.committed) {
+                         // What is installed stays, and the names stay whole: no vote this node
+                         // forgot can add one now. Fewer at the next try, down to one.
+                         recovery->batch = std::max<size_t>(1, count / 2);
+                         _space.context().time().after(std::chrono::seconds(1), [this, open, recovery] {
+                           if (*open) install_batch(recovery);
+                         });
+                         return;
+                       }
+                       recovery->read += count;
+                       recovery->batch = std::min(fill_batch, recovery->batch * 2);
+                       if (recovery->read < recovery->names.size()) return install_batch(recovery);
                        ++recovery->shard;
                        recover_shard(recovery);
                      });
@@ -525,22 +545,30 @@ void Agreements::Hook::settle(size_t db, const std::string& key, const std::stri
 void Agreements::repair(std::shared_ptr<Recovery> recovery) {
   if (!recovery->repair_began) {
     recovery->repair_began = _space.context().time().now();
+    recovery->batch = fill_batch;
     size_t records = 0;
     for (const auto& [shard, names] : recovery->damaged) records += names.size();
     _log.warn("store repair began: " + std::to_string(records) + " record(s) in " + std::to_string(recovery->damaged.size()) +
               " shard(s); this node does not vote until they are read from a majority of the others");
   }
   const auto shard = recovery->damaged.begin()->first;
-  auto names = recovery->damaged.begin()->second;
+  const auto& waiting = recovery->damaged.begin()->second;
+  const size_t count = std::min(recovery->batch, waiting.size());
+  const std::vector<agree::Name> names(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(count));
   auto& agreement = _space.context().agreement();
   const auto& genesis = agreement.table().genesis;
   // Read at a majority of the others and installed whole over the damaged
-  // state, as a restarted node catches up (Dannan's catch_up).
+  // state, a batch at a time, as a restarted node catches up (Dannan's
+  // catch_up).
   agreement.catch_up(std::string(space), shard, names, genesis.nodes, genesis.version, std::chrono::seconds(10), _space.context().time().executor(),
                      [this, open = _open, recovery, shard, names](agree::Outcome caught) {
                        if (!*open) return;
-                       if (!caught.committed) return repair_later(recovery);
-                       _space.store().load(shard, names, false, true, [this, open, recovery, shard](agree::Held held) {
+                       if (!caught.committed) {
+                         // Fewer at the next try, down to one.
+                         recovery->batch = std::max<size_t>(1, names.size() / 2);
+                         return repair_later(recovery);
+                       }
+                       _space.store().load(shard, names, false, true, [this, open, recovery, shard, count = names.size()](agree::Held held) {
                          if (!*open) return;
                          Committed committed;
                          {
@@ -556,10 +584,14 @@ void Agreements::repair(std::shared_ptr<Recovery> recovery) {
                            if (!state.value || !agree::holds_value(state)) continue;
                            if (fill(shard, held.names[i], state.accepted, *state.value, committed)) still.push_back(held.names[i]);
                          }
-                         if (!still.empty()) {
-                           recovery->damaged[shard] = std::move(still);
-                           return repair_later(recovery);
-                         }
+                         // Those go behind the rest of the shard's, and only a
+                         // batch that repaired none waits.
+                         auto& left = recovery->damaged[shard];
+                         left.erase(left.begin(), left.begin() + static_cast<std::ptrdiff_t>(count));
+                         left.insert(left.end(), still.begin(), still.end());
+                         recovery->batch = std::min(fill_batch, recovery->batch * 2);
+                         if (still.size() >= count) return repair_later(recovery);
+                         if (!left.empty()) return repair(recovery);
                          recovery->damaged.erase(shard);
                          {
                            dannan::contract::Lock lock(_unsure_mutex);

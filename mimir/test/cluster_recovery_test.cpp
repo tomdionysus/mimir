@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "dannan/agree/wire.h"
 #include "dannan/net/codec.h"
 #include "mimir/test/sim_cluster.h"
 
@@ -133,6 +134,56 @@ TEST(ClusterRecovery, ARestartedNodeHoldsWhatARecordHasDropped) {
   cluster.hosts[2]->clock.step(242'000);
   ASSERT_EQ(cluster.run(2, {"INCR", key}), ":3\r\n");
   EXPECT_EQ(bars_in(cluster.held(2, key)), 1u);
+}
+
+// The first `count` keys of `prefix` that one shard holds.
+std::vector<std::string> keys_of_one_shard(const std::string& prefix, size_t count) {
+  std::vector<std::string> keys;
+  for (size_t i = 0; keys.size() < count; ++i) {
+    auto key = prefix + std::to_string(i);
+    if (cluster::shard_of(key, shards) == 0) keys.push_back(std::move(key));
+  }
+  return keys;
+}
+
+// Background work always makes progress (law 2): a shard that takes longer to
+// read than one read is given is caught up a part at a time, each part kept
+// when a later one fails, and the node votes again.
+TEST(ClusterRecovery, AShardThatNeedsMoreThanOneDeadlineIsCaughtUp) {
+  Cluster cluster(55);
+  ASSERT_TRUE(cluster.found());
+  const auto keys = keys_of_one_shard("slow:", 150);
+  for (const auto& key : keys) ASSERT_EQ(cluster.run(0, {"SET", key, "v"}), "+OK\r\n");
+  // The way to node 2 carries the values it asks for one after another, one
+  // each 100 ms: the shard's take 15 s, and a read is given 10 s.
+  auto& network = cluster.nodes.network();
+  const auto values = network.hold({dannan::net::message::agree_fetch, sim::SimNetwork::Leg::answer, std::nullopt, size_t{2}});
+  size_t carried = 0;
+  std::function<void()> carry = [&] {
+    carried += network.release(values, 1);
+    cluster.world.after(100, [&] { carry(); });
+  };
+  carry();
+  cluster.restart(2);
+  const auto started = cluster.world.now_ms();
+  ASSERT_TRUE(cluster.until([&] { return cluster.ready(2); }, 600s)) << "node 2 never caught up; " << carried << " values carried";
+  EXPECT_GE(carried, keys.size()) << "the scene is not set: values reached node 2 another way";
+  EXPECT_GT(cluster.world.now_ms() - started, 10'000u) << "the scene is not set: one read was enough";
+  for (const auto& key : keys) EXPECT_TRUE(cluster.holds_value(2, key)) << key;
+}
+
+// One change names at most 4096 registers (Dannan's max_names), and a shard
+// may hold any number of keys.
+TEST(ClusterRecovery, AShardOfMoreNamesThanOneChangeMayHoldIsCaughtUp) {
+  Cluster cluster(56);
+  ASSERT_TRUE(cluster.found());
+  const auto keys = keys_of_one_shard("many:", agree::max_names + 100);
+  for (const auto& key : keys) ASSERT_EQ(cluster.run(0, {"SET", key, "v"}), "+OK\r\n");
+  cluster.restart(2);
+  ASSERT_TRUE(cluster.until([&] { return cluster.ready(2); }, 600s)) << "node 2 never caught up";
+  size_t held = 0;
+  for (const auto& key : keys) held += cluster.holds_value(2, key) ? 1 : 0;
+  EXPECT_EQ(held, keys.size());
 }
 
 }  // namespace
