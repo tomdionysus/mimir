@@ -134,6 +134,9 @@ Changed:
   P-256 pair its postinst makes once (`/etc/mimir/admin.pem` and `admin.key`). No token is
   made, so nobody can sign in until `admin.tokens` names one. The package now depends on
   `openssl`.
+- Mimir has screens for Tir Admin's console: the node and its readings as they change, its
+  databases, connections, slow log, settings, and the Redis users and refusals. The package
+  carries them in `/usr/share/mimir/admin`, and `admin.plugin` names another directory.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.

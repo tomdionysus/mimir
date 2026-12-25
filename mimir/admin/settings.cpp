@@ -78,6 +78,7 @@ void add_settings(dannan::config::Reader& reader, const std::string& prefix) {
   add("admin.streams_per_subject", Setting::Kind::value, "the most event streams one person or token may have open");
   add("admin.step_up.acr", Setting::Kind::list, "a sign-on's acr that a route asking for step-up accepts");
   add("admin.step_up.max_age", Setting::Kind::value, "the most seconds since that sign-on");
+  add("admin.plugin", Setting::Kind::value, "the directory of the admin screens Tir Admin's console loads, /usr/share/mimir/admin by default");
   // Digests, so in the file or secrets.yaml alone.
   reader.settings.push_back(Setting{"admin.tokens", Setting::Kind::node, "", "", "bearer tokens for programs"});
   // No flag, as the RESP port's relaxations have none.
@@ -134,6 +135,10 @@ std::optional<Settings> read_settings(const Given& given, const dannan::listen::
   if (std::any_of(out.step_up_acr.begin(), out.step_up_acr.end(), [](const std::string& acr) { return acr.empty(); }))
     throw given.refuse("admin.step_up.acr", "a list of acr values");
   if (const auto age = given.number("admin.step_up.max_age", 1, most_seconds)) out.step_up_max_age = std::chrono::seconds(*age);
+  if (const auto plugin = given.path_of("admin.plugin")) {
+    out.plugin = *plugin;
+    out.plugin_named = true;
+  }
   return out;
 }
 

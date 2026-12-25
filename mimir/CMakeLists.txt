@@ -17,6 +17,7 @@ add_library(mimir STATIC
   admin/listener.cpp
   admin/node_changes.cpp
   admin/node_lists.cpp
+  admin/screens.cpp
   admin/settings.cpp
   admin/values.cpp
   cluster/agreements.cpp

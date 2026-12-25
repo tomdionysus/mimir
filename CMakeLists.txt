@@ -22,6 +22,7 @@ endif()
 option(MIMIR_BUILD_TESTING "Build mimir_tests (GoogleTest)" OFF)
 option(MIMIR_BUILD_FUZZING "Build the libFuzzer targets in mimir/fuzz; needs a clang that ships libFuzzer" OFF)
 option(MIMIR_BUILD_CLIENT_TESTS "Build mimir_client_tests: hiredis against a real three-node cluster (ruling 44); needs libhiredis-dev" OFF)
+option(MIMIR_ADMIN_SCREENS "Install the admin screens Tir Admin loads, built first in admin/ (tools/ci.sh admin)" OFF)
 option(MIMIR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 # Dannan, the network layer, installed: libdannan-dev from the stack's apt
@@ -81,6 +82,16 @@ add_subdirectory(tools)
 install(FILES packaging/config.yaml DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/mimir)
 install(FILES packaging/mimir.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
 install(FILES docs/man/mimir-node.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+
+# The admin screens, static files with nothing to run: npm builds them before
+# this, never as part of it, so no build of Mimir reaches for the network.
+if(MIMIR_ADMIN_SCREENS)
+  set(MIMIR_ADMIN_BUILD ${PROJECT_SOURCE_DIR}/admin/build/plugin)
+  if(NOT EXISTS ${MIMIR_ADMIN_BUILD}/tir-admin.json)
+    message(FATAL_ERROR "The admin screens are not built: run npm ci and npm run build in admin/ (or tools/ci.sh admin), or leave MIMIR_ADMIN_SCREENS off")
+  endif()
+  install(DIRECTORY ${MIMIR_ADMIN_BUILD}/ DESTINATION ${CMAKE_INSTALL_DATADIR}/mimir/admin)
+endif()
 
 if(MIMIR_BUILD_TESTING)
   find_package(GTest 1.14 CONFIG REQUIRED)

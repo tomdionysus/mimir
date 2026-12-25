@@ -30,11 +30,15 @@ dannan::admin::ApiOptions api_options(const Settings& settings, const std::strin
   return options;
 }
 
-dannan::admin::CommonOptions common_options(const std::string& node_id, const std::string& version) {
+dannan::admin::CommonOptions common_options(const std::string& node_id, const std::string& version, const Screens* screens) {
   dannan::admin::CommonOptions options;
   options.cluster_id = "mimir";
   options.node_id = node_id;
   options.version = version;
+  if (screens) {
+    options.manifest = screens->manifest;
+    options.module_prefix = screens_prefix;
+  }
   return options;
 }
 
@@ -81,14 +85,14 @@ Listener::Listener(const Settings& settings, Sources sources, const std::string&
       _members_spec(dannan::admin::cluster_spec()),
       _members(_members_spec, [this] { return cluster_members(_dannan.members(), _sources.nodes.roster()); }),
       _common(
-          common_options(node_id, version), _api, _sources.time, [this] { return readiness(_sources.votes_here()); },
+          common_options(node_id, version, _sources.screens), _api, _sources.time, [this] { return readiness(_sources.votes_here()); },
           [this] {
             const auto now = readiness(_sources.votes_here());
             dannan::admin::Check check{"acceptors", now.ready, {}};
             if (!now.ready) check.detail = now.why;
             return std::vector<dannan::admin::Check>{std::move(check)};
           },
-          _members, nullptr) {
+          _members, _sources.screens ? &_sources.screens->site : nullptr) {
   add_info_routes(_api, _sources.database);
   add_node_changes(_api, _sources.database, _changes);
   dannan::http::Router router;

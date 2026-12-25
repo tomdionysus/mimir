@@ -13,6 +13,7 @@ add_executable(mimir_tests
   admin_listener_test.cpp
   admin_lists_test.cpp
   admin_node_changes_test.cpp
+  admin_screens_test.cpp
   admin_settings_test.cpp
   cluster_durable_test.cpp
   cluster_limits_test.cpp

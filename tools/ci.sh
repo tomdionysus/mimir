@@ -18,6 +18,8 @@
 #   tools/ci.sh coverage   a coverage build's tests; lcov report build-ci/coverage.info
 #   tools/ci.sh client     hiredis against a real three-node cluster (ruling 44)
 #   tools/ci.sh client-asan  the same, every node under ASan and UBSan
+#   tools/ci.sh admin-build  the admin screens in admin/, typechecked and built
+#   tools/ci.sh admin      the same, then their tests in a real Chromium
 #   tools/ci.sh fuzz       each libFuzzer target for MIMIR_FUZZ_SECONDS (300)
 #
 #   The sanitizer steps build Dannan with their flags from the local source
@@ -35,7 +37,8 @@
 # ninja-build pkg-config libdannan-dev (with dannan-boost1.92-dev) libssl-dev
 # liblua5.1-0-dev lua-cjson-dev lua-bitop-dev lua-cmsgpack libyaml-cpp-dev
 # libgtest-dev, and for its step clang, clang-format, clang-tidy,
-# libhiredis-dev or lcov.
+# libhiredis-dev or lcov. The admin steps and package need node 22 or later,
+# npm and the npm registry.
 
 set -eu
 
@@ -100,6 +103,11 @@ instrumented() {
     echo "no stack library built from source under $out/$dir-dannan" >&2
     exit 1
   }
+}
+
+# The admin screens, from the versions the lock names, into admin/build/plugin.
+admin_build() {
+  (cd "$top/admin" && npm ci --no-audit --no-fund && npm run typecheck && npm run build)
 }
 
 case "$step" in
@@ -185,6 +193,13 @@ case "$step" in
       exit 1
     fi
     ;;
+  admin-build)
+    admin_build
+    ;;
+  admin)
+    admin_build
+    (cd "$top/admin" && npx playwright install chromium && npm test)
+    ;;
   fuzz)
     # Each libFuzzer target for MIMIR_FUZZ_SECONDS (300 by default), with
     # Dannan built from source under ASan and UBSan like the targets. CC too:
@@ -207,6 +222,7 @@ case "$step" in
     sudo=
     if [ "$(id -u)" -ne 0 ]; then sudo=sudo; fi
     $sudo apt-get build-dep -y "$top"
+    admin_build
     (cd "$top" && tools/build-deb.sh)
     lintian --fail-on error,warning "$top"/build-deb/mimir_*.changes
     # Installed, checked and purged: the user, the site's files and their
@@ -231,6 +247,12 @@ case "$step" in
     $sudo dpkg-reconfigure -f noninteractive mimir
     [ "$($sudo sha256sum /etc/mimir/admin.pem /etc/mimir/admin.key)" = "$made" ]
     [ -z "$($sudo find /etc/mimir -name '.admin.*')" ]
+    # The admin screens: the manifest, and the module it names beside it.
+    entry=$(sed -n 's|.*"entry": *"/admin/\([^"/]*\)".*|\1|p' /usr/share/mimir/admin/tir-admin.json)
+    [ -n "$entry" ] && [ -s "/usr/share/mimir/admin/$entry" ] || {
+      echo "the package holds no admin screens" >&2
+      exit 1
+    }
     mimir-node --version
     $sudo apt-get purge -y mimir
     if [ -e /etc/mimir ] || [ -e /var/lib/mimir ]; then

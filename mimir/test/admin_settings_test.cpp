@@ -86,6 +86,16 @@ TEST(AdminSettings, APortAloneListensOnLoopbackWithThePackagedPair) {
   EXPECT_EQ(settings->stream_idle, 60s);
   EXPECT_EQ(settings->step_up_acr, (std::vector<std::string>{"urn:lugh:acr:phr", "urn:dannan:acr:password"}));
   EXPECT_EQ(settings->step_up_max_age, 300s);
+  EXPECT_EQ(settings->plugin, "/usr/share/mimir/admin");
+  EXPECT_FALSE(settings->plugin_named);
+}
+
+TEST(AdminSettings, TheScreensDirectoryIsTheOnePackagedUntilNamed) {
+  Bed bed;
+  const auto settings = bed.read("admin: {listen: {port: 7000}, plugin: /srv/screens}");
+  ASSERT_TRUE(settings);
+  EXPECT_EQ(settings->plugin, "/srv/screens");
+  EXPECT_TRUE(settings->plugin_named);
 }
 
 TEST(AdminSettings, ThePortComesFromAFlagOrAVariableToo) {

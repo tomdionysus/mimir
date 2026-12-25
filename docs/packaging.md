@@ -22,11 +22,11 @@ tools/ci.sh package
 ```
 
 `tools/ci.sh package` installs Mimir's build dependencies, libdannan-dev among
-them, runs
+them, builds the admin screens (node 22 or later, npm and its registry), runs
 `tools/build-deb.sh` and checks the result with lintian, failing on any error
 or warning. Then it installs the package, checks the `mimir` user, the site's
-files with their owners and modes, and `mimir-node --version`, and purges it,
-checking the purge left nothing: run it in a throwaway container, never on a
+files with their owners and modes, the admin screens, and
+`mimir-node --version`, and purges it, checking the purge left nothing: run it in a throwaway container, never on a
 host that runs mimir. The package is written to `build-deb/`. The tests run
 inside the build; `DEB_BUILD_OPTIONS=nocheck` skips them.
 
@@ -65,6 +65,8 @@ Only builds of a tag are released.
   delete both and run `dpkg-reconfigure mimir`, then restart the service.
   Nobody can sign in until `admin.tokens` names a token (the README's "The
   admin API"), and any other address needs a certificate of your own.
+- `/usr/share/mimir/admin` holds the admin screens that Tir Admin's console
+  loads from the node: static files, with nothing to run.
 - `mimir.service` runs `mimir-node --config /etc/mimir/config.yaml` as
   `mimir`, sandboxed. It is installed disabled and not started; an upgrade
   restarts it if it is enabled or running.

@@ -8,7 +8,8 @@
 # Builds the Debian package (mimir, and its debug symbols) on Debian trixie
 # from a git checkout, natively for the machine's architecture. Dannan comes
 # from libdannan-dev (Dannan's `tools/ci.sh install-debs <tag>` builds and
-# installs it). The package is written to build-deb/.
+# installs it). The admin screens are built first (`tools/ci.sh admin-build`).
+# The package is written to build-deb/.
 #
 #   sudo apt install dpkg-dev && sudo apt build-dep ./
 #   tools/build-deb.sh [dpkg-buildpackage options]

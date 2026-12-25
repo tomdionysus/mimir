@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -175,6 +176,28 @@ TEST_F(NodeAdmin, NamesTheSettingsWhenItsCertificateCannotBeRead) {
   EXPECT_FALSE(start(admin({(_dir.path() / "none.pem").string(), (_dir.path() / "none.key").string()})));
   EXPECT_EQ(exit_code(), 2) << logged();
   EXPECT_TRUE(has(logged(), "none.pem") && has(logged(), "admin.tls.certificate")) << logged();
+}
+
+TEST_F(NodeAdmin, ServesTheScreensItsDirectoryHolds) {
+  const auto own = self_signed(_dir.path(), "admin", "ML-DSA-65");
+  const auto screens = _dir.path() / "screens";
+  std::filesystem::create_directory(screens);
+  std::ofstream(screens / "tir-admin.json") << R"({"contract":1,"version":"0.0.1","entry":"/admin/plugin-Ab12.js"})";
+  std::ofstream(screens / "plugin-Ab12.js") << "export default 'the module';";
+  ASSERT_TRUE(start(admin(own) + "  plugin: " + screens.string() + "\n")) << logged();
+  // Both open: the console asks before anyone has signed on.
+  const auto manifest = get(own, "/.well-known/tir-admin.json");
+  EXPECT_TRUE(has(manifest, "HTTP/1.1 200") && has(manifest, R"("entry":"/admin/plugin-Ab12.js")")) << manifest;
+  const auto module = get(own, "/admin/plugin-Ab12.js");
+  EXPECT_TRUE(has(module, "HTTP/1.1 200") && has(module, "export default 'the module';") && has(module, "immutable")) << module;
+  EXPECT_TRUE(has(get(own, "/admin/none.js"), "HTTP/1.1 404"));
+}
+
+TEST_F(NodeAdmin, RefusesANamedScreensDirectoryThatHoldsNone) {
+  const auto own = self_signed(_dir.path(), "admin", "ML-DSA-65");
+  EXPECT_FALSE(start(admin(own) + "  plugin: " + (_dir.path() / "none").string() + "\n"));
+  EXPECT_EQ(exit_code(), 2) << logged();
+  EXPECT_TRUE(has(logged(), "admin.plugin") && has(logged(), "tir-admin.json")) << logged();
 }
 
 TEST_F(NodeAdmin, StopsWithAConnectionOpen) {

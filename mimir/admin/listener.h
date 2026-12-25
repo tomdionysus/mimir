@@ -29,6 +29,7 @@
 #include "mimir/admin/changes.h"
 #include "mimir/admin/events.h"
 #include "mimir/admin/node_lists.h"
+#include "mimir/admin/screens.h"
 #include "mimir/admin/settings.h"
 
 namespace mimir::command {
@@ -58,6 +59,8 @@ struct Sources {
   // Whether this node's acceptors vote: before that it cannot take its part in a write.
   std::function<bool()> votes_here;
   dannan::status::ScopedLogger logger;
+  // The screens the console loads from here; null: the API alone.
+  const Screens* screens = nullptr;
 };
 
 // The admin API: the kit's routes, Dannan's and Mimir's on one HTTP server.

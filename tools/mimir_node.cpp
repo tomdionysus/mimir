@@ -104,6 +104,7 @@
 #include "dannan/status/log.h"
 #include "dannan/storage/file_system.h"
 #include "mimir/admin/listener.h"
+#include "mimir/admin/screens.h"
 #include "mimir/admin/settings.h"
 #include "mimir/cluster/agreements.h"
 #include "mimir/cluster/fanout.h"
@@ -536,6 +537,8 @@ int main(int argc, char** argv) {
     std::optional<ConfiguredTokens> admin_tokens;
     const dannan::crypto::openssl::EvpHash token_hash(dannan::crypto::algorithm::sha3_256);
     std::optional<dannan::admin::TokenVerifier> admin_verifier;
+    dannan::storage::PosixFileSystem admin_files;
+    std::optional<mimir::admin::Screens> admin_screens;
     std::unique_ptr<dannan::listen::StreamListener> admin_listener;
     std::unique_ptr<mimir::admin::Listener> admin;
     if (admin_settings) {
@@ -547,6 +550,16 @@ int main(int argc, char** argv) {
         admin_verifier.emplace(*admin_tokens, token_hash);
       } catch (const std::invalid_argument& e) {
         throw dannan::config::ConfigError("admin.tokens: " + std::string(e.what()));
+      }
+      try {
+        admin_screens = mimir::admin::read_screens(admin_settings->plugin, admin_files);
+      } catch (const std::runtime_error& e) {
+        throw dannan::config::ConfigError("the admin screens cannot be used (admin.plugin): " + std::string(e.what()));
+      }
+      if (!admin_screens) {
+        const std::string none = admin_settings->plugin.string() + " holds no tir-admin.json";
+        if (admin_settings->plugin_named) throw dannan::config::ConfigError("admin.plugin: " + none);
+        admin_logger.info("no admin screens, the API alone: " + none);
       }
       dannan::listen::ListenerConfig config;
       config.name = "admin";
@@ -562,7 +575,8 @@ int main(int argc, char** argv) {
       admin = std::make_unique<mimir::admin::Listener>(
           *admin_settings,
           mimir::admin::Sources{io.get_executor(), steady, wall, *admin_verifier, database, node->context().nodes(), node->context().hlc(),
-                                [&node] { return node->votes(); }, node_config.clock_offset_bound, [&space] { return space->store().ready(); }, admin_logger},
+                                [&node] { return node->votes(); }, node_config.clock_offset_bound, [&space] { return space->store().ready(); }, admin_logger,
+                                admin_screens ? &*admin_screens : nullptr},
           dannan::identity::to_string(self), std::string(mimir::version));
       try {
         admin_listener = std::make_unique<dannan::listen::StreamListener>(io, config, &steady);

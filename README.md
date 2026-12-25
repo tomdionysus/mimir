@@ -292,6 +292,12 @@ one line to the node's log: who, what and how it ended, never a value or a passw
 answer holding `"administrators": 0` means that no Redis user is left who can change users;
 this API still can.
 
+Mimir's screens for Tir Admin come with the package, in `/usr/share/mimir/admin`, and the
+node serves them at `/admin/`: the console finds them through `/.well-known/tir-admin.json`.
+Name the console's origin in `admin.cors_origins`. From source, build them with
+`tools/ci.sh admin-build` and point `admin.plugin` at `admin/build/plugin`. A directory that
+you name and that holds no screens stops the start; the packaged one missing does not.
+
 `dannan-admin token monitor --scope mimir:read` makes a token: it prints the token once, and
 the line for `admin.tokens` that holds only its digest.
 

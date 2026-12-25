@@ -107,6 +107,10 @@ scopes (as mimir:read) and optionally name. dannan\-admin token makes one.
 The origins of the consoles that may call the admin API, each as
 https://console.example.com. None by default.
 .TP
+.BR \-\-admin\-plugin " \fIdirectory\fR (admin.plugin)"
+The directory of the screens that the Tir Admin console loads from this node,
+/usr/share/mimir/admin by default. One named here must hold them.
+.TP
 .BR admin.streams ", " admin.streams_per_subject
 How many event streams the admin API keeps open at once, 1024 in all and 64 for
 one person or token by default. One more is refused with 429.

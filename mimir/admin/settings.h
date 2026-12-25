@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -45,6 +46,11 @@ struct Settings {
   // Event streams open at once, in all and for one subject.
   size_t streams = 1024;
   size_t streams_per_subject = 64;
+  // Where the built screens are (mimir/admin/screens.h). A directory the
+  // operator named has to hold them; the package's may not, as in a build
+  // from source.
+  std::filesystem::path plugin = "/usr/share/mimir/admin";
+  bool plugin_named = false;
   // What a route that asks for step-up accepts: these acr values, from a
   // sign-on no older than the age. The password's is one factor, and can be
   // phished; an operator with Lugh narrows the list to Lugh's.
