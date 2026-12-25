@@ -61,6 +61,13 @@ for the coordinating session's word, and the three-node run for that build.
   build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
   MIGRATE uses TLS, whether it checks the target's name, and what it does with
   port 0 and no TLS port. Then the tests, red first, then the code.
+- **A standalone admin page** (the maintainer's ruling on admin interfaces,
+  see Decisions). There is none: the plugin is the whole admin. The gaps are
+  with the coordinating session, and nothing changes before its answer: whether
+  the page mounts the plugin's module or renders its route table, and whether
+  it is in 0.3.0. It needs the kit's password sign-on (Dannan 0.16.0). Three
+  pieces of our own markup (live readings, page heading, a key's value) are to
+  be offered to the component library.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -1633,6 +1640,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, the maintainer, on admin interfaces** (relayed): they
+  "shouldn't care what they're served under", are "just containers for the
+  admin plugin for that system", and "are expected to use the common component
+  library and have compatible styling". So one plugin holds every screen, a
+  standalone page is a thin frame round it, no host name is written into code,
+  and there is no styling of our own where the library has it.
 - **2026-12-25, the maintainer, on MIGRATE to a classical target: "Two named
   relaxations (Recommended)"** (the question tool, through the coordinating
   session). One setting for a classical certificate and one for a classical
