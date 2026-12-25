@@ -275,7 +275,11 @@ The work, in order:
    each); the first, /root/dagda-0160, is unchanged. Move to it when the
    coordinating session says. The newest green pair is Dannan 2cede831 with
    Dagda 6c77b6dac (2026-12-25), in no shared prefix that we know of.
-On Dannan: 0.16.0's tag. On the
+On Dannan: 0.16.0's tag, and an answer on founding (asked 2026-12-25 through
+the coordinating session): our founders set agreement_genesis and never call
+Context::founding().found(); a node that joins with cluster.bootstrap alone
+leaves it empty, and at 0.16.0 may find no holder of a genesis record to
+adopt from (by reading, not run). The repin and joining need the answer. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Keep-both is on
