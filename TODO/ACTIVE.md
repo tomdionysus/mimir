@@ -97,17 +97,10 @@ processes. In order:
       The key browser and its screen are committed (3db6094, COMPLETED). Of the
       first cut, only `persistence` is left.
       **In hand**, in order:
-      1. A page holds the database lock for its whole walk, and at 10,000
-         keys examined it stalled a writer, so the bound is 1,000 (Decisions).
-         Left: the 1,000 bound timed on a quiet machine
-         (build/native/page-run.sh, waiting for all of node-d; the 10,000
-         figures are in build/native/page-10000.out), then the figures for
-         both bounds in README's admin section, saying plainly that a client
-         walking without a pause slows writers and that the bound keeps it
-         small, and the result to the coordinating session.
-      2. The Keys screen looks further by itself when a page comes back empty:
-         at 1,000 examined, one rare key among 200,000 is up to 200 pages.
-      3. The built plugin served by a real node, as a Chromium test: the
+      1. The Keys screen looks further by itself when a page comes back empty
+         (at most 50 pages a click, 20 ms apart): written in build/wt-admin,
+         not committed; its tests red then green by build/native/looks-run.sh.
+      2. The built plugin served by a real node, as a Chromium test: the
          node's `admin.cors_origins` names the console's origin; the browser
          needs a classical certificate and its relaxation
          (`tls.relaxations.mimir.admin.classical_certificate.refuse: false`);

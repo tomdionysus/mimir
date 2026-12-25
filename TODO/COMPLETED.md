@@ -12,10 +12,13 @@ The record, newest first. Each entry says what landed, with its gate counts.
   least 3).
 - Green on node-d: 17 of 17 key browser tests (16 AdminKeys, 1 CommandBrowse).
   The suite was not run again.
-- Timed on a real node: at 10,000 on a lightly loaded machine, a SET beside
-  pages without a pause had p50 8.4 ms and max 29.1 (alone 0.23 and 4.4). At
-  1,000 on a busier one, p50 1.5 and max 10.8 (alone 0.43 and 6.2); to be
-  timed again on a quiet machine.
+- Timed on a real node (node-d, 200,000 keys, one SET writer, a costly glob
+  that matches none), typical and longest SET in ms. Pages without a pause: 8.4
+  and 29.1 at 10,000; 1.0 and 12.6 at 1,000. Alone: 0.23 and 4.4, 0.21 and 2.4.
+  The 1,000 figures are the second run, with the machine claimed whole; the
+  first shared it and is not used. The table is in README.
+- One SET took 72 ms beside pages of 1,000 listed keys, one every 200 ms; the
+  same case at 10,000 had 8.7 at most. Seen once, not explained.
 
 ## 2026-12-25: the key browser (feature/admin-api 3db6094)
 
