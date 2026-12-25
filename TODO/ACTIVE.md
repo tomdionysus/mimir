@@ -40,9 +40,11 @@ build/prof/window-queue.sh.
   only, so Mimir takes Lugh's tokens in the trial; admin.step_up stays at its
   default. The trial's node runs on node-a with test data only, its
   admin listener on loopback 18475 over HTTPS behind the console's proxy, with
-  a certificate from the trial's CA (paths to come from the console's
-  session, which wants the commit, the binary's path and sha256, its
-  libraries and the start command when it is green). When the run above has ended, build/native/trial-run.sh
+  a certificate from the trial's CA (made; its paths are in the console's
+  session's message of 2026-12-25). It takes ES256 and Ed25519 tokens only:
+  if Lugh signs with ML-DSA, it needs a build on Lugh's newer client first.
+  The console's session wants the commit, the binary's path and sha256, its
+  libraries and the start command when it is green. When the run above has ended, build/native/trial-run.sh
   (untracked) queues for two cores and runs the red tree, then the green one
   with both suites once, with Lugh and without; then commit, push, and report
   to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
