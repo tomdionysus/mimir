@@ -114,8 +114,19 @@ processes. In order:
    - **Expiry**: a fixed 200 keys a database each 100 ms (the timer in
      tools/mimir_node.cpp). It does not rise with the backlog, does not take an
      idle node whole, and is no option. It holds the one keyspace lock, so a
-     larger step costs callers directly. First test: a backlog of expired keys
-     drains under steady load.
+     larger step costs callers directly. **In hand: its first test, the
+     redesign's first red** (the coordinating session, 2026-12-25), on
+     feature/durable-store, not written yet. Its shape (Decisions): a client
+     test in mimir/test/client (new node_expiry_test.cpp, named in its
+     CMakeLists), on Cluster(1) from cluster.h. Fill 40,000 keys through a
+     pipeline, all expiring at one later moment (PXAT); check by DBSIZE that
+     they are there before it; then a second connection writes short-lived keys
+     at a steady pace while DBSIZE is sampled. The backlog must be gone in
+     10 s. Today's step removes at most 2,000 a second a database, so at most
+     20,000 can go. To measure first: how fast one node takes pipelined SETs,
+     since every node writes by agreement (there is no mode without it), and
+     so how long the fill takes and what a steady load is. Seen red once, it
+     is committed DISABLED_ with its reason, enabled by the redesign's commit.
    - **Catch-up's class**: it runs as control, ahead of callers, with no share
      and no option. Mimir asks for names as control (agreements.cpp,
      gather_names); Dannan sends every agreement call as control (its node.cpp),
@@ -1570,6 +1581,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25 (this session): the test that expiry drains under load drives a
+  real node over a socket, not Database::expire_step. Why: the 200 keys and the
+  100 ms live in the node program, the share's interface waits for Dannan's
+  (g5), and a test of today's call would have to be rewritten by the change it
+  is there to judge. It runs on the real clock, so its bound is set wide of
+  what today's step can do, and it asserts the count left, not a rate.
 - 2026-12-25 (the coordinating session): catch-up without a kept store is
   mended now, before the write-path redesign, by batches of at most 256.
   Repair of damaged records takes the same batches in the same change. Expiry's
