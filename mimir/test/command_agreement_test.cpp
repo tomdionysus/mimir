@@ -649,6 +649,43 @@ TEST(CommandExpiry, NoTurnBeginsOnceStopped) {
   EXPECT_TRUE(bed.registers->record(0, "k").payload);
 }
 
+// Background work always makes progress (law 2). Valkey 8.1's documentation of
+// EXPIRE ("How Valkey reclaims expired keys"): its slow cycle, usually ten a
+// second, "tolerates having not more than 10% of the expired keys in the
+// memory". It gives no time for that; the 100 steps, ten seconds, are ours.
+// Only the backlog is counted, never the callers' own keys.
+//
+// Disabled until expiry has a share of the node's work: a turn of 200 keys
+// removes at most 20,000 in the 100 steps.
+TEST(CommandExpiry, DISABLED_ABacklogOfExpiredKeysDrainsUnderSteadyLoad) {
+  using namespace std::chrono_literals;
+  constexpr size_t backlog = 40000;
+  constexpr int steps = 100;
+  constexpr int callers = 64;
+  dannan::test::SteppedTime time;
+  AgreementBed bed(true, &time);
+  const auto held = [&] {
+    size_t count = 0;
+    for (size_t i = 0; i < backlog; ++i) count += bed.registers->record(0, "backlog:" + std::to_string(i)).payload ? 1 : 0;
+    return count;
+  };
+  // The wall clock stands still: every key ends at one moment.
+  for (size_t i = 0; i < backlog; ++i) ASSERT_EQ(bed.run({"SET", "backlog:" + std::to_string(i), "v", "PX", "1000"}), "+OK\r\n") << i;
+  bed.wall.advance(1001ms);
+  ASSERT_EQ(held(), backlog);
+
+  Expiry expiry(*bed.database, bed.io.get_executor(), time);
+  expiry.start();
+  for (int step = 0; step < steps; ++step) {
+    bed.wall.advance(100ms);
+    time.advance(100ms);
+    for (int caller = 0; caller < callers; ++caller)
+      ASSERT_EQ(bed.run({"SET", "caller:" + std::to_string(step) + ":" + std::to_string(caller), "v", "PX", "1000"}), "+OK\r\n");
+    bed.settle();
+  }
+  EXPECT_LE(held(), backlog / 10);
+}
+
 TEST(CommandAgreement, AnExpiryGivenALaterOneElsewhereIsNotDeleted) {
   using namespace std::chrono_literals;
   AgreementBed bed(true);
