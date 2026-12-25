@@ -2,6 +2,16 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the admin deadline race forced (feature/admin-api a8fd98f)
+
+- The clock passing the route's deadline (30 s) and the connection's idle
+  bound (31 s) in one step could end the connection before the 503 was
+  written; a change left undecided then kept the server from stopping. The
+  mend is in 346f251; AdminBed::advance_held now makes the race at will.
+- Red, with the mends undone: both named tests hung, stopped at 30 s. Green:
+  both passed, once. Only those two were run; the whole suite with them is in
+  the next gate, the node serving the screens.
+
 ## 2026-12-25: the Tir Admin plugin's first cut (feature/admin-api b1c72fa)
 
 - admin/: the overview with the live readings, Info, Clients, Slow log,
