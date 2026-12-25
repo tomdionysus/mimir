@@ -94,13 +94,9 @@ processes. In order:
       The plugin is committed (b1c72fa). The node serves it (9d1a76b,
       COMPLETED). Not yet seen: the real module served by a real node, whose
       test uses a stand-in module.
-      **In hand: the key browser** (GET keys and keys/{id}, mimir:data.read)
-      and the plugin's Keys screen, with their tests and the README and
-      CHANGELOG, are written in build/wt-admin and not committed. Not built
-      or tested until its gate runs: build/native/keys-run.sh (the new tests
-      red with the routes left out, then the suite once and the real node's
-      admin tests), then plugin-run.sh (the plugin's typecheck, build and
-      tests). Then: pull the formatted files back, commit, push, record.
+      The key browser and its screen are committed (3db6094, COMPLETED). Of the
+      first cut, only `persistence` is left. What the branch can do before
+      the repin: the built plugin served by a real node.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,

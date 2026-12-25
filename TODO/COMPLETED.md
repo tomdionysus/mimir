@@ -2,6 +2,22 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the key browser (feature/admin-api 3db6094)
+
+- GET /api/v1/keys and /api/v1/keys/{id}, under mimir:data.read, and the
+  plugin's Keys screen over them.
+- Red, with the routes left out: 13 of the 14 AdminKeys tests failed; the
+  other tests the id alone.
+- Gate, once, Release, native, on node-d: 721 ran, 685 passed, 1 failed, 35
+  skipped (705 before, 16 added). The one failure was the new test's own
+  mistake (SADD answers how many were added, not the set's size). Corrected,
+  and the 15 key browser tests run again: 15 passed. Only that test file
+  changed, so the suite was not run again.
+- The real node's admin tests: 11 of 11, one now asking for the keys route.
+- The plugin: typecheck and build clean, 24 tests passed (21 before), against
+  a stand-in node.
+- An earlier run stopped at a compiler warning in the new test file.
+
 ## 2026-12-25: the node serves the admin screens (feature/admin-api 9d1a76b)
 
 - admin.plugin names the screens' directory; the package installs them at the
