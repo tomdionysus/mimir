@@ -275,11 +275,16 @@ The work, in order:
    each); the first, /root/dagda-0160, is unchanged. Move to it when the
    coordinating session says. The newest green pair is Dannan 2cede831 with
    Dagda 6c77b6dac (2026-12-25), in no shared prefix that we know of.
-On Dannan: 0.16.0's tag, and an answer on founding (asked 2026-12-25 through
-the coordinating session): our founders set agreement_genesis and never call
-Context::founding().found(); a node that joins with cluster.bootstrap alone
-leaves it empty, and at 0.16.0 may find no holder of a genesis record to
-adopt from (by reading, not run). The repin and joining need the answer. On the
+On Dannan: 0.16.0's tag, and the mend for a joiner's founding record, which
+waits for the maintainer (proposed 2026-12-25: a node configured with
+agreement_genesis answers a fetch with a record made from its set). Dannan
+confirmed from its code that a joiner with no genesis set adopts nothing at
+0.16.0 and retries. Until that is ruled, a joiner is given the cluster's own
+cluster.genesis too. The maintainer has also ruled (relayed) that the hosted
+system decides who founds a cluster with no configured set; Dannan never
+founds by itself. For joining, and to test: a node that founded alone and is
+later given cluster.bootstrap without cluster.genesis has an empty set by
+tools/mimir_node.cpp, so it must name itself too. On the
 coordinating session: the window for the three-node profile.
 Dagda's keep-both table carries Mimir as "none", which stands; a row
 is owed only if the large-value design founds a space. Keep-both is on
