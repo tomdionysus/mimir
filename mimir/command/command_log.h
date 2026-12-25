@@ -35,6 +35,9 @@ class CommandLog {
     // The client's address and its CLIENT SETNAME name.
     std::string address;
     std::string name;
+    // How many arguments the command had, its name included; `args` may hold
+    // fewer.
+    size_t given = 0;
   };
 
   // Valkey's bounds on what an entry holds of a command.

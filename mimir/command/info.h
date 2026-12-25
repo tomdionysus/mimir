@@ -70,6 +70,38 @@ struct ClientInfo {
   bool strict = false;
 };
 
+// One database that holds keys, as this node's view has it.
+struct KeyspaceInfo {
+  uint64_t db = 0;
+  uint64_t keys = 0;
+  uint64_t expires = 0;
+};
+
+// One setting as CONFIG GET has it.
+struct SettingInfo {
+  std::string name;
+  std::string value;
+  // Changed on every node, by agreement; otherwise on this node only.
+  bool cluster_wide = false;
+};
+
+// One ACL user, without its passwords or their hashes: only how many it has.
+struct UserInfo {
+  std::string name;
+  bool enabled = false;
+  bool nopass = false;
+  bool skip_sanitize = false;
+  uint64_t passwords = 0;
+  // What ACL LIST shows after the flags and the hashes.
+  std::string rules;
+};
+struct UsersInfo {
+  // How many changes to the users have committed, the same on every node; 0
+  // while they are those the settings seed.
+  uint64_t serial = 0;
+  std::vector<UserInfo> users;
+};
+
 ClientInfo client_info_of(const Session& session, uint64_t now_ms);
 // Its line of CLIENT LIST, in Valkey's field order.
 std::string client_text(const ClientInfo& client);

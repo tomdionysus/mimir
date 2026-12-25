@@ -73,6 +73,8 @@ Listener::Listener(const Settings& settings, Sources sources, const std::string&
     : _sources(std::move(sources)),
       _api(api_options(settings, version), _sources.verifier, _sources.time, _sources.wall, _sources.executor, _sources.logger),
       _dannan(_api, _sources.nodes, _sources.hlc, _sources.time, _sources.wall, _sources.votes, _sources.clock_offset_bound),
+      _lists(_api, _sources.database),
+      _acl(_api, _sources.database),
       _members_spec(dannan::admin::cluster_spec()),
       _members(_members_spec, [this] { return cluster_members(_dannan.members(), _sources.nodes.roster()); }),
       _common(

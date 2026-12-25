@@ -259,7 +259,10 @@ It speaks TLS 1.3 with X25519MLKEM768 only, which current browsers have. They ca
 verify ML-DSA, so for a browser use an ECDSA certificate and set
 `tls.relaxations.mimir.admin.classical_certificate.refuse` to false. `/health` and `/ready`
 need no credential; every other route needs a token with its scope. The routes are
-`/api/v1/info` (every `INFO` section as JSON), `/api/v1/cluster`, `/api/v1/node`,
+`/api/v1/info` (every `INFO` section as JSON), `/api/v1/clients` (this
+node's connections), `/api/v1/keyspace` (its databases), `/api/v1/config` (its settings),
+`/api/v1/slowlog` (its slow log; the arguments only with `mimir:data.read` too), `/api/v1/acl/users` (the cluster's users, never a
+password or its hash), `/api/v1/acl/log` (this node's refusals; the key or channel only with `mimir:data.read` too), `/api/v1/cluster`, `/api/v1/node`,
 `/api/v1/whoami` and, under `/api/v1/dannan/`, `members`, `peers`, `partition` and `clock`,
 all at `mimir:read`. Redis users and passwords do not open it.
 

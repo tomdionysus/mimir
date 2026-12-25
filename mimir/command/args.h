@@ -33,6 +33,8 @@ inline constexpr const char* syntax_error = "ERR syntax error";
 bool iequals(std::string_view a, std::string_view b) noexcept;
 std::string lower(std::string_view text);
 std::string upper(std::string_view text);
+// Appends an argument as MONITOR shows it: quoted, with Valkey's escapes.
+void quote_into(std::string& out, std::string_view arg);
 
 // A 64-bit integer as Valkey reads one: an optional '-', then "0" alone or a
 // digit 1-9 and more digits, nothing else, in range.

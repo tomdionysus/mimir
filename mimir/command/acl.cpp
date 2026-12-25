@@ -694,6 +694,11 @@ std::string Acl::describe(const User& user) {
   std::string out;
   for (const std::string& flag : flags_of(user)) out += flag + " ";
   for (const std::string& hash : user.passwords) out += "#" + hash + " ";
+  return out + describe_rules(user);
+}
+
+std::string Acl::describe_rules(const User& user) {
+  std::string out;
   const auto selector_text = [](const Selector& s) {
     std::string text;
     if (s.all_keys) {
@@ -808,7 +813,8 @@ std::vector<std::string> Acl::categories_of(std::string_view command) {
   return out;
 }
 
-void Acl::log(std::string reason, std::string context, std::string object, std::string username, std::string client_info, uint64_t now_ms) {
+void Acl::log(std::string reason, std::string context, std::string object, std::string username, std::string client_info, std::string address,
+              uint64_t now_ms) {
   // Valkey looks at the ten newest for one to count again, within a minute.
   constexpr size_t looked_at = 10;
   constexpr uint64_t grouping_ms = 60000;
@@ -822,11 +828,13 @@ void Acl::log(std::string reason, std::string context, std::string object, std::
     ++moved.count;
     moved.updated_ms = now_ms;
     moved.client_info = std::move(client_info);
+    moved.address = std::move(address);
     _log.push_front(std::move(moved));
     return;
   }
   _log.push_front(
-      LogEntry{1, std::move(reason), std::move(context), std::move(object), std::move(username), now_ms, now_ms, std::move(client_info), _next_log_id++});
+      LogEntry{1, std::move(reason), std::move(context), std::move(object), std::move(username), now_ms, now_ms, std::move(client_info),
+               std::move(address), _next_log_id++});
   while (_log.size() > kept) _log.pop_back();
 }
 

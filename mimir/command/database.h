@@ -46,6 +46,10 @@
 namespace mimir::command {
 
 struct Info;
+struct ClientInfo;
+struct KeyspaceInfo;
+struct SettingInfo;
+struct UsersInfo;
 
 // The defaults of mimir-damaged-records-kept and mimir-damaged-record-bytes:
 // the damaged stored records kept aside for MIMIR DAMAGED, and the bytes of
@@ -217,6 +221,18 @@ class Database {
   // INFO's figures, the sections chosen as info_of chooses them (info.h).
   // Thread-safe.
   Info info(const std::vector<std::string>& asked) DANNAN_EXCLUDES(_mutex);
+  // Every connection as CLIENT LIST has it, and the databases that hold keys
+  // (info.h). Thread-safe.
+  std::vector<ClientInfo> clients() DANNAN_EXCLUDES(_mutex);
+  std::vector<KeyspaceInfo> keyspace() DANNAN_EXCLUDES(_mutex);
+  // Every setting CONFIG GET knows, by name. Thread-safe.
+  std::vector<SettingInfo> settings_now() DANNAN_EXCLUDES(_mutex);
+  // A command log's entries, the newest first. Thread-safe.
+  std::vector<CommandLog::Entry> logged(LogType type) DANNAN_EXCLUDES(_mutex);
+  // The users as this node has them installed (info.h), and ACL LOG's entries,
+  // the newest first. Thread-safe.
+  UsersInfo users() DANNAN_EXCLUDES(_mutex);
+  std::vector<Acl::LogEntry> refusals() DANNAN_EXCLUDES(_mutex);
 
   // A connection has gone: its watches end. Thread-safe.
   void forget(Session& session);
@@ -794,6 +810,8 @@ class Database {
   std::unordered_map<std::string, std::vector<Session*>> _watchers DANNAN_GUARDED_BY(_mutex);
   Scripting _scripting DANNAN_GUARDED_BY(_mutex);
   Acl _acl DANNAN_GUARDED_BY(_mutex);
+  // How many changes to the users had committed when these were installed.
+  uint64_t _users_serial DANNAN_GUARDED_BY(_mutex) = 0;
   // MONITOR's connections, by id.
   std::map<int64_t, Session*> _monitors DANNAN_GUARDED_BY(_mutex);
   // Waits ended by CLIENT UNBLOCK or UNPAUSE during a command: woken after it.

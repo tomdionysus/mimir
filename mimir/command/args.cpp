@@ -35,6 +35,45 @@ std::string upper(std::string_view text) {
   return out;
 }
 
+void quote_into(std::string& out, std::string_view arg) {
+  static constexpr char hex[] = "0123456789abcdef";
+  out += '"';
+  for (unsigned char c : arg) {
+    switch (c) {
+      case '\\':
+        out += "\\\\";
+        break;
+      case '"':
+        out += "\\\"";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
+      case '\a':
+        out += "\\a";
+        break;
+      case '\b':
+        out += "\\b";
+        break;
+      default:
+        if (c >= 0x20 && c < 0x7f) {
+          out += static_cast<char>(c);
+        } else {
+          out += "\\x";
+          out += hex[c >> 4];
+          out += hex[c & 0xf];
+        }
+    }
+  }
+  out += '"';
+}
+
 std::optional<int64_t> parse_integer(std::string_view text) noexcept {
   if (text.empty() || text.size() > 20) return std::nullopt;
   size_t i = 0;

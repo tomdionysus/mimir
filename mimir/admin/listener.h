@@ -25,6 +25,8 @@
 #include "dannan/listen/listener.h"
 #include "dannan/membership/node_record.h"
 #include "dannan/status/log.h"
+#include "mimir/admin/acl_routes.h"
+#include "mimir/admin/node_lists.h"
 #include "mimir/admin/settings.h"
 
 namespace mimir::command {
@@ -74,6 +76,8 @@ class Listener {
   Sources _sources;
   dannan::admin::Api _api;
   dannan::admin::DannanRoutes _dannan;
+  NodeLists _lists;
+  AclRoutes _acl;
   dannan::admin::ListSpec<dannan::admin::ClusterMember> _members_spec;
   dannan::admin::VectorSource<dannan::admin::ClusterMember> _members;
   dannan::admin::Common _common;

@@ -30,7 +30,7 @@ std::vector<std::string> CommandLog::kept(std::span<const std::string> args) {
 }
 
 void CommandLog::add(uint64_t unix_seconds, uint64_t value, std::span<const std::string> args, std::string address, std::string name, size_t max_len) {
-  add(Entry{0, unix_seconds, value, kept(args), std::move(address), std::move(name)}, max_len);
+  add(Entry{0, unix_seconds, value, kept(args), std::move(address), std::move(name), args.size()}, max_len);
 }
 
 void CommandLog::add(Entry entry, size_t max_len) {

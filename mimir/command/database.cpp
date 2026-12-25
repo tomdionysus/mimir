@@ -22,6 +22,7 @@
 #include "dannan/net/codec.h"
 #include "mimir/command/args.h"
 #include "mimir/command/handlers.h"
+#include "mimir/command/info.h"
 #include "mimir/keyspace/rdb.h"
 
 namespace mimir::command {
@@ -497,13 +498,13 @@ std::optional<std::string> Database::acl_refusal_locked(Session& session, const 
   ++(verdict.denial == Denial::command ? denials.command : verdict.denial == Denial::key ? denials.key : denials.channel);
   std::string reason = verdict.denial == Denial::command ? "command" : verdict.denial == Denial::key ? "key" : "channel";
   std::string object = verdict.denial == Denial::command ? Acl::full_name(args) : args[verdict.position];
-  _acl.log(std::move(reason), std::string(context), std::move(object), session.user, connection::client_line(session, _wall.unix_ms()), _wall.unix_ms());
+  _acl.log(std::move(reason), std::string(context), std::move(object), session.user, connection::client_line(session, _wall.unix_ms()), session.address, _wall.unix_ms());
   return Acl::message(verdict, session.user, args, false);
 }
 
 void Database::log_auth_failure_locked(Session& session, std::string_view username) {
   ++_denials.auth;
-  _acl.log("auth", "toplevel", "AUTH", std::string(username), connection::client_line(session, _wall.unix_ms()), _wall.unix_ms());
+  _acl.log("auth", "toplevel", "AUTH", std::string(username), connection::client_line(session, _wall.unix_ms()), session.address, _wall.unix_ms());
 }
 
 void Call::notify(char cls, std::string_view event, std::string_view key) DANNAN_NO_THREAD_SAFETY_ANALYSIS { database.notify_locked(db, cls, event, key); }
@@ -794,46 +795,6 @@ bool Database::unblock_locked(int64_t client, bool error) {
 
 namespace {
 
-// An argument as MONITOR shows it: quoted, with Valkey's escapes.
-void quote_into(std::string& out, std::string_view arg) {
-  static constexpr char hex[] = "0123456789abcdef";
-  out += '"';
-  for (unsigned char c : arg) {
-    switch (c) {
-      case '\\':
-        out += "\\\\";
-        break;
-      case '"':
-        out += "\\\"";
-        break;
-      case '\n':
-        out += "\\n";
-        break;
-      case '\r':
-        out += "\\r";
-        break;
-      case '\t':
-        out += "\\t";
-        break;
-      case '\a':
-        out += "\\a";
-        break;
-      case '\b':
-        out += "\\b";
-        break;
-      default:
-        if (c >= 0x20 && c < 0x7f) {
-          out += static_cast<char>(c);
-        } else {
-          out += "\\x";
-          out += hex[c >> 4];
-          out += hex[c & 0xf];
-        }
-    }
-  }
-  out += '"';
-}
-
 // Whether argument `i` of `args` is a secret, by the command table's mark.
 bool redacted(const std::vector<std::string>& args, size_t i) {
   const Spec* spec = find_spec(args[0]);
@@ -930,7 +891,7 @@ void Database::ran_locked(const Session& session, const std::vector<std::string>
     if (threshold && *threshold >= 0 && measured[i] >= static_cast<uint64_t>(*threshold)) lengths[i] = log_length_locked(static_cast<LogType>(i));
   }
   if (std::all_of(lengths.begin(), lengths.end(), [](size_t length) { return length == 0; })) return;
-  CommandLog::Entry entry{0, _wall.unix_ms() / 1000, 0, CommandLog::kept(args), session.address, session.name};
+  CommandLog::Entry entry{0, _wall.unix_ms() / 1000, 0, CommandLog::kept(args), session.address, session.name, args.size()};
   // A secret is logged as MONITOR shows it; the place that stands for the
   // arguments cut off is no argument.
   const bool cut = args.size() > entry.args.size();
@@ -2262,6 +2223,7 @@ bool Database::install_acl_locked(const std::string& version, const cluster::Rec
   const auto before = _acl.users();
   if (_acl.replace_users(*lines)) return false;
   known = version;
+  _users_serial = record.serial;
   // A user gone: its connections close. A user whose channels narrowed:
   // those of its subscribers the new permissions refuse close.
   std::set<Session*> refused;
@@ -2277,6 +2239,21 @@ bool Database::install_acl_locked(const std::string& version, const cluster::Rec
       session->kill();
   }
   return true;
+}
+
+UsersInfo Database::users() {
+  dannan::contract::Lock lock(_mutex);
+  UsersInfo out;
+  out.serial = _users_serial;
+  for (const auto& [name, user] : _acl.users())
+    out.users.push_back({name, user.enabled, user.nopass, user.skip_sanitize, user.passwords.size(), Acl::describe_rules(user)});
+  return out;
+}
+
+std::vector<Acl::LogEntry> Database::refusals() {
+  dannan::contract::Lock lock(_mutex);
+  const auto& entries = _acl.log_entries();
+  return {entries.begin(), entries.end()};
 }
 
 Agreements::Changed Database::speculate_functions(const Proposal& proposal, const cluster::Record& base) {

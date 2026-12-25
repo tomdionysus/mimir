@@ -103,6 +103,8 @@ class Acl {
 
   // What ACL LIST shows after "user <name> ".
   static std::string describe(const User& user);
+  // Its part after the flags and the passwords' hashes.
+  static std::string describe_rules(const User& user);
   // ACL GETUSER's parts of one selector.
   static std::string describe_commands(const Selector& selector);
   static std::string describe_keys(const Selector& selector);
@@ -146,9 +148,11 @@ class Acl {
     uint64_t created_ms = 0;
     uint64_t updated_ms = 0;
     std::string client_info;
+    std::string address;
     uint64_t id = 0;
   };
-  void log(std::string reason, std::string context, std::string object, std::string username, std::string client_info, uint64_t now_ms);
+  void log(std::string reason, std::string context, std::string object, std::string username, std::string client_info, std::string address,
+           uint64_t now_ms);
   const std::deque<LogEntry>& log_entries() const noexcept { return _log; }
   void reset_log() { _log.clear(); }
 

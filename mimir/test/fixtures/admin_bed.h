@@ -19,6 +19,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -33,15 +34,23 @@
 
 namespace mimir::test {
 
+inline std::string json_text(const dannan::json::value& from) {
+  const auto bytes = dannan::json::to_bytes(from);
+  return {bytes.begin(), bytes.end()};
+}
+
 // Credentials a test names, each with its scopes.
 struct NamedVerifier final : dannan::admin::Verifier {
   std::map<std::string, dannan::admin::Verdict> known;
 
-  void allow(const std::string& credential, std::vector<std::string> scopes) {
+  // `acr` and when it signed on, for a credential that has stepped up.
+  void allow(const std::string& credential, std::vector<std::string> scopes, const std::string& acr = {}, std::optional<uint64_t> auth_time_unix_ms = {}) {
     dannan::admin::Verdict verdict;
     verdict.kind = dannan::admin::Verdict::Kind::resolved;
     verdict.principal.subject = credential;
     verdict.principal.scopes = std::move(scopes);
+    verdict.principal.acr = acr;
+    verdict.principal.auth_time_unix_ms = auth_time_unix_ms;
     known[credential] = std::move(verdict);
   }
   void verify(std::string credential, boost::asio::any_io_executor executor, std::function<void(dannan::admin::Verdict)> done) override {
@@ -83,12 +92,16 @@ struct AdminBed {
     thread.join();
   }
 
-  Response ask(const std::string& method, const std::string& target, const std::string& credential = {}) {
+  Response ask(const std::string& method, const std::string& target, const std::string& credential = {}, const std::string& body = {},
+               const std::string& if_match = {}) {
     boost::asio::io_context client;
     boost::asio::ip::tcp::socket socket(client);
     socket.connect({boost::asio::ip::make_address("127.0.0.1"), listener.port()});
     const std::string who = credential.empty() ? "" : "Authorization: Bearer " + credential + "\r\n";
-    boost::asio::write(socket, boost::asio::buffer(method + " " + target + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" + who + "\r\n"));
+    const std::string match = if_match.empty() ? "" : "If-Match: " + if_match + "\r\n";
+    const std::string holds = body.empty() ? "" : "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+    boost::asio::write(socket,
+                       boost::asio::buffer(method + " " + target + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" + who + match + holds + "\r\n" + body));
     boost::beast::flat_buffer buffer;
     boost::beast::http::response_parser<boost::beast::http::string_body> parser;
     boost::beast::http::read(socket, buffer, parser);

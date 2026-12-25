@@ -173,6 +173,38 @@ Info Database::info(const std::vector<std::string>& asked) {
   return info_of(*this, asked, now_ms());
 }
 
+std::vector<ClientInfo> Database::clients() {
+  dannan::contract::Lock lock(_mutex);
+  const uint64_t now = now_ms();
+  std::vector<ClientInfo> out;
+  out.reserve(sessions_locked().size());
+  for (const auto& [id, session] : sessions_locked()) out.push_back(client_info_of(*session, now));
+  return out;
+}
+
+std::vector<KeyspaceInfo> Database::keyspace() {
+  dannan::contract::Lock lock(_mutex);
+  std::vector<KeyspaceInfo> out;
+  for (size_t i = 0; i < databases(); ++i) {
+    auto& keys = db_locked(i);
+    if (keys.size() > 0) out.push_back({i, keys.size(), keys.expiring()});
+  }
+  return out;
+}
+
+std::vector<SettingInfo> Database::settings_now() {
+  dannan::contract::Lock lock(_mutex);
+  std::vector<SettingInfo> out;
+  for (const auto& [name, value] : config_locked()) out.push_back({name, value, cluster_setting(name)});
+  return out;
+}
+
+std::vector<CommandLog::Entry> Database::logged(LogType type) {
+  dannan::contract::Lock lock(_mutex);
+  const CommandLog& log = log_locked(type);
+  return log.newest(log.size());
+}
+
 std::string info_text(const Info& info) {
   std::ostringstream out;
   for (size_t i = 0; i < info.sections.size(); ++i) {
