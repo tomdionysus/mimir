@@ -91,14 +91,9 @@ processes. In order:
       Dannan 0.16.0's package. The certificate's recipe alone was run by hand.
       Owed once on the whole branch before its merge: the client tests
       whole, the differential gate and sanitizers.
-      The plugin is committed (b1c72fa). The node's side is written in
-      build/wt-admin, uncommitted: admin.plugin, mimir/admin/screens, the
-      Listener and the root; the install rule (MIMIR_ADMIN_SCREENS),
-      debian/rules and copyright (React and React Router are in the module),
-      tools/ci.sh's admin-build and admin steps, and the docs. Its build, the
-      whole suite and the real node's admin tests are running
-      (build/native/screens-run.sh, from the snapshot screens-src; the
-      formatted files come back there). Then: commit it.
+      The plugin is committed (b1c72fa). The node serves it (9d1a76b,
+      COMPLETED). Not yet seen: the real module served by a real node, whose
+      test uses a stand-in module.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,

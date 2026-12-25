@@ -2,6 +2,20 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the node serves the admin screens (feature/admin-api 9d1a76b)
+
+- admin.plugin names the screens' directory; the package installs them at the
+  default. The default missing is logged and the API runs alone; a named
+  directory without screens, or a manifest that is refused, stops the start.
+- Gate, once, Release, native, on node-d: 705 ran, 670 passed, 0 failed, 35
+  skipped (699 before, one race test and five here added); the real node's
+  admin tests 11 of 11, two of them new. The new tests were not seen red.
+- The real node served a stand-in module, not the built one. The package,
+  MIMIR_ADMIN_SCREENS and ci.sh's new steps have not been run. The branch
+  still owes its client tests whole, the differential gate and sanitizers.
+- The first run failed at staging, before any build: a file list sent over
+  ssh with its line breaks.
+
 ## 2026-12-25: the admin deadline race forced (feature/admin-api a8fd98f)
 
 - The clock passing the route's deadline (30 s) and the connection's idle
