@@ -125,8 +125,8 @@ processes. In order:
      at loader, and Mimir's own name requests move with them. The name page loads the shard's whole name
      list for each 1,000 names given.
    - **Catch-up's progress, without a kept store: in hand on
-     feature/durable-store**, written, its red and green runs waiting for two
-     cores (build/native/catchup-run.sh). read_names gave Dannan's catch_up
+     feature/durable-store**, written, its red and green runs in hand on
+     a build server (build/native/catchup-run.sh). read_names gave Dannan's catch_up
      every name of a shard in one call with 10 s, all or nothing, so a shard
      that needed longer never finished and the node never voted. By reading,
      the same holds at any speed for a shard of more than 4096 names, the most
@@ -138,17 +138,10 @@ processes. In order:
      tried again until a restart; its keys are read from a majority. Without
      one, a shard's damaged records are read in one call, as catch-up's names
      were, so more than 4096 in a shard can never be repaired. The same batches
-     go in with catch-up's, now (Decisions); not written yet:
-     - Code (Agreements::repair): the first `batch` names of the first damaged
-       shard; halved on failure before repair_later, doubled on success; a
-       batch repaired leaves the list, one still not decoding goes to its end;
-       the shard counts as one repair once its list is empty.
-     - Test (cluster_space_test.cpp): 4196 records in one shard, put there by
-       multi-name changes of 256 with no notice, each damaged once
-       (RecordingStore::damage, 1 write missed); the node votes again, INFO has
-       4196 damaged records and one repair, no keep is over 256 names.
-     - Its red is catch-up mended and repair not, since the old code fails at
-       catch-up first: a second red step, between the queued job's two.
+     are written in catch-up's change (Decisions) and queued with it: its test
+     (4196 damaged records in one shard) red with catch-up mended and repair
+     not, then the whole suite green. A record still not decoding goes behind
+     the rest of its shard's, and only a batch that repaired none waits.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -652,7 +645,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
 - **At the repin to Dannan 0.16.0: a timer can be cancelled** (the
-  coordinating session, 2026-12-25). contract::Schedule and
+  coordinating session, 2026-12-25; landed on Dannan's develop at 92b859af, the
+  shape final). contract::Schedule and
   dannan::Time::after return contract::Cancel: never empty, safe from any thread, safe
   twice and after the run; a cancelled task never runs and is dropped. The
   one provider found in Mimir is HeldTime::after in
