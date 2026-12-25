@@ -2,6 +2,21 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the key page's bound lowered, its tests seen red (feature/admin-api db463aa and the commit after it)
+
+- Two tests added: a walk while keys come and go, and the page's default and
+  most. A page now examines 1,000 keys, not 10,000.
+- Red, each on code broken by hand and not kept: the cursor one past its
+  position (both walk tests missed keys); the default and the ceiling ignored
+  (1,000 for 100, 1,500 for 1,000); the examined bound ignored (1 page for at
+  least 3).
+- Green on node-d: 17 of 17 key browser tests (16 AdminKeys, 1 CommandBrowse).
+  The suite was not run again.
+- Timed on a real node: at 10,000 on a lightly loaded machine, a SET beside
+  pages without a pause had p50 8.4 ms and max 29.1 (alone 0.23 and 4.4). At
+  1,000 on a busier one, p50 1.5 and max 10.8 (alone 0.43 and 6.2); to be
+  timed again on a quiet machine.
+
 ## 2026-12-25: the key browser (feature/admin-api 3db6094)
 
 - GET /api/v1/keys and /api/v1/keys/{id}, under mimir:data.read, and the

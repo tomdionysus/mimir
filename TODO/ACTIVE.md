@@ -97,17 +97,17 @@ processes. In order:
       The key browser and its screen are committed (3db6094, COMPLETED). Of the
       first cut, only `persistence` is left.
       **In hand**, in order:
-      1. Two more tests of the key list, in build/wt-admin, not committed: a
-         walk while keys come and go, and the page's default and most
-         (build/native/keys-one.sh). Then commit, push, record.
-      2. A page holds the database lock for its whole walk, so the worst one
-         (10,000 keys examined, none matching, beside a writer) is timed once
-         on a real node: build/native/page-run.sh and page-probe.py. The
-         figure and what bounds it go in README's admin section. If it stalls
-         writers noticeably, the examined bound is lowered (the coordinating
-         session), not a lock break added.
-      3. The coordinating session is sent both results.
-      4. The built plugin served by a real node, as a Chromium test: the
+      1. A page holds the database lock for its whole walk, and at 10,000
+         keys examined it stalled a writer, so the bound is 1,000 (Decisions).
+         Left: the 1,000 bound timed on a quiet machine
+         (build/native/page-run.sh, waiting for all of node-d; the 10,000
+         figures are in build/native/page-10000.out), then the figures for
+         both bounds in README's admin section, saying plainly that a client
+         walking without a pause slows writers and that the bound keeps it
+         small, and the result to the coordinating session.
+      2. The Keys screen looks further by itself when a page comes back empty:
+         at 1,000 examined, one rare key among 200,000 is up to 200 pages.
+      3. The built plugin served by a real node, as a Chromium test: the
          node's `admin.cors_origins` names the console's origin; the browser
          needs a classical certificate and its relaxation
          (`tls.relaxations.mimir.admin.classical_certificate.refuse: false`);
@@ -1563,13 +1563,17 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25: a key page examines at most 1,000 keys, not 10,000, and the walk
+  keeps the database lock throughout (agreed with the coordinating session).
+  Why: beside pages of 10,000 asked for without a pause, a typical SET took
+  8.4 ms against 0.23 ms alone. A lower bound was preferred to a lock break.
 - 2026-12-25: the key browser walks as SCAN does, by its own route, not the
   kit's list. Why: the kit's list over held items copies and sorts every one
   for each page, and takes a short page as the last, which a walk with a
   pattern is not. A key is named by the base64url of its bytes, because the
   text shown for bytes that are not UTF-8 cannot be turned back. It counts no
   look-up, as MEMORY USAGE does not. It removes no expired key it meets, so a
-  read stays a read; a page examines at most 10,000 keys, so a pattern few
+  read stays a read; a page examines at most 1,000 keys, so a pattern few
   match never holds the database for long; a view gives at most 100 elements
   and 64 KiB. A key over 32 KiB is listed without an id, because the HTTP
   request's head is bounded at 64 KiB.
