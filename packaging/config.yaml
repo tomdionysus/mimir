@@ -26,6 +26,14 @@ cluster:
   listen:
     address: 127.0.0.1
     port: 16379
+# The admin API, HTTPS on this host only, with the certificate the package made
+# (admin.pem and admin.key beside this file). It answers nothing but /health and
+# /ready until admin.tokens, in secrets.yaml, names a token; any other address
+# needs a certificate of your own. Without a port there is no admin API.
+admin:
+  listen:
+    address: 127.0.0.1
+    port: 6381
 log:
   level: INFO
   format: json

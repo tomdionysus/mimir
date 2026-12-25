@@ -27,6 +27,7 @@ Depends:
  lua-cjson,
  lua-bitop,
  lua-cmsgpack,
+ openssl,
  ${shlibs:Depends},
  ${misc:Depends},
 Recommends:

@@ -38,7 +38,8 @@ sudo apt install mimir
 The package installs `/usr/bin/mimir-node`, the manual page `mimir-node(1)`,
 `/etc/mimir/config.yaml` (a cluster of one, on loopback), and `mimir.service`, installed
 disabled. It makes the `mimir` user, `/etc/mimir/secrets.yaml` for the users,
-`/etc/mimir/cluster.key` and `/var/lib/mimir`. Review the settings, then:
+`/etc/mimir/cluster.key`, the admin API's `/etc/mimir/admin.pem` and `admin.key`, and
+`/var/lib/mimir`. Review the settings, then:
 
 ```
 sudo systemctl enable --now mimir
@@ -242,7 +243,9 @@ accepted. `INFO clients` counts the open TLS connections by key exchange group
 
 A node given `admin.listen.port` serves an admin API there, JSON over HTTPS, for programs
 and for Tir Admin's console; without it there is none. It listens on 127.0.0.1 unless
-`admin.listen.address` says otherwise, and any other address needs a certificate of your own:
+`admin.listen.address` says otherwise, and any other address needs a certificate of your own.
+The package turns it on at 127.0.0.1:6381 with a self-signed certificate made at install, so
+there only `admin.tokens` is left to add, in `secrets.yaml`. With a certificate of your own:
 
 ```yaml
 admin:

@@ -8,7 +8,7 @@
 # mimir postinst: after the mimir user exists (the debhelper snippet), the
 # site's files, each made only if absent and never part of the package:
 # secrets.yaml (the users) and cluster.key (the cluster's key), mode 600 for
-# the mimir user, and the state directory.
+# the mimir user, the admin API's certificate and key, and the state directory.
 
 set -e
 
@@ -22,6 +22,37 @@ if [ "$1" = "configure" ]; then
     if [ ! -e /etc/mimir/cluster.key ]; then
         (umask 077 && head -c 32 /dev/urandom >/etc/mimir/cluster.key)
         chown mimir:mimir /etc/mimir/cluster.key
+    fi
+    # The admin API's own pair, for loopback only: self-signed, ECDSA P-256.
+    # With either file there, both are the site's.
+    if [ ! -e /etc/mimir/admin.pem ] && [ ! -e /etc/mimir/admin.key ]; then
+        pair=$(mktemp -d /etc/mimir/.admin.XXXXXX)
+        trap 'rm -rf "$pair"' EXIT
+        cat >"$pair/request" <<'EOF'
+[req]
+prompt = no
+distinguished_name = name
+x509_extensions = server
+[name]
+CN = localhost
+[server]
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:localhost, IP:127.0.0.1, IP:::1
+EOF
+        (umask 077 && openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -sha256 -days 3650 \
+            -config "$pair/request" -keyout "$pair/key" -out "$pair/pem" 2>"$pair/said") || {
+            cat "$pair/said" >&2
+            exit 1
+        }
+        chown mimir:mimir "$pair/key"
+        chmod 0600 "$pair/key"
+        chmod 0644 "$pair/pem"
+        mv "$pair/key" /etc/mimir/admin.key
+        mv "$pair/pem" /etc/mimir/admin.pem
+        rm -rf "$pair"
+        trap - EXIT
     fi
     install -d -o mimir -g mimir -m 0700 /var/lib/mimir
     if [ -z "${2:-}" ]; then

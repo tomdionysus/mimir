@@ -130,6 +130,10 @@ Changed:
 - `/api/v1/events` on the admin API streams the node's commands a second, its connections
   and whether it is catching up, as server-sent events, at most once a second and only when
   they change. `admin.streams` and `admin.streams_per_subject` bound how many are open.
+- The package turns the admin API on, at `127.0.0.1:6381` only, with a self-signed ECDSA
+  P-256 pair its postinst makes once (`/etc/mimir/admin.pem` and `admin.key`). No token is
+  made, so nobody can sign in until `admin.tokens` names one. The package now depends on
+  `openssl`.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.

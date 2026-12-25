@@ -215,13 +215,22 @@ case "$step" in
     deb=$(ls "$top"/build-deb/mimir_*_"$(dpkg --print-architecture)".deb)
     $sudo apt-get install -y "$deb"
     id mimir
-    for check in "/etc/mimir/secrets.yaml mimir 600" "/etc/mimir/cluster.key mimir 600" "/var/lib/mimir mimir 700"; do
+    for check in "/etc/mimir/secrets.yaml mimir 600" "/etc/mimir/cluster.key mimir 600" "/etc/mimir/admin.key mimir 600" \
+      "/etc/mimir/admin.pem root 644" "/var/lib/mimir mimir 700"; do
       set -- $check
       [ "$(stat -c '%U %a' "$1")" = "$2 $3" ] || {
         echo "$1: $(stat -c '%U %a' "$1"), not $2 $3" >&2
         exit 1
       }
     done
+    openssl x509 -in /etc/mimir/admin.pem -noout -text | grep -q 'ASN1 OID: prime256v1'
+    openssl verify -CAfile /etc/mimir/admin.pem -verify_ip 127.0.0.1 /etc/mimir/admin.pem
+    # The key is the certificate's, and configuring again keeps both.
+    [ "$($sudo openssl pkey -in /etc/mimir/admin.key -pubout)" = "$(openssl x509 -in /etc/mimir/admin.pem -noout -pubkey)" ]
+    made=$($sudo sha256sum /etc/mimir/admin.pem /etc/mimir/admin.key)
+    $sudo dpkg-reconfigure -f noninteractive mimir
+    [ "$($sudo sha256sum /etc/mimir/admin.pem /etc/mimir/admin.key)" = "$made" ]
+    [ -z "$($sudo find /etc/mimir -name '.admin.*')" ]
     mimir-node --version
     $sudo apt-get purge -y mimir
     if [ -e /etc/mimir ] || [ -e /var/lib/mimir ]; then

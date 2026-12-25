@@ -58,6 +58,13 @@ Only builds of a tag are released.
   and `/etc/mimir/cluster.key` (32 random bytes), both mode 600 for the
   `mimir` user, and `/var/lib/mimir`, the state directory. They are the
   site's, never the package's.
+- The admin API is on, at `127.0.0.1:6381` only. The postinst makes its
+  certificate once, `/etc/mimir/admin.pem` with `admin.key` (mode 600, for the
+  `mimir` user): self-signed, ECDSA P-256, for `localhost` and loopback, valid
+  ten years. If either file is there it touches neither. To renew the pair,
+  delete both and run `dpkg-reconfigure mimir`, then restart the service.
+  Nobody can sign in until `admin.tokens` names a token (the README's "The
+  admin API"), and any other address needs a certificate of your own.
 - `mimir.service` runs `mimir-node --config /etc/mimir/config.yaml` as
   `mimir`, sandboxed. It is installed disabled and not started; an upgrade
   restarts it if it is enabled or running.
