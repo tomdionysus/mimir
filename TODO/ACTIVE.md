@@ -82,6 +82,20 @@ processes. In order:
    - Lugh's release on Dannan 0.16.0: its verifier. The coordinating session
      says when a client-only prefix of it exists.
    Builds are native: build/native/any-green.sh is the pattern.
+1a. **The three-node write-path run: ready, waits for its window.** Asked of
+   the coordinating session 2026-12-25; no answer yet. It needs node-a,
+   node-c and node-d claimed whole under the claim name prof3 (node-b is
+   down), then, from build/prof:
+   `bash prof3-native.sh run bin/mimir-node-81d8a55 2026-12-25-prof3`, about
+   25 minutes. It refuses to start without the claims and releases them.
+   The binary is feature/durable-store at 81d8a55, a release build, so the
+   nodes keep their votes on disk. Checked on two nodes, 200 INCR a run:
+   counters right, clean stops. Not tried yet: its perf, ping and Valkey
+   parts, which the check leaves out.
+   To look at in the full run, from that check on shared servers and too
+   small to be a figure: many keys had about 95 ms p50 where one key had 6.
+   The other ask, if the window is days away: move to the shared prefix
+   dagda-0160b now and do the password sign-on ahead of the repin.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -248,7 +262,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     and an optional bound that refuses; and Dannan's session reviews the
     design now, as the maintainer's exception to its 0.16.0-only order,
     passed on through the coordinating session.
-  - Next, in order: (1) step 2, build/prof/prof3.sh on three build
+  - Next, in order: (1) step 2, build/prof/prof3-native.sh (see
+    item 1a) on three build
     servers claimed whole, in the window the coordinating session
     reserves by board note (start within minutes, about 25 min, release
     at once); (2) the reviewers' word on revision 3; (3) the design back
@@ -480,9 +495,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Codec, DurableStoreOptions{fresh, max_value_bytes 16 MiB, ...};
   ready() when its files are whole, or none and fresh; page() and
   figures() beside the AcceptorStore interface.
-  6b's design is landed (COMPLETED). Scripts that start a stateful node
-  need a custody source: check build/m4.sh and build/prof/prof3.sh before
-  their next run.
+  6b's design is landed (COMPLETED). build/m4/m4.sh and the old
+  build/prof/prof3.sh start nodes with no custody and with 0.2.x's option
+  names, in the container: use prof3-native.sh instead.
   - For the release notes: a fresh package install no
     longer starts until the operator has made custody (one command), as
     Lir's does not; 0.2.x's install started as installed. The differential gate's count is now 185 (117 ruling
