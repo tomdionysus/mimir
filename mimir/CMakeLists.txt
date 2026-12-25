@@ -20,6 +20,7 @@ add_library(mimir STATIC
   command/bitmaps.cpp
   command/connection.cpp
   command/database.cpp
+  command/expiry.cpp
   command/generic.cpp
   command/geo.cpp
   command/hashes.cpp

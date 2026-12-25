@@ -21,6 +21,7 @@
 #include "dannan/test/fixtures/stepped_time.h"
 #include "mimir/command/agreements.h"
 #include "mimir/command/database.h"
+#include "mimir/command/expiry.h"
 #include "mimir/test/fixtures/bed.h"
 
 namespace mimir::command {
@@ -149,13 +150,14 @@ std::string dump_of(const std::string& value) {
 
 class AgreementBed {
  public:
-  // On the system's wall clock, or on stepped wall time.
-  explicit AgreementBed(bool stepped = false) {
+  // On the system's wall clock, or on stepped wall time; and on the steady
+  // clock, or on `time`, which outlives the bed.
+  explicit AgreementBed(bool stepped = false, const dannan::contract::TimeSource* time = nullptr) {
     registers = std::make_shared<Registers>(io);
     DatabaseSettings settings;
     settings.databases = 2;
     settings.agreements = registers;
-    settings.time = &steady;
+    settings.time = time ? time : &steady;
     settings.entropy = &entropy;
     database = std::make_unique<Database>(stepped ? static_cast<const dannan::contract::WallClock&>(wall) : system_wall, settings);
     session.id = database->next_client_id();
@@ -606,6 +608,45 @@ TEST(CommandAgreement, AnExpiredKeyIsDeletedByAgreement) {
   EXPECT_EQ(bed.database->expire_step(100), 1u);
   bed.settle();
   EXPECT_FALSE(bed.registers->record(0, "a").payload);
+}
+
+TEST(CommandExpiry, ATurnEachPeriodRemovesAKeyNobodyAsksFor) {
+  using namespace std::chrono_literals;
+  dannan::test::SteppedTime time;
+  AgreementBed bed(true, &time);
+  Expiry expiry(*bed.database, bed.io.get_executor(), time);
+  expiry.start();
+  // The first turn, and one after it.
+  for (const std::string key : {"first", "second"}) {
+    EXPECT_EQ(bed.run({"SET", key, "v", "PX", "50"}), "+OK\r\n");
+    bed.wall.advance(99ms);
+    time.advance(99ms);
+    bed.settle();
+    EXPECT_TRUE(bed.registers->record(0, key).payload) << key;
+    bed.wall.advance(1ms);
+    time.advance(1ms);
+    bed.settle();
+    EXPECT_FALSE(bed.registers->record(0, key).payload) << key;
+  }
+}
+
+TEST(CommandExpiry, NoTurnBeginsOnceStopped) {
+  using namespace std::chrono_literals;
+  dannan::test::SteppedTime time;
+  AgreementBed bed(true, &time);
+  EXPECT_EQ(bed.run({"SET", "k", "v", "PX", "50"}), "+OK\r\n");
+  const size_t before = time.watchers();
+  Expiry expiry(*bed.database, bed.io.get_executor(), time);
+  expiry.start();
+  bed.settle();
+  EXPECT_EQ(time.watchers(), before + 1);
+  expiry.stop();
+  bed.settle();
+  EXPECT_EQ(time.watchers(), before);
+  bed.wall.advance(1s);
+  time.advance(1s);
+  bed.settle();
+  EXPECT_TRUE(bed.registers->record(0, "k").payload);
 }
 
 TEST(CommandAgreement, AnExpiryGivenALaterOneElsewhereIsNotDeleted) {

@@ -114,6 +114,7 @@
 #include "mimir/cluster/register.h"
 #include "mimir/cluster/space.h"
 #include "mimir/command/database.h"
+#include "mimir/command/expiry.h"
 #include "mimir/server/server.h"
 #include "mimir/version.h"
 
@@ -548,18 +549,8 @@ int main(int argc, char** argv) {
         dannan::identity::to_string(self) + "\",\"cluster_port\":" + std::to_string(node->port()) + "}");
     logger.info("mimir-node " + std::string(mimir::version) + " listening on " + host + ":" + std::to_string(plain.port()));
 
-    // Active expiry, ten times a second as Valkey's default hz, bounded per
-    // turn (speculative work: a turn never holds the database for long).
-    asio::steady_timer expiry(io);
-    std::function<void()> expire_turn = [&] {
-      expiry.expires_after(100ms);
-      expiry.async_wait([&](boost::system::error_code error) {
-        if (error) return;
-        database.expire_step(200);
-        expire_turn();
-      });
-    };
-    expire_turn();
+    mimir::command::Expiry expiry(database, io.get_executor(), steady);
+    expiry.start();
 
     // At a stop, every open connection is closed and given two seconds to
     // finish before the executor stops: one left open holds itself forever.
@@ -579,7 +570,7 @@ int main(int argc, char** argv) {
       if (stopping.exchange(true)) return;
       plain.stop();
       if (tls) tls->stop();
-      expiry.cancel();
+      expiry.stop();
       server->close_all();
       drained();
     };
