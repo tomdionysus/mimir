@@ -102,7 +102,8 @@ processes. In order:
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
-      where the kit's document says `404 not_found`; that is Dannan's to mend.
+      where the kit's document says `404 not_found`. Dannan's develop already
+      answers 404 (Dannan, 2026-12-25), so the repin brings it.
       `persistence` waits for feature/durable-store: custody, the store's kind
       and recovery's progress exist only there.
    c. Landed 2026-12-24 (COMPLETED): the negotiated group in INFO, the admin
