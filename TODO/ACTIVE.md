@@ -28,6 +28,13 @@ build/prof/window-queue.sh.
   the records of ended keys while a replica is away (recommended: no cap by
   default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
   The coordinating session may want the last one asked sooner.
+- **In hand beside the run: the admin console's trial** (asked for by the
+  coordinating session, 2026-12-25; the maintainer chose it: three build
+  servers, nothing live, nothing tagged). Lugh's verifier is wired into
+  feature/admin-api as an optional part, tests first, against Dannan
+  c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. Nothing is
+  written yet. Open: where the trial's prefix is, or who builds it. The run
+  comes first and keeps this project's one place in the queue.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -99,13 +106,11 @@ The work, in order:
      recipe alone was run by hand).
    - The branch being whole: the client tests and the differential gate once
      more after the repin, and sanitizers once, before the merge.
-   - Lugh's release on Dannan 0.16.0: its verifier. The coordinating session
-     says when a client-only prefix of it exists.
+   - Lugh's release on Dannan 0.16.0: its verifier. Wiring it starts now, on
+     the branch, for the trial above; the merge still waits for the release.
    Builds are native: build/native/any-green.sh is the pattern.
-1a. **The three-node write-path run: ready, waits for the coordinating
-   session's word, due 2026-12-25.** It names any three of the four build
-   servers when they are free, after another project's release gate; start
-   within minutes:
+1a. **The three-node write-path run: queued for 2026-12-25** (above), on any
+   three of the four build servers. What the queue starts:
    `bash build/prof/window.sh 2026-12-25-prof3 <server> <server> <server>`
    (board names), as a background command; `--dry-run` first checks them and
    claims nothing. The script claims all three whole as prof3,
@@ -1601,6 +1606,18 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   day). The deleted are in COMPLETED.md.
 
 ## Decisions
+
+- **A node with a wrong clock still votes (Dannan's answer, accepted by the
+  coordinating session, 2026-12-25).** Its acceptor goes on answering, since
+  an agreement's votes carry no clock stamp; only proposing is held back, and
+  that is Mimir's to gate. Mimir's placement ignores a node's health, so a
+  clock fault moves no data. Why: a shard keeps its three voters through a
+  clock fault. Dannan writes the promise, with a test, into 0.16.0; Mimir
+  checks it at the repin.
+- **Nothing builds or tests on the maintainer's own machine, syntax checks
+  included (the maintainer, 2026-12-25, relayed).** Editing, git and driving
+  jobs over ssh stay there; everything else runs on a build server under a
+  claim.
 
 - 2026-12-25 (the coordinating session): expiry's share, the time index, the
   hashed first proposer and the replay rule are accepted, for the maintainer's
