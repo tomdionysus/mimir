@@ -97,11 +97,23 @@ processes. In order:
       The key browser and its screen are committed (3db6094, COMPLETED). Of the
       first cut, only `persistence` is left.
       **In hand**, in order:
-      1. The built plugin served by a real node, as a Chromium test: the
-         node's `admin.cors_origins` names the console's origin; the browser
-         needs a classical certificate and its relaxation
-         (`tls.relaxations.mimir.admin.classical_certificate.refuse: false`);
-         the token's digest is SHA3-256 of its text.
+      1. The built plugin served by a real node, as a Chromium test beside
+         admin/test/admin.test.ts, not begun. As read:
+         - The console's page must be listening before the node starts, since
+           `admin.cors_origins` names its origin; stand.ts's CONSOLE_PAGE takes
+           any node's origin.
+         - The node: `--listen 127.0.0.1 --port 0`, `admin.listen.port: 0`,
+           `admin.plugin` the built admin/build/plugin, an ECDSA P-256 pair and
+           `tls.relaxations.mimir.admin.classical_certificate.refuse: false`;
+           ready at `"event":"founded"` and `"event":"listening"`, whose
+           `admin_port` is the port (mimir/test/client/admin_test.cpp).
+         - A token's line holds the SHA3-256 of its text, in hex.
+         - The browser accepts the self-signed certificate for the test alone.
+         - The node's binary is named by the environment, and without one the
+           test is skipped and says so. On node-d one is built in
+           /root/mimir-work/native/build; build the plugin afresh beside it.
+         - Worth asking of it: the overview, a live reading over the stream, a
+           key found and opened, and a change made with its If-Match.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
@@ -1553,6 +1565,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25: the Keys screen goes past empty pages by itself, at most 50 a
+  click and 20 ms apart. Why: at 1,000 keys a page a rare key could be 200
+  clicks away; the rest between pages, and the end after 50, keep the screen
+  from being the client that slows writers.
 - 2026-12-25: a key page examines at most 1,000 keys, not 10,000, and the walk
   keeps the database lock throughout (agreed with the coordinating session).
   Why: beside pages of 10,000 asked for without a pause, a typical SET took
