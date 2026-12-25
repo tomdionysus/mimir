@@ -100,12 +100,12 @@ run waits for it.
     with the library's source check and its routing tests green;
   - a name that is empty, "." or ".." cannot be a segment of an address, and a
     key's or a user's name may be any of them, or bytes that are not UTF-8:
-    proposed to the coordinating session, not ruled: the library's helper puts
+    the coordinating session's word (2026-12-25): the library's helper puts
     one "~" before a name that is only "~" signs (none, or more) followed by
     nothing, "." or "..", and takes one off when reading, for every service;
-    any other name, "~bob" say, stays as it is. Build nothing from it yet. A name that is not UTF-8
+    any other name, "~bob" say, stays as it is, and the empty key is "~". A name that is not UTF-8
     stays ours. Any text we made for it could also be another key's name, so
-    it gets a path of its own shape, not a mark inside the name (proposed:
+    it gets a path of its own shape, not a mark inside the name (accepted:
     keys/<db>/bytes/<its bytes in base64url>, one segment longer than
     keys/<db>/<name>, whose own "/" is encoded, so the two cannot meet), with
     a test for each;
