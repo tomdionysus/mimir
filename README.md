@@ -276,6 +276,20 @@ gave, is one key and the first part of its value: at most 100 elements and 64 Ki
 when there is more. A key longer than 32 KiB is listed without an `id`. Neither route changes
 anything or counts as a look-up.
 
+**A client that asks for page after page without a pause slows every writer on the node**,
+because commands wait while a page looks through the keys. A page therefore examines at most
+1,000 keys, found or not, which keeps each wait short; a client walking a large keyspace should
+rest between pages. Measured on one Raspberry Pi 5 with 200,000 keys of 64 bytes, one client
+sending `SET`, and a costly pattern that matches nothing; 10,000 is the bound tried first:
+
+| Time of one `SET`, ms | Typical | 99th percentile | Longest |
+|---|---|---|---|
+| No pages (1,000 run / 10,000 run) | 0.21 / 0.23 | 0.43 / 0.48 | 2.4 / 4.4 |
+| 1,000 examined, a page every 200 ms | 0.21 | 0.44 | 4.9 |
+| 1,000 examined, pages without a pause | 1.0 | 2.0 | 12.6 |
+| 10,000 examined, a page every 200 ms | 0.22 | 0.50 | 14.5 |
+| 10,000 examined, pages without a pause | 8.4 | 24.5 | 29.1 |
+
 `/api/v1/events`, also at `mimir:read`, is a stream of server-sent events: this node's
 commands a second, connections and whether it is catching up, at most once a second and only
 when they change. `admin.streams` (1024) and `admin.streams_per_subject` (64) say how many
