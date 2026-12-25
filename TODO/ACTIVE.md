@@ -11,8 +11,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. No cores are held and nothing is queued: the trial's build waits
-for the coordinating session's word, and the three-node run for that build.
+processes. The trial's build is queued again on the build servers, and the
+three-node run waits for it.
 
 **What happens next, in order**
 - **In hand, first: the admin console's trial** (asked for by the
@@ -22,9 +22,8 @@ for the coordinating session's word, and the three-node run for that build.
   against Dannan c5f15a453, Dagda's trial build (017b76403, this trial only,
   never a pin) and Lugh's client at d71d9ad. The code, 11 tests and the docs
   are in build/wt-admin, uncommitted and never compiled.
-  Not queued: another project's build is the only one the first showing waits
-  for, so this one's wait was cancelled on 2026-12-25 and is made again when
-  the coordinating session says. build/native/trial-run.sh (untracked) then
+  Queued again on 2026-12-25, on the coordinating session's word.
+  build/native/trial-run.sh (untracked) then
   waits for two cores on node-a, node-b or node-c, builds the red tree and runs the new tests, then the
   green one with both suites once, with Lugh and without; its output names
   are red and green under trial on the machine it was given. Then:
@@ -61,13 +60,13 @@ for the coordinating session's word, and the three-node run for that build.
   build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
   MIGRATE uses TLS, whether it checks the target's name, and what it does with
   port 0 and no TLS port. Then the tests, red first, then the code.
-- **A standalone admin page** (the maintainer's ruling on admin interfaces,
-  see Decisions). There is none: the plugin is the whole admin. The gaps are
-  with the coordinating session, and nothing changes before its answer: whether
-  the page mounts the plugin's module or renders its route table, and whether
-  it is in 0.3.0. It needs the kit's password sign-on (Dannan 0.16.0). Three
-  pieces of our own markup (live readings, page heading, a key's value) are to
-  be offered to the component library.
+- **A standalone admin page** comes with the console project's shared host in
+  the component library, and no shell is written here (see Decisions). In
+  0.3.0 if that host is ready by the Dannan 0.16.0 repin, otherwise in the
+  first release after. At the repin, check that the kit takes a sign-in whose
+  Origin is "https://" and the Host asked, with no origin configured. Waiting
+  on the maintainer, through the coordinating session: path prefixes or host
+  names only, and light or dark.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -1640,6 +1639,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, the standalone admin page is the plugin's host** (the
+  coordinating session; the maintainer may overrule). It signs on and calls
+  the plugin's own mount, so nothing can differ between the two frames. One
+  shared host, written once in the component library, serves every project.
+  Sign-on is what that host offers: the kit's password session, a configured
+  token, and Lugh where issuers are configured (that may come later). Console
+  origins and Lugh's issuer addresses in settings are allowed.
 - **2026-12-25, the maintainer, on admin interfaces** (relayed): they
   "shouldn't care what they're served under", are "just containers for the
   admin plugin for that system", and "are expected to use the common component
