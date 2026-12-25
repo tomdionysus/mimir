@@ -81,18 +81,27 @@ three-node run waits for it.
   0.3.0 if that host is ready by the Dannan 0.16.0 repin, otherwise in the
   first release after. At the repin, check that the kit refuses a sign-in from
   any other Origin with 403 (Decisions).
-- **No address in the admin assumes the root, and dark and light** (the
-  maintainer, Decisions), after the trial. Ours to change: the fixed "/admin/"
-  in admin/vite.config.ts (the build's base and the manifest's entry) and in
-  mimir/admin/screens.cpp, which refuses an entry that does not start with it.
-  The entry becomes "admin/plugin-<hash>.js", with no leading slash (its base
-  is under Decisions; the console takes both forms, contract stays 1). The
-  build and the node's check change in one commit, and the build's base stays
-  the one setting the entry is made from. The trial keeps its slash. API
-  calls and routes already come from the console's apiBase and basePath (read,
-  not run), and we have no colours of our own. Tests, red first: the entry has
-  no leading slash, and the screens load from the manifest that names it. The
-  themes wait for a tag of the component library.
+- **Admin routing, and dark and light** (the maintainer, Decisions), after the
+  trial and once the coordinating session accepts the gaps sent to it
+  (2026-12-25; found by reading, nothing run):
+  - the fixed "/admin/": admin/vite.config.ts (the build's base and the
+    manifest's entry) and screens_prefix in mimir/admin/screens.h, which
+    screens.cpp demands of the entry. Waits for the one design;
+  - API paths and two links are written with a leading slash, though joined to
+    apiBase and to the router's base; the library's check decides their form;
+  - an opened key, setting and user is held in the page's state, so it has no
+    address, a refresh loses it and nothing can link to it. Proposed real
+    paths: keys/<db>/<name>, config/<name>, acl/users/<name>. A key's name is
+    any bytes and is data, so its address needs an encoding, and it would be
+    kept in the browser's history: asked;
+  - the key search's terms are lost on a refresh: asked whether a filter may
+    be in the query;
+  - the node answers no shell page yet; that comes with the shared host;
+  - tests: the stand already mounts at a base that is not "/", and opens
+    screens by address; refresh, a deep screen, and a link keeping the base
+    are missing. Red first.
+  Right already: a browser router on host.basePath, no hash or query routes,
+  and a not-found screen. The themes wait for a tag of the library.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -1665,21 +1674,24 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
-- **2026-12-25, the maintainer, on where an admin is served and its theme**
-  (through the coordinating session): "No, drop path. Just domain. But - write
-  in such a way as the resulting SPA does not assume it's under the root
-  (relative links etc)", and "Dark and light". It replaces their answer of
-  earlier that day, any path prefix. An admin is served at the root of its own
-  host name, with no prefix mounting, yet nothing hard-codes an address from
-  the root: assets resolve against the script's own address, API calls are
-  built from the console's apiBase, the manifest's entry has no leading slash,
-  and links go through the router's base. The library holds the helpers and
-  both themes. The coordinating session drafts the web standard's amendment
-  for the maintainer; nobody edits it meanwhile. Its rule on the base, the
-  same day: a manifest's base is the directory that holds .well-known, so an
-  entry is written "admin/plugin-x.js" and never with "../". The one exception
-  is a standalone page's index.html, which names its entry from its mount,
-  from the build's base setting.
+- **2026-12-25, the maintainer, on admin routing and theme** (through the
+  coordinating session): "Routing for admin interfaces: Proper grown up
+  RESTful paths, no amateur-hour hash or query routing, real paths, path base
+  injection (that's what the admin shell is for), refreshes work properly,
+  hard linking works properly. No exceptions." and "Dark and light". It
+  replaces the day's earlier answers and the rule on a manifest's base. The
+  shell is given its base and hands it to the plugin (host.basePath); every
+  link, asset and API address is built on it, and nothing names "/" or a fixed
+  path. The service answers the shell's page for any path under the base,
+  assets and the API excepted, and an unknown screen is the plugin's own
+  not-found. The coordinating session's enforcement: the library's source
+  check; three browser tests under a base that is not "/" (a hard link to a
+  deep screen, a refresh there, a link that keeps the base), red first, with
+  no admin merge, release or tag without them; one design, from the console's
+  and the library's sessions, for how the shell gets its base and the form of
+  the manifest's entry, before anyone builds it. Nothing changes in the trial,
+  and no shipped behaviour before it accepts each project's plan. Nobody
+  edits the web standard while it drafts the amendment.
 - **2026-12-25, the standalone admin page is the plugin's host** (the
   coordinating session; the maintainer may overrule). It signs on and calls
   the plugin's own mount, so nothing can differ between the two frames. One
