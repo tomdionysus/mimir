@@ -613,12 +613,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
 - **At the repin to Dannan 0.16.0: a timer can be cancelled** (the
-  coordinating session, 2026-12-25). contract::Schedule and the context's
-  after() return contract::Cancel: never empty, safe from any thread, safe
+  coordinating session, 2026-12-25). contract::Schedule and
+  dannan::Time::after return contract::Cancel: never empty, safe from any thread, safe
   twice and after the run; a cancelled task never runs and is dropped. The
   one provider found in Mimir is HeldTime::after in
   mimir/test/checkpoint_fakes.h (feature/checkpoints only), which must keep
-  that contract. Calls that drop the result compile unchanged.
+  that contract, tests red first: cancelled twice, cancelled after the run,
+  and a cancelled task never firing. Calls that drop the result compile
+  unchanged (Dannan confirms).
 - **At the repin to Dannan 0.16.0: Mimir's message types become names**
   (Decisions, 2026-12-20). commit_notice (600) and shard_names (601), in
   mimir/cluster/agreements.h:43-46, are registered by name only; Dannan
