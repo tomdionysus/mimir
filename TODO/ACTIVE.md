@@ -33,8 +33,10 @@ build/prof/window-queue.sh.
   servers, nothing live, nothing tagged). Lugh's verifier is wired into
   feature/admin-api as an optional part, tests first, against Dannan
   c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. Nothing is
-  written yet. Open: where the trial's prefix is, or who builds it. The run
-  comes first and keeps this project's one place in the queue.
+  written yet. The prefix exists (another project's, on node-b, holding
+  exactly those three): it is copied, never changed, and no prefix is built
+  here. The build takes cores only where they are free, because the run comes
+  first and keeps this project's one place in the queue.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
