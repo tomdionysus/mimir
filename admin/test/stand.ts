@@ -89,7 +89,7 @@ export const READING = { operations_per_second: 1234, connected_clients: 2, bloc
 
 const KEY = { id: "YXBwOjE", key: "app:1", key_bytes: 5, type: "hash", expires_unix_ms: null, length: 300 };
 
-const CONSOLE_PAGE = (service: string) => `<!doctype html><html lang="en"><head><title>Console</title><link rel="icon" href="data:,"></head><body><div id="place"></div>
+const consolePage = (service: string) => `<!doctype html><html lang="en"><head><title>Console</title><link rel="icon" href="data:,"></head><body><div id="place"></div>
 <script type="module">
 	const service = ${JSON.stringify(service)};
 	const manifest = await (await fetch(service + "/.well-known/tir-admin.json")).json();
@@ -113,6 +113,10 @@ async function listen(handler: (request: IncomingMessage, response: ServerRespon
 	await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
 	return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
 }
+
+// A console whose page mounts the plugin of the node at `service`, asked for with each page.
+export const startConsole = (service: () => string) =>
+	listen((_, response) => void response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(consolePage(service())));
 
 function json(response: ServerResponse, status: number, body: unknown, etag?: string) {
 	response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...(etag ? { ETag: etag } : {}) }).end(JSON.stringify(body));
@@ -253,7 +257,7 @@ export async function startStand() {
 		}
 		json(response, 404, { error: { code: "not_found", message: `no ${route}` } });
 	});
-	const front: Awaited<ReturnType<typeof listen>> = await listen((_, response) => void response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(CONSOLE_PAGE(node.origin)));
+	const front: Awaited<ReturnType<typeof listen>> = await startConsole(() => node.origin);
 
 	return {
 		node: node.origin,

@@ -308,7 +308,9 @@ These change something, each at a scope of its own:
 A `PUT`, `PATCH` or `DELETE` must send `If-Match` with the `ETag` that a `GET` of the same
 route gave (any user's, to make a new one), and is refused with 412 when the users or the
 setting have changed since. The first four also need a recent strong sign-on
-(`admin.step_up.acr` and `admin.step_up.max_age`), which a token is not. Every change writes
+(`admin.step_up.acr` and `admin.step_up.max_age`), which a token is not. An empty
+`admin.step_up.acr` asks for none: a token with the scope may then make them, and the node
+warns of it at start. Every change writes
 one line to the node's log: who, what and how it ended, never a value or a password. An
 answer holding `"administrators": 0` means that no Redis user is left who can change users;
 this API still can.
