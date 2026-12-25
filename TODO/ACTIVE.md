@@ -96,7 +96,7 @@ processes. In order:
       Listener and the root; the install rule (MIMIR_ADMIN_SCREENS),
       debian/rules and copyright (React and React Router are in the module),
       tools/ci.sh's admin-build and admin steps, and the docs. Its build, the
-      whole suite and the real node's admin tests are queued
+      whole suite and the real node's admin tests are running
       (build/native/screens-run.sh, from the snapshot screens-src; the
       formatted files come back there). Then: commit it.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
@@ -611,6 +611,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for long keys and channels stop naming Dannan 0.16.0 as the fix and name
   0.17.0 (code, tests and docs that quote them); the transaction-size one
   names neither release, since Dannan dropped that work (below).
+- **At the repin to Dannan 0.16.0: a timer can be cancelled** (the
+  coordinating session, 2026-12-25). contract::Schedule and the context's
+  after() return contract::Cancel: never empty, safe from any thread, safe
+  twice and after the run; a cancelled task never runs and is dropped. The
+  one provider found in Mimir is HeldTime::after in
+  mimir/test/checkpoint_fakes.h (feature/checkpoints only), which must keep
+  that contract. Calls that drop the result compile unchanged.
 - **At the repin to Dannan 0.16.0: Mimir's message types become names**
   (Decisions, 2026-12-20). commit_notice (600) and shard_names (601), in
   mimir/cluster/agreements.h:43-46, are registered by name only; Dannan
