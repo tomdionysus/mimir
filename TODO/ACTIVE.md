@@ -39,6 +39,13 @@ three-node run waits for it.
   console's session's messages, and in build/native/trial-settings.md. All
   seven scopes are granted there; admin.step_up stays at its default, met by
   enrolling a passkey. Its shape is under Decisions.
+- **After the trial, on this branch's next build: Lugh's client at 902ce5f**
+  (feature/admin-verifier, untagged). It mends a use of the caller's objects
+  after a fetch outlives its RelyingParty; the node does not meet it, since it
+  stops the party and joins its io threads first (read in tools/mimir_node.cpp,
+  not run). Its headers changed, so the node is rebuilt whole. Give it the
+  node's log sink (`settings.keys.logger`), so an issuer whose keys cannot be
+  fetched is logged, with a test, red first. The trial stays at d71d9ad.
 - The three-node run (1a), once the trial's three builds (two of them other
   projects') are done. Queue it with build/prof/window-queue.sh, given a
   start time and an output name: it asks for any three build servers whole,
