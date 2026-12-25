@@ -16,9 +16,9 @@ processes. Nothing is running or queued and no cores are held.
 **What happens next, in order**
 - The three-node run (1a), when the coordinating session names three free
   build servers.
-- The coordinating session's reading of the mended expiry design (1c), and
-  Dannan's answer on a background mark for a batch (for its 0.17.0; nothing
-  waits for it).
+- The coordinating session's reading of the mended expiry design (1c).
+  Dannan's first view of a background mark on a batch is that it is possible;
+  it is on Dannan's 0.17.0 list (the design's 6 (g)), and nothing waits for it.
 - Then the maintainer's approval of the write path, asked once, through the
   question tool, with three questions: the large-durable-key limit; what caps
   the records of ended keys while a replica is away (recommended: no cap by
