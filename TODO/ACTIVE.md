@@ -94,6 +94,9 @@ processes. In order:
       The plugin is committed (b1c72fa). The node serves it (9d1a76b,
       COMPLETED). Not yet seen: the real module served by a real node, whose
       test uses a stand-in module.
+      **Next: the key browser** (GET keys and keys/{id}, mimir:data.read).
+      Worked out in build/designs/admin-api.md, "The key browser, worked
+      out"; no code written. Then the plugin's screen for it.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
@@ -1545,6 +1548,12 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25: the key browser walks as SCAN does, by its own route, not the
+  kit's list. Why: the kit's list over held items copies and sorts every one
+  for each page, and takes a short page as the last, which a walk with a
+  pattern is not. A key is named by the base64url of its bytes, because the
+  text shown for bytes that are not UTF-8 cannot be turned back. It counts no
+  look-up, as MEMORY USAGE does not.
 - 2026-12-25: the admin screens are read from a directory, `admin.plugin`,
   /usr/share/mimir/admin by default, and served by the kit's Common at
   /admin/. When the default holds no manifest the node says so once and serves
