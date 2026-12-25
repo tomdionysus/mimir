@@ -102,6 +102,19 @@ processes. In order:
    small to be a figure: many keys had about 95 ms p50 where one key had 6.
    The move to the shared prefix dagda-0160b is refused for now (the
    coordinating session, 2026-12-25): the run comes first.
+1b. **The admin branch's client tests whole and differential gate (1 and 3
+   nodes), once, at 2d9567d: queued 2026-12-25 for two cores on any build
+   server.** `build/native/gate-run.sh` (output gate.out, results in
+   build/gate-results/2026-12-25-admin-gate). They run once more after the
+   repin, which changes the code under them. Sanitizers wait for the branch to
+   be whole, by CLAUDE.md's rule (the coordinating session agreed).
+1c. **Law 2's gap in Mimir, found 2026-12-25, not yet fixed.** Expiry is a
+   fixed 200 keys a database each 100 ms (tools/mimir_node.cpp's timer): its
+   share neither rises with the backlog nor takes an idle node whole, and it
+   is no option. It also runs under the one keyspace lock, so a larger step
+   costs callers directly. Catch-up and repair have not been checked against
+   the law. Nothing measured yet. Next: a design with the write-path redesign,
+   its test first (a backlog of expired keys under sustained load drains).
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1542,6 +1555,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, law 2 reworded by the maintainer, "Carry it as written"
+  (relayed by the coordinating session):** background work must happen, with
+  a reserved, never-zero share that rises with its backlog. In
+  docs/principles-and-laws.md on develop, with Mimir's background work named:
+  expiry, catch-up, repair, reclaim. The branches take it from develop.
 - 2026-12-25: the Keys screen goes past empty pages by itself, at most 50 a
   click and 20 ms apart. Why: at 1,000 keys a page a rare key could be 200
   clicks away; the rest between pages, and the end after 50, keep the screen
