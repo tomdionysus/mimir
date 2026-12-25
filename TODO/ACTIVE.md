@@ -121,9 +121,17 @@ processes. In order:
      mimir/command/expiry.h. The share is designed, not built or approved
      (build/designs/write-path-rethink.md, 4.4): an index by time, each
      replica dropping merging keys itself, agreed removal for the rest, and
-     a share of the keyspace thread by time spent. By reading: a turn walks
-     the whole key map when few keys have an expiry, and a removal that
-     fails may not be made again (a test must show it).
+     a share of the keyspace thread by time spent. The coordinating session
+     accepted the shape; its mends are in 4.4.3a (a key's state is its writes
+     replayed in stamp order; an ended key is forgotten once every replica is
+     heard past its end) and 4.4.4. Two questions join the approval round:
+     what caps the records kept while a replica is away, and whether
+     maxmemory and eviction, designed and not built, are in 0.3.0.
+     **Known fault of 0.2.x, by reading:** a turn walks the whole key map
+     under the node's lock when few keys have an expiry. In the README's
+     limits; mended by the index in 0.3.0, no patch release (the coordinating
+     session). A removal that fails may not be made again (a test must show
+     it).
    - **Catch-up's class**: it runs as control, ahead of callers, with no share
      and no option. Mimir asks for names as control (agreements.cpp,
      gather_names); Dannan sends every agreement call as control (its node.cpp),
