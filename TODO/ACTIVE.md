@@ -25,14 +25,17 @@ three-node run waits for it.
   The first build (2026-12-25, node-c) stopped at the thirteenth file, before
   any test: at this Dannan a message type is registered by name and its number
   comes from the name. Both of ours are now "mimir/commit_notice" and
-  "mimir/shard_names", in the red tree and the green (not yet compiled). By
-  its changelog nothing else breaking touches Mimir; the build now shows
-  every error, not the first alone.
+  "mimir/shard_names", in the red tree and the green. A comparison of the
+  pinned Dannan's headers with the trial's found one more: an Agreement's
+  call function takes a net::Progress, now given in cluster_store_test.cpp
+  (that file is not in the script's format list: format it on a build server
+  before the commit). Neither mend is compiled yet. The build now shows every
+  error, not the first alone.
   Queued again: build/native/trial-run.sh (untracked) waits for two cores on
   node-a, node-b or node-c, builds the red tree and runs the new tests, then
   the green one with both suites once, with Lugh and without; its output names
   are red and green under trial on the machine it was given. Then:
-  - decide where the message-name change is committed: it does not compile at
+  - decide where the two mends are committed: they do not compile at
     this branch's pin (Dannan efd28c4f), and the trial's Dagda is never a pin.
     Proposed: a branch of its own off feature/admin-api, merged back at the
     0.16.0 repin;
