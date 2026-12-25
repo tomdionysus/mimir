@@ -137,7 +137,18 @@ processes. In order:
      store, a decided record that does not decode is marked failed and not
      tried again until a restart; its keys are read from a majority. Without
      one, a shard's damaged records are read in one call, as catch-up's names
-     were: the same batches are owed here.
+     were, so more than 4096 in a shard can never be repaired. The same batches
+     go in with catch-up's, now (Decisions); not written yet:
+     - Code (Agreements::repair): the first `batch` names of the first damaged
+       shard; halved on failure before repair_later, doubled on success; a
+       batch repaired leaves the list, one still not decoding goes to its end;
+       the shard counts as one repair once its list is empty.
+     - Test (cluster_space_test.cpp): 4196 records in one shard, put there by
+       multi-name changes of 256 with no notice, each damaged once
+       (RecordingStore::damage, 1 write missed); the node votes again, INFO has
+       4196 damaged records and one repair, no keep is over 256 names.
+     - Its red is catch-up mended and repair not, since the old code fails at
+       catch-up first: a second red step, between the queued job's two.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1580,8 +1591,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 - 2026-12-25 (the coordinating session): catch-up without a kept store is
   mended now, before the write-path redesign, by batches of at most 256.
-  Expiry's share, and repair's order and retry, stay with the redesign. Why:
-  a node that can never rejoin is a fault today, not a matter of speed.
+  Repair of damaged records takes the same batches in the same change. Expiry's
+  share, and repair's order and retry (one bad shard holding up the others),
+  stay with the redesign. Why: a node that can never rejoin is a fault today,
+  not a matter of speed.
 - **2026-12-25, law 2 reworded by the maintainer, "Carry it as written"
   (relayed by the coordinating session):** background work must happen, with
   a reserved, never-zero share that rises with its backlog. In
