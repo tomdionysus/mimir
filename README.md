@@ -262,8 +262,12 @@ Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,
   included. Past that, a plain read through another node answers what that node had
   before, until a later write leaves a smaller record or a read is strict
   (`CLIENT STRICT ON`).
+- **Removing expired keys can hold up clients in a large database.** Ten times a second a
+  node looks for expired keys. Where only a few keys have an expiry, it can walk every key
+  of the database to find them, and commands on that node wait while it does. To be
+  mended in 0.3.0.
 
-The last two were found by reading the code and have not been measured.
+The last three were found by reading the code and have not been measured.
 
 ## Project map
 
