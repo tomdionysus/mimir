@@ -2,6 +2,13 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the Keys screen looks past empty pages (feature/admin-api, after 48bf1d1)
+
+- At most 50 pages a click, 20 ms apart, stopping at the first with a key.
+- Red on the screen as it was: 2 of 2 failed (no row without a click; 1 page
+  asked for, 50 wanted). Green on node-c: typecheck and build clean, 25 tests
+  passed (24 before), against the stand-in node.
+
 ## 2026-12-25: the key page's bound lowered, its tests seen red (feature/admin-api db463aa and the commit after it)
 
 - Two tests added: a walk while keys come and go, and the page's default and

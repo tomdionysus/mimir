@@ -97,10 +97,7 @@ processes. In order:
       The key browser and its screen are committed (3db6094, COMPLETED). Of the
       first cut, only `persistence` is left.
       **In hand**, in order:
-      1. The Keys screen looks further by itself when a page comes back empty
-         (at most 50 pages a click, 20 ms apart): written in build/wt-admin,
-         not committed; its tests red then green by build/native/looks-run.sh.
-      2. The built plugin served by a real node, as a Chromium test: the
+      1. The built plugin served by a real node, as a Chromium test: the
          node's `admin.cors_origins` names the console's origin; the browser
          needs a classical certificate and its relaxation
          (`tls.relaxations.mimir.admin.classical_certificate.refuse: false`);
