@@ -82,8 +82,6 @@ processes. In order:
    - Lugh's release on Dannan 0.16.0: its verifier. The coordinating session
      says when a client-only prefix of it exists.
    Builds are native: build/native/any-green.sh is the pattern.
-   **In hand:** Valkey's SET rate at 1 to 16 MiB, owed to Dagda
-   (build/native/valkey-large-run.sh, into valkey-large.out).
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -224,9 +222,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     not ready answers 503 and counts as silent; the stamp is taken
     before the pass's first load and nothing made after the oldest
     page's stamp is collected; a slot holding a record that does not
-    decode is flagged and counts as silent. Owed to Dagda: Valkey's SET
-    rate at 1, 2, 4, 8 and 16 MiB, one connection, one build server,
-    when cores are next held. The collection shape was sent 2026-12-23
+    decode is flagged and counts as silent. Valkey's SET rate at 1 to
+    16 MiB was measured and sent 2026-12-25 (COMPLETED). The collection shape was sent 2026-12-23
     (build/designs/collections-past-1mib.md, a proposal, nothing
     built): the structure never enters Dagda; a collection past a
     threshold is split over registers in its key's slot (a small root

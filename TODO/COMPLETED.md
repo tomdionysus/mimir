@@ -2,6 +2,25 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: Valkey's SET rate at 1 to 16 MiB, for Dagda's large objects
+
+Valkey 8.1.1 on node-c, one connection over loopback, 1 GiB of values over 8
+keys a cell, a fresh server each, NVMe ext4, one run. SETs a second (p50 ms):
+
+| Value | no append-only file | everysec | always |
+|---|---|---|---|
+| 1 MiB | 1,101 (0.87) | 233 (2.4) | 88 (10.0) |
+| 2 MiB | 531 (1.8) | 121 (4.6) | 36 (26.2) |
+| 4 MiB | 266 (3.6) | 44 (11.2) | 17 (60.2) |
+| 8 MiB | 80 (11.9) | 18 (38.1) | 17 (55.4) |
+| 16 MiB | 37 (26.5) | 9.1 (80.1) | 9.4 (101.6) |
+
+Two other sessions held a core each on the machine, so the disk and memory
+were shared. `always` moved 69 to 88 MiB/s up to 4 MiB and 138 to 151 above,
+and 4 MiB is no faster than 8: not explained, and with one run a cell it may
+be the others' load. Figures to size a design by, not a gate.
+Raw output: build/gate-results/2026-12-25-valkey-large.out (untracked).
+
 ## 2026-12-25: the built screens tested on a real node (feature/admin-api)
 
 - admin/test/node.test.ts: five cases in Chromium against the mimir-node that
