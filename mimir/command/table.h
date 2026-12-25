@@ -68,6 +68,16 @@ struct Session {
   std::string user = "default";
   bool authenticated = false;
   bool welcomed = false;
+  // No connection's: the node's own, for the admin API. It is in no list of
+  // clients, the ACL refuses it nothing and CLIENT PAUSE does not hold it;
+  // whoever makes one has decided that its command may run.
+  bool internal = false;
+  // Its change to the users is refused (users_changed) unless this many have
+  // committed.
+  std::optional<uint64_t> users_serial;
+  // Its CONFIG SET is refused (setting_changed) unless the setting it names,
+  // the only one, still has this value, as CONFIG GET answers it.
+  std::optional<std::string> setting_was;
   // It came over TLS: AUTH on a plaintext connection is refused unless the
   // settings allow it (ruling 28).
   bool tls = false;

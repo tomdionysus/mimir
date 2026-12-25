@@ -36,9 +36,8 @@ bool is_origin(std::string_view text) {
   if (scheme != "https" && scheme != "http") return false;
   const auto authority = text.substr(at + 3);
   if (authority.empty() || authority.front() == ':') return false;
-  return std::all_of(authority.begin(), authority.end(), [](unsigned char c) {
-    return std::islower(c) || std::isdigit(c) || c == '.' || c == '-' || c == ':' || c == '[' || c == ']';
-  });
+  return std::all_of(authority.begin(), authority.end(),
+                     [](unsigned char c) { return std::islower(c) || std::isdigit(c) || c == '.' || c == '-' || c == ':' || c == '[' || c == ']'; });
 }
 
 // Two settings that mean nothing apart.
@@ -75,6 +74,8 @@ void add_settings(dannan::config::Reader& reader, const std::string& prefix) {
   add("admin.page_ceiling", Setting::Kind::value, "the most items a page of a list holds");
   add("admin.page_default", Setting::Kind::value, "a list's page when none is asked for");
   add("admin.stream_idle", Setting::Kind::value, "seconds an event stream waits for a client that takes nothing");
+  add("admin.streams", Setting::Kind::value, "the most event streams open at once");
+  add("admin.streams_per_subject", Setting::Kind::value, "the most event streams one person or token may have open");
   add("admin.step_up.acr", Setting::Kind::list, "a sign-on's acr that a route asking for step-up accepts");
   add("admin.step_up.max_age", Setting::Kind::value, "the most seconds since that sign-on");
   // Digests, so in the file or secrets.yaml alone.
@@ -127,6 +128,8 @@ std::optional<Settings> read_settings(const Given& given, const dannan::listen::
   out.page_ceiling = given.number("admin.page_ceiling", 1, most_items).value_or(out.page_ceiling);
   out.page_default = given.number("admin.page_default", 1, out.page_ceiling).value_or(std::min(out.page_default, out.page_ceiling));
   if (const auto idle = given.number("admin.stream_idle", 1, most_seconds)) out.stream_idle = std::chrono::seconds(*idle);
+  out.streams = given.number("admin.streams", 1, most_items).value_or(out.streams);
+  out.streams_per_subject = given.number("admin.streams_per_subject", 1, most_items).value_or(out.streams_per_subject);
   if (given.find("admin.step_up.acr")) out.step_up_acr = given.list("admin.step_up.acr");
   if (std::any_of(out.step_up_acr.begin(), out.step_up_acr.end(), [](const std::string& acr) { return acr.empty(); }))
     throw given.refuse("admin.step_up.acr", "a list of acr values");

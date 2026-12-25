@@ -151,8 +151,7 @@ class Acl {
     std::string address;
     uint64_t id = 0;
   };
-  void log(std::string reason, std::string context, std::string object, std::string username, std::string client_info, std::string address,
-           uint64_t now_ms);
+  void log(std::string reason, std::string context, std::string object, std::string username, std::string client_info, std::string address, uint64_t now_ms);
   const std::deque<LogEntry>& log_entries() const noexcept { return _log; }
   void reset_log() { _log.clear(); }
 

@@ -92,13 +92,7 @@ ListSpec<SettingInfo> config_spec() {
           Field{ListField("reach", FieldKind::enumeration, {"cluster", "node"}), [](const SettingInfo& s) { return FieldValue(reach_of(s)); }},
           Field{ListField("secret", FieldKind::boolean), [](const SettingInfo& s) { return FieldValue(secret_setting(s.name)); }},
       },
-      [](const SettingInfo& s) { return s.name; },
-      [](const SettingInfo& s) {
-        const bool secret = secret_setting(s.name);
-        return json::value(json::object{
-            {"name", s.name}, {"value", secret ? json::value(nullptr) : json::value(json::string(text(s.value)))}, {"reach", reach_of(s)}, {"secret", secret}});
-      },
-      "name");
+      [](const SettingInfo& s) { return s.name; }, setting_json, "name");
 }
 
 // SLOWLOG's entries, each with its arguments only when `arguments` says so.
@@ -120,13 +114,9 @@ ListSpec<CommandLog::Entry> slowlog_spec(bool arguments) {
       },
       [](const Entry& e) { return std::to_string(e.id); },
       [at, command, arguments](const Entry& e) {
-        json::object out{{"id", e.id},
-                         {"at_unix_ms", at(e)},
-                         {"duration_us", e.value},
-                         {"command", command(e)},
-                         {"argument_count", uint64_t{e.given}},
-                         {"address", e.address},
-                         {"name", text(e.name)}};
+        json::object out{
+            {"id", e.id},           {"at_unix_ms", at(e)}, {"duration_us", e.value}, {"command", command(e)}, {"argument_count", uint64_t{e.given}},
+            {"address", e.address}, {"name", text(e.name)}};
         if (arguments) {
           json::array given;
           for (const auto& arg : e.args) given.push_back(json::string(text(arg)));
@@ -142,6 +132,14 @@ ListSpec<CommandLog::Entry> slowlog_spec(bool arguments) {
 bool secret_setting(std::string_view name) noexcept {
   static constexpr std::string_view secrets[] = {"requirepass", "masterauth", "primaryauth", "tls-key-file-pass", "tls-client-key-file-pass"};
   return std::find(std::begin(secrets), std::end(secrets), name) != std::end(secrets);
+}
+
+json::value setting_json(const SettingInfo& setting) {
+  const bool secret = secret_setting(setting.name);
+  return json::object{{"name", setting.name},
+                      {"value", secret ? json::value(nullptr) : json::value(json::string(text(setting.value)))},
+                      {"reach", reach_of(setting)},
+                      {"secret", secret}};
 }
 
 NodeLists::NodeLists(dannan::admin::Api& api, command::Database& database)

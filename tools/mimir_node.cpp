@@ -262,8 +262,7 @@ dannan::listen::TlsPolicy admin_tls_policy(const mimir::admin::Settings& setting
   policy.tuning.signature_algorithms = algorithms.signature_algorithms;
   if (!settings.refuse_classical_certificate) policy.tuning.signature_algorithms += classical_signatures;
   policy.tuning.classical.logger = logger;
-  policy.tuning.classical.certificate =
-      dannan::crypto::Relaxation{admin_certificate.name, admin_certificate.allows, settings.refuse_classical_certificate};
+  policy.tuning.classical.certificate = dannan::crypto::Relaxation{admin_certificate.name, admin_certificate.allows, settings.refuse_classical_certificate};
   return policy;
 }
 

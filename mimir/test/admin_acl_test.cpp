@@ -10,12 +10,14 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "dannan/json/json.h"
 #include "mimir/admin/acl_routes.h"
+#include "mimir/admin/changes.h"
 #include "mimir/test/fixtures/admin_bed.h"
 #include "mimir/test/fixtures/bed.h"
 
@@ -35,8 +37,9 @@ struct AclBed {
     return made;
   }
   Bed bed{settings()};
+  admin::Changes changes{bed.database, AdminBed::quiet("admin"), {}, std::chrono::seconds(300)};
   std::optional<admin::AclRoutes> routes;
-  AdminBed served{[this](dannan::admin::Api& api) { routes.emplace(api, bed.database); }};
+  AdminBed served{[this](dannan::admin::Api& api) { routes.emplace(api, bed.database, changes); }};
 
   json::object get(const std::string& target, const std::string& who = "reader") {
     const auto answer = served.ask("GET", target, who);
@@ -118,7 +121,8 @@ TEST(AdminAcl, LogTellsWhoWasRefusedAndWhatOnlyWithDataRead) {
   theirs.address = "192.0.2.7:4000";
   EXPECT_EQ(all.bed.run_as(theirs, {"AUTH", "alice", "wrong"}).substr(0, 10), "-WRONGPASS");
   EXPECT_EQ(all.bed.run_as(theirs, {"AUTH", "alice", "hunter2"}), ok());
-  for (const std::vector<std::string>& refused : std::vector<std::vector<std::string>>{{"GET", "secret-key"}, {"GET", "secret-key"}, {"PUBLISH", "secret-channel", "m"}, {"DEL", "app:1"}})
+  for (const std::vector<std::string>& refused :
+       std::vector<std::vector<std::string>>{{"GET", "secret-key"}, {"GET", "secret-key"}, {"PUBLISH", "secret-channel", "m"}, {"DEL", "app:1"}})
     EXPECT_EQ(all.bed.run_as(theirs, refused).substr(0, 7), "-NOPERM");
 
   const auto plain = all.items("/api/v1/acl/log?sort=id");

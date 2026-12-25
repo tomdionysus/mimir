@@ -11,8 +11,11 @@
 # library of its own, so it has no ABI to keep.
 add_library(mimir STATIC
   admin/acl_routes.cpp
+  admin/changes.cpp
+  admin/events.cpp
   admin/info_routes.cpp
   admin/listener.cpp
+  admin/node_changes.cpp
   admin/node_lists.cpp
   admin/settings.cpp
   admin/values.cpp

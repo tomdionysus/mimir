@@ -18,6 +18,8 @@ class Database;
 
 namespace mimir::admin {
 
+class Changes;
+
 // The ACL at mimir:read: GET /api/v1/acl/users, the cluster's users, and
 // /api/v1/acl/users/{name}, one of them with the ETag a change must name;
 // neither gives a password or its hash. GET /api/v1/acl/log, this node's
@@ -25,9 +27,13 @@ namespace mimir::admin {
 // caller with mimir:data.read as well. The constructor adds the routes, before
 // the Api is installed; the Api and the database outlive this, and this
 // outlives every call.
+//
+// At mimir:acl.write, with step-up: PUT /api/v1/acl/users/{name} makes the user
+// or replaces its rules, and DELETE removes it, each by agreement on every node
+// and each naming in If-Match the users as last read.
 class AclRoutes {
  public:
-  AclRoutes(dannan::admin::Api& api, command::Database& database);
+  AclRoutes(dannan::admin::Api& api, command::Database& database, const Changes& changes);
   AclRoutes(const AclRoutes&) = delete;
   AclRoutes& operator=(const AclRoutes&) = delete;
 

@@ -123,6 +123,13 @@ Changed:
   readiness, `INFO` as JSON, the cluster and its members, each behind a token's scope. It is
   off without that setting, listens on loopback by default, and takes only TLS 1.3 with
   X25519MLKEM768 (README, "The admin API"). The listening line then has `admin_port`.
+- The admin API can also change users and settings, close a connection and empty the slow
+  log and the ACL log. Each needs a scope of its own, and the first three a recent strong
+  sign-on too; a user's or a setting's change is refused if either changed since it was
+  read. Every change writes who made it, and how it ended, to the node's log.
+- `/api/v1/events` on the admin API streams the node's commands a second, its connections
+  and whether it is catching up, as server-sent events, at most once a second and only when
+  they change. `admin.streams` and `admin.streams_per_subject` bound how many are open.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.

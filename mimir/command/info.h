@@ -94,6 +94,8 @@ struct UserInfo {
   uint64_t passwords = 0;
   // What ACL LIST shows after the flags and the hashes.
   std::string rules;
+  // It can sign in and run ACL SETUSER.
+  bool administers = false;
 };
 struct UsersInfo {
   // How many changes to the users have committed, the same on every node; 0

@@ -215,6 +215,7 @@ void config(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     for (size_t i = 2; i < call.args.size(); i += 2) {
       const std::string name = lower(call.args[i]);
       if (!settings.count(name)) throw CommandError("ERR Unknown option or number of arguments for CONFIG SET - '" + call.args[i] + "'");
+      if (call.session.setting_was && call.database.setting_shown_locked(name) != *call.session.setting_was) throw CommandError(setting_changed);
       if (name == "databases" || name == "cluster-enabled") {
         throw CommandError("ERR CONFIG SET failed (possibly related to argument '" + call.args[i] + "') - can't set immutable config");
       }

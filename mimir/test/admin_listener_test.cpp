@@ -39,8 +39,7 @@ dannan::membership::NodeRecord record(char digit, const std::string& host, const
 }
 
 TEST(AdminListener, AMembersStateIsDannansReading) {
-  const auto listed =
-      admin::cluster_members({member('1', "present"), member('2', "draining"), member('3', "silent"), member('4', "departed")}, {});
+  const auto listed = admin::cluster_members({member('1', "present"), member('2', "draining"), member('3', "silent"), member('4', "departed")}, {});
   ASSERT_EQ(listed.size(), 4u);
   EXPECT_EQ(listed[0].state, "up");
   EXPECT_EQ(listed[1].state, "leaving");

@@ -266,6 +266,29 @@ password or its hash), `/api/v1/acl/log` (this node's refusals; the key or chann
 `/api/v1/whoami` and, under `/api/v1/dannan/`, `members`, `peers`, `partition` and `clock`,
 all at `mimir:read`. Redis users and passwords do not open it.
 
+`/api/v1/events`, also at `mimir:read`, is a stream of server-sent events: this node's
+commands a second, connections and whether it is catching up, at most once a second and only
+when they change. `admin.streams` (1024) and `admin.streams_per_subject` (64) say how many
+may be open at once, in all and for one person or token; past either the answer is 429.
+
+These change something, each at a scope of its own:
+
+| Route | Scope | What it does |
+| --- | --- | --- |
+| `PUT /api/v1/acl/users/{name}` | `mimir:acl.write` | makes a user or replaces its rules, on every node; the body is `{"enabled": true, "rules": "~app:* +@read", "password": "..."}`, and without `password` it keeps those it has |
+| `DELETE /api/v1/acl/users/{name}` | `mimir:acl.write` | removes a user on every node; never `default` |
+| `PATCH /api/v1/config/{name}` | `mimir:config.write` | `CONFIG SET`; the body is `{"value": "..."}`, and the answer's `reach` says whether it changed on every node (`cluster`) or this one (`node`) |
+| `POST /api/v1/clients/{id}/kill` | `mimir:clients.write` | closes one of this node's connections |
+| `POST /api/v1/slowlog/reset`, `POST /api/v1/acl/log/reset` | `mimir:diagnostics.write` | empties this node's log |
+
+A `PUT`, `PATCH` or `DELETE` must send `If-Match` with the `ETag` that a `GET` of the same
+route gave (any user's, to make a new one), and is refused with 412 when the users or the
+setting have changed since. The first four also need a recent strong sign-on
+(`admin.step_up.acr` and `admin.step_up.max_age`), which a token is not. Every change writes
+one line to the node's log: who, what and how it ended, never a value or a password. An
+answer holding `"administrators": 0` means that no Redis user is left who can change users;
+this API still can.
+
 `dannan-admin token monitor --scope mimir:read` makes a token: it prints the token once, and
 the line for `admin.tokens` that holds only its digest.
 

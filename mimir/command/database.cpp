@@ -245,7 +245,6 @@ class FixedClock final : public dannan::contract::WallClock {
 constexpr uint64_t proposal_window_ms = 15'000;
 constexpr uint64_t proposal_ahead_ms = 5'000;
 
-constexpr std::string_view outcome_unknown = "whether this write was applied is not known";
 constexpr std::string_view clock_refusal = "this node's clock does not agree with the cluster's; nothing was written";
 constexpr std::string_view queued_too_long = "this write waited for its key's earlier writes past its time; nothing was written";
 
@@ -485,6 +484,7 @@ void Database::welcome_locked(Session& session) {
 }
 
 std::optional<std::string> Database::acl_refusal_locked(Session& session, const std::vector<std::string>& args, std::string_view context, Denial* denial) {
+  if (session.internal) return std::nullopt;
   const Acl::User* user = _acl.find(session.user);
   // A user deleted under a connection: it is being closed, and may do nothing.
   if (!user) {
@@ -498,7 +498,8 @@ std::optional<std::string> Database::acl_refusal_locked(Session& session, const 
   ++(verdict.denial == Denial::command ? denials.command : verdict.denial == Denial::key ? denials.key : denials.channel);
   std::string reason = verdict.denial == Denial::command ? "command" : verdict.denial == Denial::key ? "key" : "channel";
   std::string object = verdict.denial == Denial::command ? Acl::full_name(args) : args[verdict.position];
-  _acl.log(std::move(reason), std::string(context), std::move(object), session.user, connection::client_line(session, _wall.unix_ms()), session.address, _wall.unix_ms());
+  _acl.log(std::move(reason), std::string(context), std::move(object), session.user, connection::client_line(session, _wall.unix_ms()), session.address,
+           _wall.unix_ms());
   return Acl::message(verdict, session.user, args, false);
 }
 
@@ -563,6 +564,13 @@ keyspace::Limits Database::limits_locked() {
 
 bool Database::cluster_setting(std::string_view name) noexcept {
   return std::find(std::begin(cluster_settings), std::end(cluster_settings), name) != std::end(cluster_settings);
+}
+
+std::string Database::setting_shown_locked(const std::string& name) {
+  const std::string& value = config_locked().at(name);
+  if (name != "notify-keyspace-events") return value;
+  const auto flags = parse_notify_flags(value);
+  return flags ? notify_flags_text(*flags) : value;
 }
 
 bool Database::set_notify_flags_locked(std::string_view text) {
@@ -1114,8 +1122,10 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     // under the lock, from the agreement's own thread.
     AfterUnlock after;
     dannan::contract::Lock lock(_mutex);
-    if (!session.welcomed) welcome_locked(session);
-    _sessions.emplace(session.id, &session);
+    if (!session.internal) {
+      if (!session.welcomed) welcome_locked(session);
+      _sessions.emplace(session.id, &session);
+    }
     _current = &session;
     _own_invalidations.clear();
     session.last_ms = _wall.unix_ms();
@@ -1123,7 +1133,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     // Valkey's order: authentication, then a transaction's own refusals, then
     // ACL; each refusal before queueing fails the transaction.
     const bool no_auth = spec->flags.find("no_auth") != std::string_view::npos;
-    if (!no_auth && !session.authenticated && _acl.auth_required()) {
+    if (!no_auth && !session.internal && !session.authenticated && _acl.auth_required()) {
       session.multi_failed = session.multi_failed || session.in_multi;
       reply.error("NOAUTH Authentication required.");
       refused_locked(args, reply.bytes());
@@ -1148,7 +1158,7 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
     }
     // CLIENT PAUSE holds the command, unrun, until the pause ends; a caller
     // that cannot wait has it run at once.
-    if (wake && paused_locked(*spec, session)) {
+    if (wake && !session.internal && paused_locked(*spec, session)) {
       const uint64_t id = _next_wait++;
       _waiters.emplace(id, Waiter{&session, args, {}, false, std::move(wake), true});
       const uint64_t now = _wall.unix_ms();
@@ -2179,6 +2189,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
 
 Agreements::Changed Database::speculate_acl(const Proposal& proposal, const cluster::Record& base) {
   dannan::contract::Lock lock(_mutex);
+  if (proposal.session.users_serial && *proposal.session.users_serial != base.serial) return {base, encode_result(std::string(users_changed), {})};
   // The users as agreed; before the first change, those every node is
   // seeded with by its settings (ruling 27's genesis).
   Acl users;
@@ -2241,12 +2252,19 @@ bool Database::install_acl_locked(const std::string& version, const cluster::Rec
   return true;
 }
 
+namespace {
+// Whether the user can sign in and change users.
+bool administers(const Acl::User& user) {
+  return user.enabled && (user.nopass || !user.passwords.empty()) && Acl::check(user, {"ACL", "SETUSER", user.name}).denial == Denial::none;
+}
+}  // namespace
+
 UsersInfo Database::users() {
   dannan::contract::Lock lock(_mutex);
   UsersInfo out;
   out.serial = _users_serial;
   for (const auto& [name, user] : _acl.users())
-    out.users.push_back({name, user.enabled, user.nopass, user.skip_sanitize, user.passwords.size(), Acl::describe_rules(user)});
+    out.users.push_back({name, user.enabled, user.nopass, user.skip_sanitize, user.passwords.size(), Acl::describe_rules(user), administers(user)});
   return out;
 }
 

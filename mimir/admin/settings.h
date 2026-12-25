@@ -42,6 +42,9 @@ struct Settings {
   size_t page_ceiling = 1000;
   size_t page_default = 100;
   std::chrono::seconds stream_idle{60};
+  // Event streams open at once, in all and for one subject.
+  size_t streams = 1024;
+  size_t streams_per_subject = 64;
   // What a route that asks for step-up accepts: these acr values, from a
   // sign-on no older than the age. The password's is one factor, and can be
   // phished; an operator with Lugh narrows the list to Lugh's.

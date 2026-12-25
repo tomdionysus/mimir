@@ -12,6 +12,7 @@
 
 #include "dannan/identity/node_identity.h"
 #include "mimir/admin/info_routes.h"
+#include "mimir/admin/node_changes.h"
 #include "mimir/cluster/register.h"
 
 namespace mimir::admin {
@@ -74,7 +75,9 @@ Listener::Listener(const Settings& settings, Sources sources, const std::string&
       _api(api_options(settings, version), _sources.verifier, _sources.time, _sources.wall, _sources.executor, _sources.logger),
       _dannan(_api, _sources.nodes, _sources.hlc, _sources.time, _sources.wall, _sources.votes, _sources.clock_offset_bound),
       _lists(_api, _sources.database),
-      _acl(_api, _sources.database),
+      _changes(_sources.database, _sources.logger, settings.step_up_acr, settings.step_up_max_age),
+      _acl(_api, _sources.database, _changes),
+      _events(_api, _sources.database, _sources.time, _sources.executor, {settings.streams, settings.streams_per_subject}),
       _members_spec(dannan::admin::cluster_spec()),
       _members(_members_spec, [this] { return cluster_members(_dannan.members(), _sources.nodes.roster()); }),
       _common(
@@ -87,6 +90,7 @@ Listener::Listener(const Settings& settings, Sources sources, const std::string&
           },
           _members, nullptr) {
   add_info_routes(_api, _sources.database);
+  add_node_changes(_api, _sources.database, _changes);
   dannan::http::Router router;
   _api.install(router);
   _common.install(router);
@@ -98,6 +102,9 @@ Listener::Listener(const Settings& settings, Sources sources, const std::string&
 
 void Listener::serve(dannan::listen::StreamListener& listener) { _server->serve(listener); }
 
-void Listener::stop(std::function<void()> done) { _server->stop(std::move(done)); }
+void Listener::stop(std::function<void()> done) {
+  _events.stop();
+  _server->stop(std::move(done));
+}
 
 }  // namespace mimir::admin

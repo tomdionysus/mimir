@@ -57,6 +57,13 @@ struct UsersInfo;
 inline constexpr size_t damaged_records_kept = 16;
 inline constexpr size_t damaged_record_bytes = 1048576;
 
+// A write whose outcome was never learned: it may have been made.
+inline constexpr std::string_view outcome_unknown = "whether this write was applied is not known";
+// The reply to a change to the users that Session::users_serial refused.
+inline constexpr std::string_view users_changed = "-STALE the users have changed since they were read\r\n";
+// The error of a CONFIG SET that Session::setting_was refused.
+inline constexpr const char* setting_changed = "STALE the setting has changed since it was read";
+
 // A node of the cluster as a client can reach it (ruling 40): its id, its
 // name, where it takes clients, and whether it is the node asked.
 struct NodeAddress {
@@ -252,6 +259,9 @@ class Database {
   std::map<int64_t, Session*>& sessions_locked() DANNAN_REQUIRES(_mutex) { return _scratch_acl ? _no_sessions : _sessions; }
   // While a CONFIG SET runs speculatively (in a cluster), its own copy.
   std::map<std::string, std::string>& config_locked() DANNAN_REQUIRES(_mutex) { return _scratch_config ? *_scratch_config : _config; }
+  // What CONFIG GET answers for a setting there is, or will once the change
+  // now running speculatively has committed.
+  std::string setting_shown_locked(const std::string& name) DANNAN_REQUIRES(_mutex);
   // Whether `name` (lower case) is a cluster-wide setting: one CONFIG SET
   // changes on every node, by agreement.
   static bool cluster_setting(std::string_view name) noexcept;

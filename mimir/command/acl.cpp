@@ -832,9 +832,8 @@ void Acl::log(std::string reason, std::string context, std::string object, std::
     _log.push_front(std::move(moved));
     return;
   }
-  _log.push_front(
-      LogEntry{1, std::move(reason), std::move(context), std::move(object), std::move(username), now_ms, now_ms, std::move(client_info),
-               std::move(address), _next_log_id++});
+  _log.push_front(LogEntry{1, std::move(reason), std::move(context), std::move(object), std::move(username), now_ms, now_ms, std::move(client_info),
+                           std::move(address), _next_log_id++});
   while (_log.size() > kept) _log.pop_back();
 }
 

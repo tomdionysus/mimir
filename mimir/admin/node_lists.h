@@ -11,6 +11,7 @@
 
 #include "dannan/admin/api.h"
 #include "dannan/admin/lists.h"
+#include "dannan/json/json.h"
 #include "mimir/command/command_log.h"
 #include "mimir/command/info.h"
 
@@ -23,6 +24,9 @@ namespace mimir::admin {
 // Whether a setting of this name (lower case) is a secret, whose value no
 // route gives: Valkey's own, none of which Mimir has yet.
 bool secret_setting(std::string_view name) noexcept;
+
+// A setting as the routes give it: its value null when it is a secret.
+dannan::json::value setting_json(const command::SettingInfo& setting);
 
 // What this node alone knows, as lists at mimir:read: GET /api/v1/keyspace,
 // the databases that hold keys; GET /api/v1/clients, its connections; GET

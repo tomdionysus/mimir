@@ -26,6 +26,8 @@
 #include "dannan/membership/node_record.h"
 #include "dannan/status/log.h"
 #include "mimir/admin/acl_routes.h"
+#include "mimir/admin/changes.h"
+#include "mimir/admin/events.h"
 #include "mimir/admin/node_lists.h"
 #include "mimir/admin/settings.h"
 
@@ -68,7 +70,7 @@ class Listener {
   // Serves `listener`, which it starts: not started before, and stopped
   // after stop() or before this goes.
   void serve(dannan::listen::StreamListener& listener);
-  // Accepts no more, and lets each request in flight finish within its own
+  // Accepts no more, ends the event streams, and lets each other request in flight finish within its own
   // deadline: `done` is then posted to the executor.
   void stop(std::function<void()> done);
 
@@ -77,7 +79,9 @@ class Listener {
   dannan::admin::Api _api;
   dannan::admin::DannanRoutes _dannan;
   NodeLists _lists;
+  Changes _changes;
   AclRoutes _acl;
+  Events _events;
   dannan::admin::ListSpec<dannan::admin::ClusterMember> _members_spec;
   dannan::admin::VectorSource<dannan::admin::ClusterMember> _members;
   dannan::admin::Common _common;
