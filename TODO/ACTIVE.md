@@ -82,20 +82,24 @@ three-node run waits for it.
   first release after. At the repin, check that the kit refuses a sign-in from
   any other Origin with 403 (Decisions).
 - **Admin routing, and dark and light** (the maintainer, Decisions), after the
-  trial and once the coordinating session accepts the gaps sent to it
-  (2026-12-25; found by reading, nothing run):
+  trial. The coordinating session accepted the plan on 2026-12-25. The gaps,
+  found by reading, nothing run:
   - the fixed "/admin/": admin/vite.config.ts (the build's base and the
     manifest's entry) and screens_prefix in mimir/admin/screens.h, which
     screens.cpp demands of the entry. Waits for the one design;
   - API paths and two links are written with a leading slash, though joined to
-    apiBase and to the router's base; the library's check decides their form;
+    apiBase and to the router's base; allowed, since the library's check flags
+    only addresses the browser itself sees;
   - an opened key, setting and user is held in the page's state, so it has no
     address, a refresh loses it and nothing can link to it. Proposed real
     paths: keys/<db>/<name>, config/<name>, acl/users/<name>. A key's name is
     any bytes and is data, so its address needs an encoding, and it would be
-    kept in the browser's history: asked;
-  - the key search's terms are lost on a refresh: asked whether a filter may
-    be in the query;
+    kept in the browser's history and the front door's log. The coordinating
+    session is asking the maintainer; until the answer the key screen is
+    planned both ways;
+  - the key search's terms are lost on a refresh: they go in the query of the
+    list's own path (a filter, not a route; the coordinating session allows
+    it);
   - the node answers no shell page yet; that comes with the shared host;
   - tests: the stand already mounts at a base that is not "/", and opens
     screens by address; refresh, a deep screen, and a link keeping the base
