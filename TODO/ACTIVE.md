@@ -82,14 +82,27 @@ three-node run waits for it.
 - **A standalone admin page** comes with the console project's shared host in
   the component library, and no shell is written here (see Decisions). In
   0.3.0 if that host is ready by the Dannan 0.16.0 repin, otherwise in the
-  first release after. At the repin, check that the kit refuses a sign-in from
+  first release after. The page's base is filled by Dannan's 0.17.0, so not at
+  the 0.16.0 repin. At the repin, check that the kit refuses a sign-in from
   any other Origin with 403 (Decisions).
 - **Admin routing, and dark and light** (the maintainer, Decisions), after the
   trial. The coordinating session accepted the plan on 2026-12-25. The gaps,
   found by reading, nothing run:
+  - the one design is accepted (2026-12-25): the console project's
+    build/designs/admin-base.md, to be read before any admin work. The library
+    is built first, Dannan's part is in its 0.17.0, then each service. For us:
+    the service is configured with its base, and Dannan's kit writes it into
+    the page; screens' paths are built with the library's helper; the
+    manifest's entry has no leading slash (the console refuses the old form
+    from its 0.2.0); the module's files are found beside the module. No screen
+    of ours has a reserved name (by reading). The admin branch merges only
+    with the library's source check and its routing tests green;
+  - a name that is empty, "." or ".." cannot be a segment of an address, and a
+    key's or a user's name may be any of them, or bytes that are not UTF-8:
+    ours to give another spelling, with a test for each;
   - the fixed "/admin/": admin/vite.config.ts (the build's base and the
     manifest's entry) and screens_prefix in mimir/admin/screens.h, which
-    screens.cpp demands of the entry. Waits for the one design;
+    screens.cpp demands of the entry. Goes with the design's build;
   - API paths and two links are written with a leading slash, though joined to
     apiBase and to the router's base; allowed, since the library's check flags
     only addresses the browser itself sees;
