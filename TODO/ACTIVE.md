@@ -95,8 +95,23 @@ processes. In order:
       COMPLETED). Not yet seen: the real module served by a real node, whose
       test uses a stand-in module.
       The key browser and its screen are committed (3db6094, COMPLETED). Of the
-      first cut, only `persistence` is left. What the branch can do before
-      the repin: the built plugin served by a real node.
+      first cut, only `persistence` is left.
+      **In hand**, in order:
+      1. Two more tests of the key list, in build/wt-admin, not committed: a
+         walk while keys come and go, and the page's default and most
+         (build/native/keys-one.sh). Then commit, push, record.
+      2. A page holds the database lock for its whole walk, so the worst one
+         (10,000 keys examined, none matching, beside a writer) is timed once
+         on a real node: build/native/page-run.sh and page-probe.py. The
+         figure and what bounds it go in README's admin section. If it stalls
+         writers noticeably, the examined bound is lowered (the coordinating
+         session), not a lock break added.
+      3. The coordinating session is sent both results.
+      4. The built plugin served by a real node, as a Chromium test: the
+         node's `admin.cors_origins` names the console's origin; the browser
+         needs a classical certificate and its relaxation
+         (`tls.relaxations.mimir.admin.classical_certificate.refuse: false`);
+         the token's digest is SHA3-256 of its text.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
