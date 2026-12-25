@@ -20,7 +20,8 @@ build/prof/window-queue.sh.
   minutes while the third clears (the coordinating session's rule).
 - Expiry's design (1c) is accepted by the coordinating session with two mends,
   both written in: how a restarted node's old incarnation stops counting, and
-  that its new stamps stay above the old ones. Dannan's background mark is on
+  that its new stamps stay above the old ones. One addition waits for its
+  reading: what a node with a wrong clock does with a command. Dannan's background mark is on
   its 0.17.0 list (the design's 6 (g)); nothing waits for it.
 - Then the maintainer's approval of the write path, asked once, through the
   question tool, with three questions: the large-durable-key limit; what caps
@@ -1609,6 +1610,13 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   restarted node's stamps rest on Dannan's durable ceiling. Why not on the
   out-of-bounds check: it misses a clock under 2 s off and a node that has
   heard no peer.
+- 2026-12-25 (Mimir's proposal, for the coordinating session to read): a node
+  whose clock is out of bounds passes commands on merging keys to a replica
+  with a good clock, by joining's forwarding, and refuses only when it can
+  reach none. Why: a slow clock does not come back by waiting, only by being
+  set, so refusing could last for ever; and such a node takes in no peer's
+  writes, so its own reads would go stale. Whether commands on agreement keys,
+  which 0.2.x refuses in that state, should do the same is open.
 - 2026-12-25 (proposed by Mimir on the coordinating session's review; part of
   what the maintainer approves with the write path): a merging key's state is
   its writes replayed in stamp order, and a replica forgets an ended key only
