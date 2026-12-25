@@ -91,13 +91,14 @@ processes. In order:
       Dannan 0.16.0's package. The certificate's recipe alone was run by hand.
       Owed once on the whole branch before its merge: the client tests
       whole, the differential gate and sanitizers.
-      Before the plugin: the deadline race is being forced, red then green
-      (build/native/race-run.sh, waiting for cores). The clock passing the
+      The deadline race is being forced, red then green
+      (build/native/race-run.sh, building on node-a). The clock passing the
       route's deadline (30 s) and the connection's idle bound (31 s) in one
       step could end the connection before the 503 was written, and a change
       left undecided then kept the server from stopping. The mend is in
       346f251; AdminBed::advance_held and the two tests that force it are
-      uncommitted in build/wt-admin until that run passes.
+      uncommitted in build/wt-admin until that run passes; then commit them
+      alone, naming the case, and tell the coordinating session.
       The plugin is committed (b1c72fa). The node's side is written in
       build/wt-admin, uncommitted: admin.plugin, mimir/admin/screens, the
       Listener and the root; the install rule (MIMIR_ADMIN_SCREENS),
@@ -109,7 +110,7 @@ processes. In order:
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
-      where the kit's document says `404 not_found`; it goes with the plugin.
+      where the kit's document says `404 not_found`; that is Dannan's to mend.
       `persistence` waits for feature/durable-store: custody, the store's kind
       and recovery's progress exist only there.
    c. Landed 2026-12-24 (COMPLETED): the negotiated group in INFO, the admin
