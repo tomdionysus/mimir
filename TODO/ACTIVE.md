@@ -100,7 +100,7 @@ processes. In order:
       1. The built plugin served by a real node, as a Chromium test beside
          admin/test/admin.test.ts: admin/test/node.test.ts is written and
          uncommitted on feature/admin-api (stand.ts's startConsole with it);
-         its first run on node-d is in hand. Each of its four cases is then
+         its run on node-d is in hand. Each of its five cases is then
          to be seen red once, by a breakage kept out of the branch. How it
          stands up:
          - The console's page must be listening before the node starts, since
@@ -116,9 +116,19 @@ processes. In order:
          - The node's binary is named by the environment, and without one the
            test is skipped and says so. On node-d one is built in
            /root/mimir-work/native/build; build the plugin afresh beside it.
-         - Its cases: the readings follow a client coming and going; one key
-           found among 3,000 and opened; a setting changed and then seen by a
-           client; no change offered that the scopes do not allow.
+         - Its five cases: the readings follow a client coming and going; one
+           key found among 3,000 and opened; a setting's change asks the
+           console for a step-up and changes nothing, by default; the same
+           change made, and seen by a client, on a node with
+           `admin.step_up.acr: []`; no change offered that the scopes do not
+           allow.
+         - Run twice on node-d, 28 of 29 each time; both failures were the
+           settings case's own faults: a locator that could match no row, then
+           no allowance for step-up. A token from the settings carries no
+           sign-on, so by default it changes no setting, no user and no
+           connection (the first cut's design). The node was right.
+         - Next: the whole run green, then the five reds
+           (build/native/realnode-run.sh, untracked), then the commit.
       Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
       coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
