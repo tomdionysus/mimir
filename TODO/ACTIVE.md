@@ -760,7 +760,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   item 6); the coordinating session says when they land.
 - **Then:** transact() for EXEC and multi-key EVAL, enabling 42cb9e2's tests; lift
   the strict whole-keyspace refusal on names(), enabling
-  AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; tell tomcully.com
+  AStrictDbsizeInsideAWritingExecCountsItsOwnCreate; tell the hosted site
   when transact() lands. Then M5 (b) to (d). Order accepted by the
   coordinating session.
 - **M5 (build/designs/m5-keyspace-view.md, accepted), each step test
@@ -1613,7 +1613,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   project's repository is public. Documentation: no gate is rerun for it.
 
 - "ALL commits that exist on github.com must be backed up on
-  git.tomcully.com (forge). But also, they should clean out branches that are
+  [the private git server] (forge). But also, they should clean out branches that are
   completely merged and removed from both git servers" (the maintainer,
   2026-12-10, through the coordinating session; its steps are its
   `build/branches-order.md`). Part of every merge: compare the two servers,
@@ -2710,8 +2710,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   as damaged) land now. The hosted site keeps single-key batches until
   then.
 
-- **2026-12-14, the maintainer, on git identity.** Commits carry Tom
-  Cully <mail@tomcully.com>, author, committer and tagger ("Yes but the
+- **2026-12-14, the maintainer, on git identity.** Commits carry the maintainer's public address, author, committer and tagger ("Yes but the
   addresses - do it"). All history and the released tags were rewritten
   to it and force-pushed with leases; the repo's user.email is set to it.
 
@@ -2818,7 +2817,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   audit of every such cap, with its cause and the layer that fixes it, goes
   to the coordinating session before any fix (running), with every command
   of Valkey 8's table Mimir lacks. SCAN and its kin exist (checked on
-  live-a, 0.2.1), against tomcully.com's audit. Then (the coordinating
+  live-a, 0.2.1), against the hosted site's audit. Then (the coordinating
   session, 2026-12-13): Dannan 0.16.0 carries all of it: values in pieces
   inside Dannan, transactions of any size, long keys, fanout topic length,
   interest bound and payloads; Registers and transact() keep their
@@ -2851,7 +2850,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   node-configured tokens are for programs, never typed into a page; a
   service not yet on Lugh is a link to its own standalone page. Mimir's
   plugin takes Lugh, or its own standalone sign-in until then.
-- **Transaction size (tomcully.com, on the maintainer's decision, and the
+- **Transaction size (the hosted site, on the maintainer's decision, and the
   coordinating session, 2026-12-13).** The site asked for Redis's bound on
   one EXEC or EVAL, not the 8 to 64 MiB cap. The 65,536-key cap is dropped
   in 0.3.0. The 256-shard cap never binds at the default 256 shards. The
@@ -2875,7 +2874,7 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   ("unnumbered backlog") had the rule backwards and is withdrawn.
 - **Atomic multi-key writes go in 0.3.0 (the maintainer, asked directly,
   through the coordinating session, 2026-12-13), overriding "out".** Why:
-  tomcully.com needs them for every multi-key batch (articles with slugs
+  the hosted site needs them for every multi-key batch (articles with slugs
   and index sets, sessions and users, the bundle import, the write lease's
   owner check in the same step); its stopgap `redis.transactions: false`
   goes once 0.3.0 is live. The stop-all window is unchanged; CHANGELOG and

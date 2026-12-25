@@ -849,11 +849,10 @@ feature/durable-store 1ec98a1, on node-c (mimir-dev:trixie, -j2).
   Gate on node-b: ClusterDatabase.* and CommandAgreement.*, 59/59.
 - docs/overview.md says both.
 
-## 2026-12-14: git identity rewritten to mail@tomcully.com
+## 2026-12-14: git identity rewritten to the public address
 
 - The maintainer's order: every commit's author and committer, and every
-  annotated tag's tagger, moved from the gmail address to Tom Cully
-  <mail@tomcully.com> (there were no placeholder names). git filter-repo
+  annotated tag's tagger, moved from the gmail address to the maintainer's public address (there were no placeholder names). git filter-repo
   --mailmap in a mirror clone: 409 commits rewritten, every branch and tag
   checked for an identical tree and commit count before the push.
 - Pushed to origin and forge with --force-with-lease on each old SHA:
@@ -877,7 +876,7 @@ feature/durable-store 1ec98a1, on node-c (mimir-dev:trixie, -j2).
   is logged and counted (`mimir_store_damaged_records_not_kept` in INFO
   persistence). MIMIR HELP gains DAMAGED.
 - A test pins PTTL inside a read-only one-key script (GET and PTTL:
-  [nil, -2], [v, -1], [v, ms left]), asked by tomcully.com for its sign-in
+  [nil, -2], [v, -1], [v, ms left]), asked by the hosted site for its sign-in
   back-off; it passed on the old code, as told to that session.
 - Gates on node-b, once each: red 99 passed, 3 failed (the two new
   cluster tests and the MIMIR HELP test); green 102/102 (filter
@@ -961,7 +960,7 @@ On `feature/checkpoints`: the scope ruling, atomic multi-key writes ruled in,
 the addendum `TODO/2026-12-13-0.3.0-transactions.md` (3a6c6cd, accepted:
 EXEC and multi-key EVAL through transact(), its limits, active repair of a
 damaged shard), and the "0.4.0" labels removed (only the version in work
-has a number). Open: Dannan's answer on a damaged acceptor; tomcully.com's
+has a number). Open: Dannan's answer on a damaged acceptor; the hosted site's
 bundle-import measurement; the 0.2.3 tag deleted on both servers, the
 served amd64 index still the maintainer's to clean.
 
@@ -1027,7 +1026,7 @@ before and after.
     at refs/tags/0.2.3, HEAD 51df8723: 524 tests, 490 passed, 34 skipped.
   - sha256: mimir arm64 7bce7e63...c98769, dbgsym arm64 26307989...bf8a8,
     mimir amd64 0228107b...6c9d4, dbgsym amd64 644f44f8...207f6.
-- Staged unsigned in `../tomcully-apt/incoming/mimir/0.2.3/`. The
+- Staged unsigned in `../<the apt repository>/incoming/mimir/0.2.3/`. The
   coordinating session matched the sha256s, accepted the provenance, the
   counts and the input read, and sent the signing alert.
 - What came before the gate (the named orders 1, 4, 10, 11, 12 and 14, the
