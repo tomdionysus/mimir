@@ -90,7 +90,9 @@ run waits for it.
   trial. The coordinating session accepted the plan on 2026-12-25. The gaps,
   found by reading, nothing run:
   - the one design is accepted (2026-12-25): the console project's
-    build/designs/admin-base.md, to be read before any admin work. The library
+    docs/admin-base.md, to be read again before any admin work. No page is
+    released before it follows the rule (the maintainer, relayed); a change of
+    the API alone may merge to develop. The library
     is built first, Dannan's part is in its 0.17.0, then each service. For us:
     the service is configured with its base, and Dannan's kit writes it into
     the page; screens' paths are built with the library's helper; the
