@@ -118,7 +118,12 @@ processes. In order:
      (feature/durable-store 4ff579e; COMPLETED): on stepped time today's turn
      leaves 21,430 of a backlog of 40,000 where 4,000 is the most. It is
      DISABLED_ until the redesign's commit gives expiry its share, in
-     mimir/command/expiry.h.
+     mimir/command/expiry.h. The share is designed, not built or approved
+     (build/designs/write-path-rethink.md, 4.4): an index by time, each
+     replica dropping merging keys itself, agreed removal for the rest, and
+     a share of the keyspace thread by time spent. By reading: a turn walks
+     the whole key map when few keys have an expiry, and a removal that
+     fails may not be made again (a test must show it).
    - **Catch-up's class**: it runs as control, ahead of callers, with no share
      and no option. Mimir asks for names as control (agreements.cpp,
      gather_names); Dannan sends every agreement call as control (its node.cpp),
