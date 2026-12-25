@@ -77,8 +77,8 @@ processes. In order:
    - Dannan 0.16.0's package and a throwaway container: `tools/ci.sh package`,
      which has not run (the package's part is 346f251; the certificate's
      recipe alone was run by hand).
-   - The branch being whole: the client tests, the differential gate and
-     sanitizers, once each before the merge.
+   - The branch being whole: the client tests and the differential gate once
+     more after the repin, and sanitizers once, before the merge.
    - Lugh's release on Dannan 0.16.0: its verifier. The coordinating session
      says when a client-only prefix of it exists.
    Builds are native: build/native/any-green.sh is the pattern.
@@ -102,12 +102,10 @@ processes. In order:
    small to be a figure: many keys had about 95 ms p50 where one key had 6.
    The move to the shared prefix dagda-0160b is refused for now (the
    coordinating session, 2026-12-25): the run comes first.
-1b. **The admin branch's client tests whole and differential gate (1 and 3
-   nodes), once, at 2d9567d: queued 2026-12-25 for two cores on any build
-   server.** `build/native/gate-run.sh` (output gate.out, results in
-   build/gate-results/2026-12-25-admin-gate). They run once more after the
-   repin, which changes the code under them. Sanitizers wait for the branch to
-   be whole, by CLAUDE.md's rule (the coordinating session agreed).
+1b. The admin branch's client tests and differential gate passed at 2d9567d
+   (2026-12-25, COMPLETED). They run once more after the repin, which changes
+   the code under them. Sanitizers wait for the branch to be whole, by
+   CLAUDE.md's rule (the coordinating session agreed).
 1c. **Law 2's gaps in Mimir, found by reading on 2026-12-25; nothing measured,
    nothing fixed.** Fixed with the write-path redesign (the coordinating
    session agreed), each test first; the shares come from Dannan 0.16.0's (g5).

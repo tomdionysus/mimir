@@ -2,6 +2,19 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: the admin branch's client tests and differential gate (feature/admin-api 2d9567d)
+
+A native Release build on node-b, then each once:
+
+- Client tests whole: 34 ran, 34 passed, none skipped (NodeAdmin 11,
+  ClientGate 7, ClientShutdown 1, ClientFailover 1, NodeSettings 5, NodeTls 9).
+- Differential against Valkey 8.1.1: 185 differing replies on one node and on
+  three, the base in every class (117 ruling 35 refusals, 29 events of a
+  refused command, 32 checks of a refused write, 5 undeclared script keys, 2
+  anything else). 18 of 36 cases hold a difference.
+- Not run: sanitizers, and the package step on the admin pair and the plugin.
+- Raw output: build/gate-results/2026-12-25-admin-gate (untracked).
+
 ## 2026-12-25: Valkey's SET rate at 1 to 16 MiB, for Dagda's large objects
 
 Valkey 8.1.1 on node-c, one connection over loopback, 1 GiB of values over 8
