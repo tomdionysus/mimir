@@ -101,8 +101,9 @@ run waits for it.
   - a name that is empty, "." or ".." cannot be a segment of an address, and a
     key's or a user's name may be any of them, or bytes that are not UTF-8:
     proposed to the coordinating session, not ruled: the library's helper puts
-    one "~" before a name that is empty, ".", ".." or begins with "~", and
-    takes one off when reading, for every service. A name that is not UTF-8
+    one "~" before a name that is only "~" signs (none, or more) followed by
+    nothing, "." or "..", and takes one off when reading, for every service;
+    any other name, "~bob" say, stays as it is. Build nothing from it yet. A name that is not UTF-8
     stays ours. Any text we made for it could also be another key's name, so
     it gets a path of its own shape, not a mark inside the name (proposed:
     keys/<db>/bytes/<its bytes in base64url>, one segment longer than
