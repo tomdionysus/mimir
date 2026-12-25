@@ -33,11 +33,11 @@ build/prof/window-queue.sh.
   servers, nothing live, nothing tagged). Lugh's verifier is wired into
   feature/admin-api as an optional part, tests first, against Dannan
   c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. The
-  code, 11 tests and the docs are written in that worktree, uncommitted and
-  never compiled. Open with the coordinating session: whether the two
-  classical relaxations for calls to an issuer stay (this session's choice,
-  not a ruling; it recommends removing both). No build before the answer.
-  Then, when the run above has ended, build/native/trial-run.sh
+  code, 10 tests and the docs are written in that worktree, uncommitted and
+  never compiled. The trial's issuer has a public CA's ECDSA
+  certificate, which the node refuses: unless the console's session finds a
+  post-quantum route to the same issuer name (the coordinating session is
+  asking), Mimir joins the trial on its configured tokens only. When the run above has ended, build/native/trial-run.sh
   (untracked) queues for two cores and runs the red tree, then the green one
   with both suites once, with Lugh and without; then commit, push, and report
   to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
@@ -1621,9 +1621,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   client into mimir-node alone; the library never names it, so the core stays
   Lugh-free. Settings: admin.lugh.issuers (https URLs, exactly as tokens name
   them) and admin.lugh.ca (a PEM bundle; the system's roots by default). An
-  issuer is reached with the Suite's algorithms alone until
-  tls.relaxations.mimir.lugh.classical_groups.refuse or
-  .classical_certificate.refuse is false, each use a WARN. A node built
+  issuer is reached with the Suite's algorithms alone, and no setting allows
+  less (the coordinating session, 2026-12-25): its certificate proves the
+  keys are Lugh's, so accepting a classical one is a new policy, the
+  maintainer's to make and not on a trial's account. A node built
   without Lugh and given issuers refuses to start, naming the setting. The
   configured tokens are asked first, then Lugh, under Dannan's FirstOf. The
   relying party is destroyed after the io threads end: a fetch in flight
