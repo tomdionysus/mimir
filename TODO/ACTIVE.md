@@ -106,9 +106,10 @@ processes. In order:
    (2026-12-25, COMPLETED). They run once more after the repin, which changes
    the code under them. Sanitizers wait for the branch to be whole, by
    CLAUDE.md's rule (the coordinating session agreed).
-1c. **Law 2's gaps in Mimir, found by reading on 2026-12-25; nothing measured,
-   nothing fixed.** Fixed with the write-path redesign (the coordinating
-   session agreed), each test first; the shares come from Dannan 0.16.0's (g5).
+1c. **Law 2's gaps in Mimir, found by reading on 2026-12-25; nothing
+   measured.** Catch-up's progress is being mended now; the rest goes with the
+   write-path redesign (Decisions), each test first, the shares from Dannan
+   0.16.0's (g5).
    - **Expiry**: a fixed 200 keys a database each 100 ms (the timer in
      tools/mimir_node.cpp). It does not rise with the backlog, does not take an
      idle node whole, and is no option. It holds the one keyspace lock, so a
@@ -118,19 +119,25 @@ processes. In order:
      and no option. Mimir asks for names as control (agreements.cpp,
      gather_names); Dannan sends every agreement call as control (its node.cpp),
      so a background read cannot say what it is. One shard and one round at a
-     time is all that bounds it. The name page loads the shard's whole name
+     time is all that bounds it. Dannan 0.16.0's (g5) lets a caller name the
+     class of an agreement read and of catch_up (control by default, answered
+     in that class on the peer, no wire change): catch-up and repair then run
+     at loader, and Mimir's own name requests move with them. The name page loads the shard's whole name
      list for each 1,000 names given.
-   - **Catch-up's progress, without a kept store**: read_names gives Dannan's
-     catch_up every name of a shard in one call with 10 s, all or nothing, and a
-     failure starts the shard again from its names. A shard that needs longer
-     never finishes, later shards wait behind it, and the node never votes.
-     Batches, as the kept-store path already reads (256, halved on failure),
-     would mend it in Mimir. First test: a shard needing more than one deadline
-     is caught up under steady load.
+   - **Catch-up's progress, without a kept store: in hand on
+     feature/durable-store**, written, its red and green runs waiting for two
+     cores (build/native/catchup-run.sh). read_names gave Dannan's catch_up
+     every name of a shard in one call with 10 s, all or nothing, so a shard
+     that needed longer never finished and the node never voted. By reading,
+     the same holds at any speed for a shard of more than 4096 names, the most
+     one change may name (Dannan's max_names). Now at most 256 a call, halved
+     on failure, each batch kept.
    - **Repair**: same class as catch-up. It always takes the first damaged
      shard, so one that cannot be repaired holds up the others. With a kept
      store, a decided record that does not decode is marked failed and not
-     tried again until a restart; its keys are read from a majority.
+     tried again until a restart; its keys are read from a majority. Without
+     one, a shard's damaged records are read in one call, as catch-up's names
+     were: the same batches are owed here.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
@@ -1571,6 +1578,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25 (the coordinating session): catch-up without a kept store is
+  mended now, before the write-path redesign, by batches of at most 256.
+  Expiry's share, and repair's order and retry, stay with the redesign. Why:
+  a node that can never rejoin is a fault today, not a matter of speed.
 - **2026-12-25, law 2 reworded by the maintainer, "Carry it as written"
   (relayed by the coordinating session):** background work must happen, with
   a reserved, never-zero share that rises with its backlog. In
