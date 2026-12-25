@@ -76,9 +76,10 @@ three-node run waits for it.
   maintainer, Decisions), after the trial. Ours to change: the fixed "/admin/"
   in admin/vite.config.ts (the build's base and the manifest's entry) and in
   mimir/admin/screens.cpp, which refuses an entry that does not start with it.
-  The entry is to be written with no leading slash and resolved against the
-  manifest's base. The console resolves it against the service's origin today,
-  so its change and ours must agree on that base before either lands. API
+  The entry becomes "admin/plugin-<hash>.js", with no leading slash (its base
+  is under Decisions; the console takes both forms, contract stays 1). The
+  build and the node's check change in one commit, and the build's base stays
+  the one setting the entry is made from. The trial keeps its slash. API
   calls and routes already come from the console's apiBase and basePath (read,
   not run), and we have no colours of our own. Tests, red first: the entry has
   no leading slash, and the screens load from the manifest that names it. The
@@ -1665,7 +1666,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   built from the console's apiBase, the manifest's entry has no leading slash,
   and links go through the router's base. The library holds the helpers and
   both themes. The coordinating session drafts the web standard's amendment
-  for the maintainer; nobody edits it meanwhile.
+  for the maintainer; nobody edits it meanwhile. Its rule on the base, the
+  same day: a manifest's base is the directory that holds .well-known, so an
+  entry is written "admin/plugin-x.js" and never with "../". The one exception
+  is a standalone page's index.html, which names its entry from its mount,
+  from the build's base setting.
 - **2026-12-25, the standalone admin page is the plugin's host** (the
   coordinating session; the maintainer may overrule). It signs on and calls
   the plugin's own mount, so nothing can differ between the two frames. One
