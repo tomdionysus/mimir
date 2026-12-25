@@ -238,6 +238,34 @@ exchange still gets it. An ordinary client of today needs the first two. RSA is 
 accepted. `INFO clients` counts the open TLS connections by key exchange group
 (`mimir_tls_groups`), so you can see when the classical ones are no longer needed.
 
+### The admin API
+
+A node given `admin.listen.port` serves an admin API there, JSON over HTTPS, for programs
+and for Tir Admin's console; without it there is none. It listens on 127.0.0.1 unless
+`admin.listen.address` says otherwise, and any other address needs a certificate of your own:
+
+```yaml
+admin:
+  listen:
+    port: 6381
+  tls:
+    certificate: /etc/mimir/console.pem   # ML-DSA-65
+    key: /etc/mimir/console.key
+  tokens:
+    - {subject: monitor, sha3_256: "<the token's digest>", scopes: ["mimir:read"]}
+```
+
+It speaks TLS 1.3 with X25519MLKEM768 only, which current browsers have. They cannot yet
+verify ML-DSA, so for a browser use an ECDSA certificate and set
+`tls.relaxations.mimir.admin.classical_certificate.refuse` to false. `/health` and `/ready`
+need no credential; every other route needs a token with its scope. The routes are
+`/api/v1/info` (every `INFO` section as JSON), `/api/v1/cluster`, `/api/v1/node`,
+`/api/v1/whoami` and, under `/api/v1/dannan/`, `members`, `peers`, `partition` and `clock`,
+all at `mimir:read`. Redis users and passwords do not open it.
+
+`dannan-admin token monitor --scope mimir:read` makes a token: it prints the token once, and
+the line for `admin.tokens` that holds only its digest.
+
 ## Use it from a client
 
 Any Redis client works unchanged, over RESP2 or RESP3 (`HELLO 3`), with AUTH,

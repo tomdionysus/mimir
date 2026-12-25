@@ -5,6 +5,8 @@
 // Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 //
 
+#include "mimir/admin/settings.h"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -16,7 +18,6 @@
 #include "dannan/config/config.h"
 #include "dannan/test/fixtures/environment.h"
 #include "dannan/test/fixtures/temp_dir.h"
-#include "mimir/admin/settings.h"
 
 // The admin listener's settings (admin.*), from a file as an operator writes it.
 
@@ -153,9 +154,8 @@ TEST(AdminSettings, OriginsAreOrigins) {
   for (const std::string origin : {"https://console.example.com", "https://console.example.com:8443", "http://localhost:5173", "https://[::1]:8443"})
     EXPECT_EQ(bed.read(with(origin))->cors_origins, std::vector<std::string>{origin});
   // None of these is ever a browser's Origin, so each would silently match nothing.
-  for (const std::string origin :
-       {"*", "null", "", "https", "console.example.com", "https://", "https://console.example.com/", "https://console.example.com/app",
-        "https://a@console.example.com", "https://console.example.com?x", "https://Console.example.com"})
+  for (const std::string origin : {"*", "null", "", "https", "console.example.com", "https://", "https://console.example.com/", "https://console.example.com/app",
+                                   "https://a@console.example.com", "https://console.example.com?x", "https://Console.example.com"})
     EXPECT_TRUE(says(bed.refusal(with(origin)), "admin.cors_origins")) << origin;
 }
 

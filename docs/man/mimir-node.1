@@ -75,6 +75,38 @@ requires one. True by default.
 .BR \-\-tls\-client\-ca " \fIpem\fR (tls.client_ca)"
 Require client certificates signed by this bundle.
 .TP
+.BR \-\-admin\-listen\-port " \fIn\fR (admin.listen.port)"
+Serve the admin API (JSON over HTTPS, TLS 1.3 with X25519MLKEM768) on this port.
+None by default: without it there is no admin API. Every admin setting has a
+flag and a variable made from its key, except where said.
+.TP
+.BR \-\-admin\-listen\-address " \fIaddress\fR (admin.listen.address)"
+The IP address the admin API listens on, 127.0.0.1 by default. One that is not
+loopback needs a certificate of your own.
+.TP
+.BR \-\-admin\-tls\-certificate " \fIpem\fR (admin.tls.certificate), " \-\-admin\-tls\-key " \fIpem\fR (admin.tls.key)"
+The admin API's certificate chain and its key, ML-DSA-65. By default the pair in
+/etc/mimir/admin.pem and /etc/mimir/admin.key, which may be ECDSA and is for a
+loopback address only.
+.TP
+.BR \-\-admin\-tls\-classical\-certificate " \fIpem\fR, " \-\-admin\-tls\-classical\-key " \fIpem\fR"
+A second pair, ECDSA, for browsers that cannot verify ML-DSA. It is served only
+while the relaxation below is allowed.
+.TP
+.BR tls.relaxations.mimir.admin.classical_certificate.refuse " (true or false)"
+False allows a certificate of your own for the admin API to be ECDSA or Ed25519.
+True by default, and false for the pair in /etc/mimir. It has a variable and no
+flag; each use is logged at WARN.
+.TP
+.BR admin.tokens
+Bearer tokens for programs, in the configuration file or secrets.yaml alone: a
+list of maps with subject, sha3_256 (the token's digest, never the token),
+scopes (as mimir:read) and optionally name. dannan\-admin token makes one.
+.TP
+.BR admin.cors_origins
+The origins of the consoles that may call the admin API, each as
+https://console.example.com. None by default.
+.TP
 .BR \-\-databases " \fIn\fR (databases)"
 The number of databases SELECT may choose, 1 to 1024; 16 by default.
 .TP

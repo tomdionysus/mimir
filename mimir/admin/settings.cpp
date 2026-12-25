@@ -36,8 +36,9 @@ bool is_origin(std::string_view text) {
   if (scheme != "https" && scheme != "http") return false;
   const auto authority = text.substr(at + 3);
   if (authority.empty() || authority.front() == ':') return false;
-  return std::all_of(authority.begin(), authority.end(),
-                     [](unsigned char c) { return std::islower(c) || std::isdigit(c) || c == '.' || c == '-' || c == ':' || c == '[' || c == ']'; });
+  return std::all_of(authority.begin(), authority.end(), [](unsigned char c) {
+    return std::islower(c) || std::isdigit(c) || c == '.' || c == '-' || c == ':' || c == '[' || c == ']';
+  });
 }
 
 // Two settings that mean nothing apart.

@@ -60,7 +60,9 @@ void add_info_routes(dannan::admin::Api& api, command::Database& database) {
   options.summary = "This node's figures, as INFO gives them, by section";
   api.add(
       dannan::http::Verb::get, "/api/v1/info", "mimir:read",
-      [&database](const std::shared_ptr<dannan::admin::Call>& call) { call->respond(dannan::http::Status::ok, info_json(database.info({"everything"}))); },
+      [&database](const std::shared_ptr<dannan::admin::Call>& call) {
+        call->respond(dannan::http::Status::ok, info_json(database.info({"everything"})));
+      },
       options);
 }
 

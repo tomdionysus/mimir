@@ -11,6 +11,7 @@
 // one). It reports what it does as one JSON object per line on stdout:
 //
 //   {"event":"listening","port":N,"tls_port":T,"id":"...","cluster_port":C}
+//     (and "admin_port":A with an admin API)
 //   {"event":"founded","committed":true|false}
 //   {"event":"stopped"}
 //
@@ -46,6 +47,10 @@
 // {classical_groups: {refuse: false}}}}}`, and likewise classical_certificate
 // and classical_client. RSA is never taken.
 //
+// The admin API (HTTPS and JSON) is served only with `admin: {listen: {port:
+// N}}`, on 127.0.0.1 unless admin.listen.address says otherwise, by the same
+// rule: X25519MLKEM768 alone, over TLS 1.3 (mimir/admin/settings.h).
+//
 //   mimir-node [--listen ADDR] [--port N] [--databases N] [--tls-port N --tls-certificate PEM --tls-key PEM]
 //              [--tls-client-ca PEM] [--auth-plaintext] [--user LINE]... [--seconds N] [--log-level LEVEL]
 //              [--log-format text|json]
@@ -76,6 +81,7 @@
 #include <thread>
 #include <vector>
 
+#include "dannan/admin/tokens.h"
 #include "dannan/agree/memory_store.h"
 #include "dannan/agree/registers.h"
 #include "dannan/config/config.h"
@@ -97,6 +103,8 @@
 #include "dannan/ports.h"
 #include "dannan/status/log.h"
 #include "dannan/storage/file_system.h"
+#include "mimir/admin/listener.h"
+#include "mimir/admin/settings.h"
 #include "mimir/cluster/agreements.h"
 #include "mimir/cluster/fanout.h"
 #include "mimir/cluster/register.h"
@@ -146,6 +154,12 @@ inline constexpr ClassicalUse classical_certificate{"mimir.resp.classical_certif
 inline constexpr ClassicalUse classical_client{"mimir.resp.classical_client", "a client's ECDSA or Ed25519 certificate",
                                                "MIMIR_TLS_RELAXATIONS_MIMIR_RESP_CLASSICAL_CLIENT_REFUSE"};
 
+// The admin API's one relaxation, declared with its settings (mimir/admin/settings.h).
+inline constexpr ClassicalUse admin_certificate{mimir::admin::classical_certificate, "the admin API's own ECDSA or Ed25519 certificate", ""};
+
+// The pair the package makes for the admin API at install.
+const dannan::listen::CertificatePaths packaged_admin_pair{"/etc/mimir/admin.pem", "/etc/mimir/admin.key", {}};
+
 std::string setting_of(const ClassicalUse& use) { return "tls.relaxations." + std::string(use.name) + ".refuse"; }
 
 dannan::config::Reader reader(const dannan::config::Environment& environment) {
@@ -181,6 +195,7 @@ dannan::config::Reader reader(const dannan::config::Environment& environment) {
   // Every node setting under cluster.* is Dannan's, its keys, flags and
   // variables (stack rule 3; the maintainer, 2026-12-23).
   dannan::config::add_node_settings(r, "MIMIR");
+  mimir::admin::add_settings(r, "MIMIR");
   // The names they replaced are declared only to be refused (retired_settings).
   for (const auto& retired : retired_settings) r.settings.push_back(Setting{retired.key, Setting::Kind::value, retired.flag, retired.variable, ""});
   return r;
@@ -206,6 +221,9 @@ dannan::config::Settings read_settings(const dannan::config::Environment& enviro
   return settings;
 }
 
+// What a classical certificate signs with, beside the Suite's own.
+inline constexpr const char* classical_signatures = ":ECDSA+SHA256:ECDSA+SHA384:ECDSA+SHA512:ed25519";
+
 // The one TLS policy of what clients reach: the Suite's algorithms, and the
 // classical ones beside them only where the settings allow, the hybrid still
 // preferred. TLS 1.2 has no ML-KEM, so it comes with the classical groups.
@@ -229,16 +247,42 @@ dannan::listen::TlsPolicy tls_policy(const dannan::config::Settings& settings, c
     policy.tuning.groups += "/X25519:P-256";
     policy.minimum = dannan::listen::TlsVersion::tls12;
   }
-  if (!classical.certificate->refuse || !classical.peer->refuse) policy.tuning.signature_algorithms += ":ECDSA+SHA256:ECDSA+SHA384:ECDSA+SHA512:ed25519";
+  if (!classical.certificate->refuse || !classical.peer->refuse) policy.tuning.signature_algorithms += classical_signatures;
   return policy;
 }
+
+// The admin API's: the Suite's groups alone, whatever the RESP port allows,
+// and a classical certificate only as its settings say.
+dannan::listen::TlsPolicy admin_tls_policy(const mimir::admin::Settings& settings, const dannan::crypto::TlsAlgorithms& algorithms,
+                                           const dannan::status::ScopedLogger& logger) {
+  dannan::listen::TlsPolicy policy;
+  policy.minimum = dannan::listen::TlsVersion::tls13;
+  policy.alpn = {"http/1.1"};
+  policy.tuning.groups = algorithms.groups;
+  policy.tuning.signature_algorithms = algorithms.signature_algorithms;
+  if (!settings.refuse_classical_certificate) policy.tuning.signature_algorithms += classical_signatures;
+  policy.tuning.classical.logger = logger;
+  policy.tuning.classical.certificate =
+      dannan::crypto::Relaxation{admin_certificate.name, admin_certificate.allows, settings.refuse_classical_certificate};
+  return policy;
+}
+
+// The admin API's tokens as the settings gave them at start.
+class ConfiguredTokens final : public dannan::admin::TokenStore {
+ public:
+  explicit ConfiguredTokens(std::vector<dannan::admin::Token> tokens) : _tokens(std::move(tokens)) {}
+  std::vector<dannan::admin::Token> tokens() override { return _tokens; }
+
+ private:
+  const std::vector<dannan::admin::Token> _tokens;
+};
 
 // Called where a listener's TLS was refused: Dannan's words name the
 // relaxation, and the operator is told the setting that allows it. Anything
 // else goes on as it was.
 [[noreturn]] void rethrow_tls(const std::exception& error) {
   const std::string what = error.what();
-  for (const auto& use : {classical_groups, classical_certificate, classical_client})
+  for (const auto& use : {classical_groups, classical_certificate, classical_client, admin_certificate})
     if (what.find("is refused by " + std::string(use.name)) != std::string::npos)
       throw dannan::config::ConfigError(what + "; set " + setting_of(use) + " to false to allow " + use.allows);
   throw;
@@ -340,6 +384,7 @@ int main(int argc, char** argv) {
     const std::string host = settings.text("listen.host").value_or("0.0.0.0");
     const auto port = static_cast<uint16_t>(settings.number("listen.port", 0, 65535).value_or(6379));
     const auto tls_port = settings.number("tls.port", 0, 65535);
+    const auto admin_settings = mimir::admin::read_settings(settings, packaged_admin_pair);
     const auto seconds = settings.number("seconds", 0, 1u << 30).value_or(0);
 
     // The cluster (stage 3). Its shard count is the agreement table's slot
@@ -488,13 +533,53 @@ int main(int argc, char** argv) {
         rethrow_tls(e);
       }
     }
+    // The admin API, its listener outliving the server that starts it.
+    std::optional<ConfiguredTokens> admin_tokens;
+    const dannan::crypto::openssl::EvpHash token_hash(dannan::crypto::algorithm::sha3_256);
+    std::optional<dannan::admin::TokenVerifier> admin_verifier;
+    std::unique_ptr<dannan::listen::StreamListener> admin_listener;
+    std::unique_ptr<mimir::admin::Listener> admin;
+    if (admin_settings) {
+      const auto admin_logger = logger.child("admin");
+      if (!admin_settings->step_up())
+        admin_logger.warn("admin.step_up.acr is empty: a route that would ask for a recent sign-on takes any credential with its scope");
+      admin_tokens.emplace(admin_settings->tokens);
+      try {
+        admin_verifier.emplace(*admin_tokens, token_hash);
+      } catch (const std::invalid_argument& e) {
+        throw dannan::config::ConfigError("admin.tokens: " + std::string(e.what()));
+      }
+      dannan::listen::ListenerConfig config;
+      config.name = "admin";
+      config.host = admin_settings->address;
+      config.port = admin_settings->port;
+      try {
+        config.certificates = std::make_shared<dannan::listen::Certificates>(admin_settings->certificates);
+      } catch (const std::runtime_error& e) {
+        throw dannan::config::ConfigError("the admin API's certificate cannot be used: " + std::string(e.what()) +
+                                          "; set admin.tls.certificate and admin.tls.key, or leave admin.listen.port out");
+      }
+      config.tls = admin_tls_policy(*admin_settings, suite.tls, admin_logger);
+      admin = std::make_unique<mimir::admin::Listener>(
+          *admin_settings,
+          mimir::admin::Sources{io.get_executor(), steady, wall, *admin_verifier, database, node->context().nodes(), node->context().hlc(),
+                                [&node] { return node->votes(); }, node_config.clock_offset_bound, [&space] { return space->store().ready(); }, admin_logger},
+          dannan::identity::to_string(self), std::string(mimir::version));
+      try {
+        admin_listener = std::make_unique<dannan::listen::StreamListener>(io, config, &steady);
+        admin->serve(*admin_listener);
+      } catch (const std::exception& e) {
+        rethrow_tls(e);
+      }
+    }
     // Where clients may reach this node, for every node's MIMIR NODES: the
     // listening host, unless it is a wildcard, then the cluster's advertised
     // host, then the address peers dial.
     const bool wildcard = host == "0.0.0.0" || host == "::" || host.empty();
     space->advertise_clients(node_config.node_name, wildcard ? node_config.advertise_host : host, plain.port(), static_cast<uint16_t>(tls ? tls->port() : 0));
     say("{\"event\":\"listening\",\"port\":" + std::to_string(plain.port()) + ",\"tls_port\":" + std::to_string(tls ? tls->port() : 0) + ",\"id\":\"" +
-        dannan::identity::to_string(self) + "\",\"cluster_port\":" + std::to_string(node->port()) + "}");
+        dannan::identity::to_string(self) + "\",\"cluster_port\":" + std::to_string(node->port()) +
+        (admin_listener ? ",\"admin_port\":" + std::to_string(admin_listener->port()) : "") + "}");
     logger.info("mimir-node " + std::string(mimir::version) + " listening on " + host + ":" + std::to_string(plain.port()));
 
     // Active expiry, ten times a second as Valkey's default hz, bounded per
@@ -515,8 +600,9 @@ int main(int argc, char** argv) {
     std::promise<void> finished;
     asio::steady_timer drain(io);
     int drain_turns = 0;
+    std::atomic<bool> admin_done{admin == nullptr};
     std::function<void()> drained = [&] {
-      if (server->counters().open == 0 || ++drain_turns > 200) {
+      if ((server->counters().open == 0 && admin_done) || ++drain_turns > 200) {
         finished.set_value();
         return;
       }
@@ -526,6 +612,7 @@ int main(int argc, char** argv) {
     std::atomic<bool> stopping{false};
     const auto stop = [&] {
       if (stopping.exchange(true)) return;
+      if (admin) admin->stop([&admin_done] { admin_done = true; });
       plain.stop();
       if (tls) tls->stop();
       expiry.cancel();
@@ -546,6 +633,10 @@ int main(int argc, char** argv) {
       });
     }
     finished.get_future().wait();
+    // The admin API first: it reads the database and the node.
+    if (admin_listener) admin_listener->stop();
+    admin.reset();
+    admin_listener.reset();
     // The cluster goes after the clients, while the io still runs: the node
     // stops first, so no write in flight is proposed again; then the database
     // and its agreements, which hold the space by reference, then the space,

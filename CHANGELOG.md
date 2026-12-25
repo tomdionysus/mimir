@@ -119,6 +119,10 @@ Changed:
 - `INFO clients` has a new line, `mimir_tls_groups`: the open TLS connections counted by
   the key exchange group each agreed on, so an operator can see who still needs the
   classical ones.
+- A node can serve an admin API, JSON over HTTPS, on `admin.listen.port`: health,
+  readiness, `INFO` as JSON, the cluster and its members, each behind a token's scope. It is
+  off without that setting, listens on loopback by default, and takes only TLS 1.3 with
+  X25519MLKEM768 (README, "The admin API"). The listening line then has `admin_port`.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
   so if that node stops first, nothing announces the write.

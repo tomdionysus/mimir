@@ -16,15 +16,14 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "dannan/test/fixtures/child_process.h"
 #include "dannan/test/fixtures/temp_dir.h"
+#include "mimir/test/client/tls_client.h"
 
 #ifndef MIMIR_NODE_BINARY
 #error "MIMIR_NODE_BINARY must name the mimir-node built beside these tests"
@@ -35,33 +34,8 @@ namespace {
 
 using namespace std::chrono_literals;
 
-inline constexpr const char* openssl = "/usr/bin/openssl";
-
-std::string text_of(const std::filesystem::path& path) {
-  std::ifstream in(path);
-  return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
 class NodeTls : public ::testing::Test {
  protected:
-  struct Pair {
-    std::string chain;
-    std::string key;
-  };
-
-  // A self-signed certificate for 127.0.0.1 and its key, as an operator makes
-  // them: "ML-DSA-65", or "EC" for ECDSA over P-256.
-  Pair pair(const std::string& name, const std::string& type) {
-    Pair out{(_dir.path() / (name + ".pem")).string(), (_dir.path() / (name + ".key")).string()};
-    std::vector<std::string> argv{openssl, "req",     "-x509",   "-noenc", "-days",   "1", "-subj", "/CN=" + name, "-addext", "subjectAltName=IP:127.0.0.1",
-                                  "-out",  out.chain, "-keyout", out.key,  "-newkey", type};
-    if (type == "EC") argv.insert(argv.end(), {"-pkeyopt", "ec_paramgen_curve:P-256"});
-    const auto log = _dir.path() / "req.log";
-    dannan::test::ChildProcess made(argv, log);
-    if (made.wait(std::chrono::steady_clock::now() + 10s) != 0) throw std::runtime_error("openssl req failed: " + text_of(log));
-    return out;
-  }
-
   // The relaxations `names` allowed, as a configuration file says it.
   static std::string allowing(const std::vector<std::string>& names) {
     std::string out = "tls:\n  relaxations:\n    mimir:\n      resp:\n";
@@ -108,36 +82,13 @@ class NodeTls : public ::testing::Test {
   }
   std::string logged() const { return text_of(node_log()); }
 
-  struct Talked {
-    bool answered = false;
-    std::string said;  // openssl's account of the connection
-  };
-
   // One PING by openssl's client, trusting `own` alone.
   Talked ping(const Pair& own, const std::vector<std::string>& more) { return ask(own, more, "PING", "+PONG"); }
 
-  // One command by that client, answered once a line ends with `reply`.
   Talked ask(const Pair& own, const std::vector<std::string>& more, const std::string& command, const std::string& reply) {
-    std::vector<std::string> argv{openssl,    "s_client",   "-connect", "127.0.0.1:" + std::to_string(_port), "-CAfile", own.chain, "-verify_return_error",
-                                  "-ign_eof", "-nocommands"};
-    argv.insert(argv.end(), more.begin(), more.end());
-    dannan::test::ChildOptions options;
-    options.input = command + "\r\n";
-    const auto log = _dir.path() / "client.log";
-    Talked out;
-    dannan::test::ChildProcess client(argv, log, std::move(options));
-    const auto deadline = std::chrono::steady_clock::now() + 10s;
-    while (const auto line = client.line(deadline)) {
-      out.said += *line + "\n";
-      // openssl writes what it receives past its own buffered account, so the
-      // reply can land in the middle of one of its lines.
-      if (!line->ends_with(reply) && !line->ends_with(reply + "\r")) continue;
-      out.answered = true;
-      break;
-    }
-    out.said += text_of(log);
-    return out;
+    return ask_tls(_dir.path(), _port, own, more, command, reply);
   }
+  Pair pair(const std::string& name, const std::string& type) { return self_signed(_dir.path(), name, type); }
 
   std::filesystem::path node_log() const { return _dir.path() / "node.log"; }
 

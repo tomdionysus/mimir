@@ -11,6 +11,7 @@
 # library of its own, so it has no ABI to keep.
 add_library(mimir STATIC
   admin/info_routes.cpp
+  admin/listener.cpp
   admin/settings.cpp
   cluster/agreements.cpp
   cluster/fanout.cpp
