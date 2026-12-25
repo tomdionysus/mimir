@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -48,8 +49,9 @@ struct KeysBed {
     size_t pages = 0;
     size_t empty_pages = 0;
   };
-  // Every page of a search, by `query`, which names no cursor.
-  Walked walk(const std::string& query) {
+  // Every page of a search, by `query`, which names no cursor; `between` is run
+  // after each page that has a next.
+  Walked walk(const std::string& query, const std::function<void()>& between = {}) {
     Walked out;
     std::string cursor;
     do {
@@ -63,6 +65,7 @@ struct KeysBed {
       if (items.empty()) ++out.empty_pages;
       for (const auto& item : items) ++out.keys[std::string(item.as_object().at("key").as_string())];
       cursor = page.at("next").is_null() ? "" : std::string(page.at("next").as_string());
+      if (!cursor.empty() && between) between();
     } while (!cursor.empty() && out.pages < 1000);
     return out;
   }
@@ -100,6 +103,39 @@ TEST(AdminKeys, AWalkGivesEachKeyOnce) {
   const auto walked = all.walk("limit=10");
   EXPECT_EQ(walked.keys, expected);
   EXPECT_GE(walked.pages, 3u);
+}
+
+TEST(AdminKeys, AWalkGivesEachKeyOnceWhileOthersComeAndGo) {
+  KeysBed all;
+  for (int i = 0; i < 300; ++i) EXPECT_EQ(all.bed.run({"SET", "stays" + std::to_string(i), "v"}), ok());
+  // Five keys come after each page, and the five before them go.
+  int turns = 0;
+  const auto walked = all.walk("limit=10", [&] {
+    for (int i = 0; i < 5; ++i) {
+      EXPECT_EQ(all.bed.run({"SET", "comes" + std::to_string(turns) + ":" + std::to_string(i), "v"}), ok());
+      if (turns > 0) {
+        EXPECT_EQ(all.bed.run({"DEL", "comes" + std::to_string(turns - 1) + ":" + std::to_string(i)}), integer(1));
+      }
+    }
+    ++turns;
+  });
+  EXPECT_GE(turns, 29);
+  for (int i = 0; i < 300; ++i) EXPECT_EQ(walked.keys.count("stays" + std::to_string(i)), 1u) << i;
+  // A key that came may be given or not, as SCAN has it, but none is given twice.
+  for (const auto& [key, times] : walked.keys) EXPECT_EQ(times, 1) << key;
+}
+
+TEST(AdminKeys, APageIsBoundedWhateverIsAsked) {
+  KeysBed all;
+  std::vector<std::string> command{"MSET"};
+  for (int i = 0; i < 1500; ++i) command.insert(command.end(), {"k" + std::to_string(i), "v"});
+  EXPECT_EQ(all.bed.run(command), ok());
+  // The kit's own sizes: 100 when none is asked, and 1000 at most.
+  for (const auto& [target, most] : std::map<std::string, size_t>{{"/api/v1/keys", 100}, {"/api/v1/keys?limit=1000000", 1000}}) {
+    const auto page = all.read(target);
+    EXPECT_EQ(page.at("items").as_array().size(), most) << target;
+    EXPECT_TRUE(page.at("next").is_string()) << target;
+  }
 }
 
 TEST(AdminKeys, AnEmptyDatabaseIsOneEmptyPage) {
