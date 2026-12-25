@@ -53,6 +53,11 @@ export type KeySearch = { db: number; match: string; type: KeyType | "" };
 // Given with a change that leaves no user who can administer the cluster by a client.
 export type Administrators = { administrators?: number };
 
+// A page looks at so many keys and no more, and every command waits while it looks. So a search that finds
+// nothing goes on by itself, but only for so many pages, and rests between them.
+const LOOKS = 50;
+const REST_MS = 20;
+
 const part = (text: string) => encodeURIComponent(text);
 
 function listed(path: string, cursor: string | undefined, query: ListQuery): string {
@@ -82,6 +87,15 @@ export class MimirApi extends ApiClient {
 		if (search.type) params.set("type", search.type);
 		if (cursor !== undefined) params.set("cursor", cursor);
 		return this.send<Page<Key>>("GET", `/api/v1/keys?${params}`, undefined, undefined, signal).then(read => read.value);
+	};
+	// The next page with a key on it, or the last one looked at.
+	findKeys = async (search: KeySearch, cursor: string | undefined, signal?: AbortSignal) => {
+		let found = await this.keys(search, cursor, signal);
+		for (let looks = 1; looks < LOOKS && found.items.length === 0 && found.next !== null; ++looks) {
+			await new Promise(rested => setTimeout(rested, REST_MS));
+			found = await this.keys(search, found.next, signal);
+		}
+		return found;
 	};
 	key = (db: number, id: string) => this.read<KeyView>(`/api/v1/keys/${part(id)}?db=${db}`);
 

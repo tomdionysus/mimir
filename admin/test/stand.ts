@@ -51,6 +51,8 @@ export type Service = {
 	settings: Record<string, { value: string; reach: "cluster" | "node"; secret: boolean }>;
 	users: User[];
 	clients: number[];
+	// How many pages of keys have nothing on them before the one that has, for any pattern but "app:*".
+	emptyPages: number;
 	slow: boolean;
 	refused: boolean;
 };
@@ -71,6 +73,7 @@ export function fresh(): Omit<Service, "seen" | "bodies"> {
 			{ name: "app", enabled: true, nopass: false, passwords: 1, skip_sanitize: false, rules: "~app:* resetchannels -@all +@read" },
 		],
 		clients: [11, 12],
+		emptyPages: 1,
 		slow: true,
 		refused: true,
 	};
@@ -190,10 +193,10 @@ export async function startStand() {
 			return void response.write(`event: reading\ndata: ${JSON.stringify(READING)}\n\n`);
 		}
 
-		// Two pages, the first with nothing on it, for any pattern but "app:*".
 		if (path.startsWith("/api/v1/keys") && !data) return json(response, 403, { error: { code: "forbidden", message: "needs mimir:data.read" } });
 		if (route === "GET /api/v1/keys") {
-			if (url.searchParams.get("match") !== "app:*" && !url.searchParams.has("cursor")) return json(response, 200, { items: [], next: "77" });
+			const looked = Number(url.searchParams.get("cursor") ?? 0);
+			if (url.searchParams.get("match") !== "app:*" && looked < service.emptyPages) return json(response, 200, { items: [], next: String(looked + 1) });
 			return json(response, 200, page([KEY, { ...KEY, id: null, key: "k".repeat(100), key_bytes: 40000 }]));
 		}
 		if (route === `GET /api/v1/keys/${KEY.id}`) return json(response, 200, { ...KEY, encoding: "listpack", truncated: true, value: [{ field: "colour", value: "green" }] });

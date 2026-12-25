@@ -58,6 +58,7 @@ const open = async (path = "") => {
 const table = (name: string) => page.getByRole("table", { name, exact: true });
 const writes = () => stand.service.seen.filter(each => each.method !== "GET");
 const changes = () => writes().map(each => `${each.method} ${each.path}`);
+const keyPages = () => stand.service.seen.map(each => each.path).filter(each => each.startsWith("/api/v1/keys?"));
 const confirm = (action: string) => page.getByRole("dialog").getByRole("button", { name: action }).click();
 
 describe("the plugin", () => {
@@ -168,13 +169,24 @@ describe("the keys", () => {
 		await table("Keys").waitFor();
 	});
 
-	it("says an empty page is not the end while there is a next", async () => {
+	it("are looked for past empty pages without a click", async () => {
 		stand.service.scopes = [READ, DATA];
+		stand.service.emptyPages = 3;
+		await open("/keys");
+		await table("Keys").getByRole("row", { name: /app:1/ }).waitFor();
+		expect(keyPages()).toEqual(["/api/v1/keys?db=0", "/api/v1/keys?db=0&cursor=1", "/api/v1/keys?db=0&cursor=2", "/api/v1/keys?db=0&cursor=3"]);
+	});
+
+	it("are looked for in 50 pages at a time, and an empty answer is not the end while there is a next", async () => {
+		stand.service.scopes = [READ, DATA];
+		stand.service.emptyPages = 60;
 		await open("/keys");
 		await table("Keys").getByText("None among the keys looked at so far: Next looks further.").waitFor();
+		expect(keyPages().length).toBe(50);
 		await page.getByRole("button", { name: "Next", exact: true }).click();
 		await table("Keys").getByRole("row", { name: /app:1/ }).waitFor();
-		expect(stand.service.seen.some(each => each.path === "/api/v1/keys?db=0&cursor=77")).toBe(true);
+		expect(keyPages().length).toBe(61);
+		expect(keyPages()).toContain("/api/v1/keys?db=0&cursor=50");
 	});
 
 	it("are found by pattern, type and database, and one is opened by its id", async () => {

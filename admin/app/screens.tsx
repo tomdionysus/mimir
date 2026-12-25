@@ -177,13 +177,13 @@ function InfoScreen() {
 const KEY_TYPES: KeyType[] = ["string", "list", "hash", "set", "zset", "stream"];
 
 // The keys found by a pattern, in the keyspace's own order. The node looks at so many keys for a page
-// and no more, so a page with nothing on it is not the end while there is a next.
+// and no more, so an answer with nothing on it is not the end while there is a next.
 function Keys() {
 	const api = useApi<MimirApi>();
 	const [typed, setTyped] = useState({ db: "0", match: "", type: "" as KeyType | "" });
 	const [search, setSearch] = useState<KeySearch>({ db: 0, match: "", type: "" });
 	const [open, setOpen] = useState<string | undefined>(undefined);
-	const pages = useCursorPages((cursor, _query, signal) => api.keys(search, cursor, signal), [api, search]);
+	const pages = useCursorPages((cursor, _query, signal) => api.findKeys(search, cursor, signal), [api, search]);
 	const find = (event: FormEvent) => {
 		event.preventDefault();
 		setOpen(undefined);
