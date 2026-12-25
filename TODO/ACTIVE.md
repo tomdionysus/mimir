@@ -82,20 +82,22 @@ processes. In order:
    - Lugh's release on Dannan 0.16.0: its verifier. The coordinating session
      says when a client-only prefix of it exists.
    Builds are native: build/native/any-green.sh is the pattern.
-1a. **The three-node write-path run: ready, waits for its window.** Asked of
-   the coordinating session 2026-12-25; no answer yet. It needs node-a,
-   node-c and node-d claimed whole under the claim name prof3 (node-b is
-   down), then, from build/prof:
-   `bash prof3-native.sh run bin/mimir-node-81d8a55 2026-12-25-prof3`, about
-   25 minutes. It refuses to start without the claims and releases them.
+1a. **The three-node write-path run: ready, waits for the coordinating
+   session's word, due 2026-12-25.** It clears node-a, node-c and node-d
+   together (node-b is down) and says so; start within minutes:
+   `bash build/prof/window.sh 2026-12-25-prof3`, as a background command. That
+   claims all three whole as prof3, runs prof3-native.sh, then on node-d
+   native/stall-probe.py (the one SET of 72 ms beside key pages: every SET,
+   page and late wake on one clock), and releases as each part ends. Hold no
+   cores before.
    The binary is feature/durable-store at 81d8a55, a release build, so the
-   nodes keep their votes on disk. Checked on two nodes, 200 INCR a run:
-   counters right, clean stops. Not tried yet: its perf, ping and Valkey
-   parts, which the check leaves out.
+   nodes keep their votes on disk. The profile was checked on two nodes, 200
+   INCR a run: counters right, clean stops. Not tried: its perf, ping and
+   Valkey parts, its larger one-key runs, and the probe.
    To look at in the full run, from that check on shared servers and too
    small to be a figure: many keys had about 95 ms p50 where one key had 6.
-   The other ask, if the window is days away: move to the shared prefix
-   dagda-0160b now and do the password sign-on ahead of the repin.
+   The move to the shared prefix dagda-0160b is refused for now (the
+   coordinating session, 2026-12-25): the run comes first.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
