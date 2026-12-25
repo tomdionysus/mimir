@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-24. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-25. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -8,7 +8,7 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-24. 6b and 6c, with its docs, are done on
+State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
 processes. In order:
@@ -89,8 +89,19 @@ processes. In order:
       The package's part is committed (346f251) and its check,
       `tools/ci.sh package`, has not run: it needs a throwaway container and
       Dannan 0.16.0's package. The certificate's recipe alone was run by hand.
-      Owed once on the whole branch: the client tests whole, the
-      differential gate and sanitizers.
+      Owed once on the whole branch before its merge: the client tests
+      whole, the differential gate and sanitizers.
+      Before the plugin: the deadline race is being forced, red then green
+      (build/native/race-run.sh, waiting for cores). The clock passing the
+      route's deadline (30 s) and the connection's idle bound (31 s) in one
+      step could end the connection before the 503 was written, and a change
+      left undecided then kept the server from stopping. The mend is in
+      346f251; AdminBed::advance_held and the two tests that force it are
+      uncommitted in build/wt-admin until that run passes.
+      The plugin's model is the DNS backend's (../manannan/admin): the same
+      files, versions and stand-in, with Mimir's own routes.
+      Lugh's verifier ships in Lugh's release on Dannan 0.16.0; the
+      coordinating session says when a client-only prefix of it exists.
       Known at this pin: with no plugin the manifest is answered `200 {}`,
       where the kit's document says `404 not_found`; it goes with the plugin.
       `persistence` waits for feature/durable-store: custody, the store's kind
@@ -1187,9 +1198,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   which the packaging docs must call expected; `admin.step_up`
   becomes the acr list the marked routes accept with a max_age
   (empty is off), so a cluster with password sign-on and no Lugh
-  can still step up (default list asked of the coordinating
-  session; Mimir recommends Lugh's acr and
-  `urn:dannan:acr:password`, 300 s); the audit line logs the acr,
+  can still step up (the default is settled: Decisions,
+  2026-12-23); the audit line logs the acr,
   not a verifier; the stream route sets `stream` and `event_bytes`,
   writes an SSE comment every 15 s when quiet so a dead reader is
   found, and gives its count back on `ready(false)`. Since
@@ -1207,9 +1217,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   command_server_test.cpp (two existing SLOWLOG expectations there
   assume the stub's empty list and stay true on a fresh node). The
   listener, TLS config and stream bounds wait for Dannan's answers;
-  the console reaching Mimir waits on Lugh's release with the
-  verifier for the kit's port (not named yet; it does not hold the
-  tag); the package's self-signed pair goes in debian/mimir.postinst.
+  the console reaching Mimir waits on Lugh's release on Dannan 0.16.0, which has the
+  verifier for the kit's port (it does not hold the tag); the package's self-signed pair goes in debian/mimir.postinst.
 - **Plugin split: a Tir Admin plugin** (the maintainer asked for Tir Admin
   integration, 2026-12-13; the maintainer's 2026-12-11 order puts "plugin
   split" after each service's current release). Tir Admin loads a service's
@@ -1637,6 +1646,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   RESP port. Step-up's acr list defaults to Lugh's `urn:lugh:acr:phr` and
   the password's; an empty list is off. No `admin.verifier` until there is a
   second kind.
+- **2026-12-25, a race with the clock is forced, not only mended** (the
+  coordinating session). A test holds the API's one thread while the clock
+  moves, so everything the move makes due is queued before any of it runs;
+  the case is seen red with the mend undone. Reason: a mend for a hang seen
+  once proves nothing until the hang can be made at will.
 - **2026-12-24, INFO counts the open TLS connections by negotiated group**
   (this session's): `mimir_tls_groups` in the Clients section, so an operator
   sees who still needs the classical groups before refusing them again.
