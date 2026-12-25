@@ -35,7 +35,7 @@ build/prof/window-queue.sh.
   c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. Nothing is
   written yet. The prefix exists (another project's, on node-b, holding
   exactly those three): it is copied, never changed, and no prefix is built
-  here. The build takes cores only where they are free, because the run comes
+  here. Its shape is under Decisions. The build takes cores only where they are free, because the run comes
   first and keeps this project's one place in the queue.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
@@ -1609,6 +1609,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, Lugh's sign-on in the admin API (working choices, for the
+  trial).** A CMake option, MIMIR_WITH_LUGH, off by default, links Lugh's
+  client into mimir-node alone; the library never names it, so the core stays
+  Lugh-free. Settings: admin.lugh.issuers (https URLs, exactly as tokens name
+  them) and admin.lugh.ca (a PEM bundle; the system's roots by default). An
+  issuer is reached with the Suite's algorithms alone until
+  tls.relaxations.mimir.lugh.classical_groups.refuse or
+  .classical_certificate.refuse is false, each use a WARN. A node built
+  without Lugh and given issuers refuses to start, naming the setting. The
+  configured tokens are asked first, then Lugh, under Dannan's FirstOf. The
+  relying party is destroyed after the io threads end: a fetch in flight
+  hands its keys to a verifier it holds by reference. Tests use the real
+  binary, with openssl's own server as the issuer. Noted for Lugh: its client
+  logs nothing when an issuer's keys cannot be fetched, so an operator sees
+  only 503.
 - **A node with a wrong clock still votes (Dannan's answer, accepted by the
   coordinating session, 2026-12-25).** Its acceptor goes on answering, since
   an agreement's votes carry no clock stamp; only proposing is held back, and
