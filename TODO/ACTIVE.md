@@ -21,12 +21,21 @@ three-node run waits for it.
   Lugh's verifier is wired into feature/admin-api as an optional part,
   against Dannan c5f15a453, Dagda's trial build (017b76403, this trial only,
   never a pin) and Lugh's client at d71d9ad. The code, 11 tests and the docs
-  are in build/wt-admin, uncommitted and never compiled.
-  Queued again on 2026-12-25, on the coordinating session's word.
-  build/native/trial-run.sh (untracked) then
-  waits for two cores on node-a, node-b or node-c, builds the red tree and runs the new tests, then the
-  green one with both suites once, with Lugh and without; its output names
+  are in build/wt-admin, uncommitted.
+  The first build (2026-12-25, node-c) stopped at the thirteenth file, before
+  any test: at this Dannan a message type is registered by name and its number
+  comes from the name. Both of ours are now "mimir/commit_notice" and
+  "mimir/shard_names", in the red tree and the green (not yet compiled). By
+  its changelog nothing else breaking touches Mimir; the build now shows
+  every error, not the first alone.
+  Queued again: build/native/trial-run.sh (untracked) waits for two cores on
+  node-a, node-b or node-c, builds the red tree and runs the new tests, then
+  the green one with both suites once, with Lugh and without; its output names
   are red and green under trial on the machine it was given. Then:
+  - decide where the message-name change is committed: it does not compile at
+    this branch's pin (Dannan efd28c4f), and the trial's Dagda is never a pin.
+    Proposed: a branch of its own off feature/admin-api, merged back at the
+    0.16.0 repin;
   - commit with the red evidence, push, report to the console's and the
     coordinating sessions (no time estimates in reports);
   - give the console's session the commit, the binary's path, its sha256, the
