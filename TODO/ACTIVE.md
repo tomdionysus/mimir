@@ -83,10 +83,14 @@ processes. In order:
      says when a client-only prefix of it exists.
    Builds are native: build/native/any-green.sh is the pattern.
 1a. **The three-node write-path run: ready, waits for the coordinating
-   session's word, due 2026-12-25.** It clears node-a, node-c and node-d
-   together (node-b is down) and says so; start within minutes:
-   `bash build/prof/window.sh 2026-12-25-prof3`, as a background command. That
-   claims all three whole as prof3, runs prof3-native.sh, then on node-d
+   session's word, due 2026-12-25.** It names any three of the four build
+   servers when they are free, after another project's release gate; start
+   within minutes:
+   `bash build/prof/window.sh 2026-12-25-prof3 <server> <server> <server>`
+   (board names), as a background command; `--dry-run` first checks them and
+   claims nothing. The board shows node-b in use again, but it answered at
+   neither address on 2026-12-25. The script claims all three whole as prof3,
+   runs prof3-native.sh, then on node-d, or the measured node without it,
    native/stall-probe.py (the one SET of 72 ms beside key pages: every SET,
    page and late wake on one clock), and releases as each part ends. Hold no
    cores before.
