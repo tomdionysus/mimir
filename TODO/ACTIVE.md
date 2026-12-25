@@ -11,7 +11,23 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. In order:
+processes. Nothing is running or queued and no cores are held.
+
+**What happens next, in order**
+- The three-node run (1a), when the coordinating session names three free
+  build servers.
+- The coordinating session's reading of the mended expiry design (1c), and
+  Dannan's answer on a background mark for a batch (for its 0.17.0; nothing
+  waits for it).
+- Then the maintainer's approval of the write path, asked once, through the
+  question tool, with three questions: the large-durable-key limit; what caps
+  the records of ended keys while a replica is away (recommended: no cap by
+  default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
+  The coordinating session may want the last one asked sooner.
+- **No redesign code before that approval** (the maintainer, 2026-12-23,
+  "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
+
+The work, in order:
 0. **The joining and placement design is accepted, and the maintainer has
    answered what 0.3.0 needs of it** (2026-12-24, Decisions;
    build/designs/joining.md, untracked, its section 10 the audit against the
@@ -88,8 +104,7 @@ processes. In order:
    within minutes:
    `bash build/prof/window.sh 2026-12-25-prof3 <server> <server> <server>`
    (board names), as a background command; `--dry-run` first checks them and
-   claims nothing. The board shows node-b in use again, but it answered at
-   neither address on 2026-12-25. The script claims all three whole as prof3,
+   claims nothing.  The script claims all three whole as prof3,
    runs prof3-native.sh, then on node-d, or the measured node without it,
    native/stall-probe.py (the one SET of 72 ms beside key pages: every SET,
    page and late wake on one clock), and releases as each part ends. Hold no
@@ -111,22 +126,19 @@ processes. In order:
    (feature/durable-store a2b62d4, COMPLETED); the rest goes with the
    write-path redesign (Decisions), each test first, the shares from Dannan
    0.16.0's (g5).
-   - **Expiry**: a fixed 200 keys a database each 100 ms (the timer in
-     tools/mimir_node.cpp). It does not rise with the backlog, does not take an
+   - **Expiry**: a fixed 200 keys a database each 100 ms (mimir/command/expiry.h
+     on feature/durable-store, tools/mimir_node.cpp on the others). It does not rise with the backlog, does not take an
      idle node whole, and is no option. It holds the one keyspace lock, so a
      larger step costs callers directly. **Its first test is in and red**
      (feature/durable-store 4ff579e; COMPLETED): on stepped time today's turn
      leaves 21,430 of a backlog of 40,000 where 4,000 is the most. It is
-     DISABLED_ until the redesign's commit gives expiry its share, in
-     mimir/command/expiry.h. The share is designed, not built or approved
+     DISABLED_ until the redesign's commit gives expiry its share. The share is designed, not built or approved
      (build/designs/write-path-rethink.md, 4.4): an index by time, each
      replica dropping merging keys itself, agreed removal for the rest, and
      a share of the keyspace thread by time spent. The coordinating session
      accepted the shape; its mends are in 4.4.3a (a key's state is its writes
      replayed in stamp order; an ended key is forgotten once every replica is
-     heard past its end) and 4.4.4. Two questions join the approval round:
-     what caps the records kept while a replica is away, and whether
-     maxmemory and eviction, designed and not built, are in 0.3.0.
+     heard past its end) and 4.4.4. Its two questions are in the list above.
      **Known fault of 0.2.x, by reading:** a turn walks the whole key map
      under the node's lock when few keys have an expiry. In the README's
      limits; mended by the index in 0.3.0, no patch release (the coordinating
@@ -1586,6 +1598,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25 (proposed by Mimir on the coordinating session's review; part of
+  what the maintainer approves with the write path): a merging key's state is
+  its writes replayed in stamp order, and a replica forgets an ended key only
+  once it has heard every other replica past the key's end. Why: the first
+  rule, a new life after "the old one's expiry", did not settle an extension
+  made on one replica while another had dropped the key. In a scratch model
+  this rule ended right in all 121,880 scripts; forgetting by a replica's own
+  clock ended wrong in 13,240. The model covers a set only, not Mimir's code.
+- 2026-12-25 (the coordinating session): the whole-map walk of expiry's turn
+  is recorded as a known fault of 0.2.x and mended in 0.3.0, with no patch
+  release unless a user is hurt. Why: the maintainer's wish for less churn.
+- 2026-12-25 (Mimir's proposal, for the coordinating session to read): when catch-up or repair and expiry
+  are all behind, each class keeps its 10% floor, and the loader takes the
+  rest of the 50% first. Why: they
+  restore copies, and an overdue key is already hidden from reads.
 - 2026-12-25 (the coordinating session's objection, then its agreement): the
   test that expiry drains under load runs on stepped time, over the expiry
   component and the in-process agreement fake, not on a real node over a
