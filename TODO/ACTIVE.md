@@ -11,14 +11,17 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. Nothing is running or queued and no cores are held.
+processes. No cores are held; the three-node run is queued on this machine by
+build/prof/window-queue.sh.
 
 **What happens next, in order**
-- The three-node run (1a), when the coordinating session names three free
-  build servers.
-- The coordinating session's reading of the mended expiry design (1c).
-  Dannan's first view of a background mark on a batch is that it is possible;
-  it is on Dannan's 0.17.0 list (the design's 6 (g)), and nothing waits for it.
+- The three-node run (1a). From 19:00Z on 2026-12-25 it asks for any three
+  build servers whole, one after another, and holds none idle for more than 30
+  minutes while the third clears (the coordinating session's rule).
+- Expiry's design (1c) is accepted by the coordinating session with two mends,
+  both written in: how a restarted node's old incarnation stops counting, and
+  that its new stamps stay above the old ones. Dannan's background mark is on
+  its 0.17.0 list (the design's 6 (g)); nothing waits for it.
 - Then the maintainer's approval of the write path, asked once, through the
   question tool, with three questions: the large-durable-key limit; what caps
   the records of ended keys while a replica is away (recommended: no cap by
@@ -104,7 +107,7 @@ The work, in order:
    within minutes:
    `bash build/prof/window.sh 2026-12-25-prof3 <server> <server> <server>`
    (board names), as a background command; `--dry-run` first checks them and
-   claims nothing.  The script claims all three whole as prof3,
+   claims nothing. The script claims all three whole as prof3,
    runs prof3-native.sh, then on node-d, or the measured node without it,
    native/stall-probe.py (the one SET of 72 ms beside key pages: every SET,
    page and late wake on one clock), and releases as each part ends. Hold no
@@ -1598,6 +1601,14 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- 2026-12-25 (the coordinating session): expiry's share, the time index, the
+  hashed first proposer and the replay rule are accepted, for the maintainer's
+  approval with the write path. Its two mends (the design's 4.4.3a): an old
+  incarnation is retired once every replica of the shard holds the same last
+  sequence of it, since a crashed node cannot say what that was; and a
+  restarted node's stamps rest on Dannan's durable ceiling. Why not on the
+  out-of-bounds check: it misses a clock under 2 s off and a node that has
+  heard no peer.
 - 2026-12-25 (proposed by Mimir on the coordinating session's review; part of
   what the maintainer approves with the write path): a merging key's state is
   its writes replayed in stamp order, and a replica forgets an ended key only
