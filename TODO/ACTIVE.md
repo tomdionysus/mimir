@@ -114,23 +114,11 @@ processes. In order:
    - **Expiry**: a fixed 200 keys a database each 100 ms (the timer in
      tools/mimir_node.cpp). It does not rise with the backlog, does not take an
      idle node whole, and is no option. It holds the one keyspace lock, so a
-     larger step costs callers directly. **In hand: its first test, the
-     redesign's first red** (the coordinating session, 2026-12-25), on
-     feature/durable-store: written, run, not committed. On node-b, 2026-12-25:
-     the drain test is red (21,430 of the backlog left against 4,000), the
-     turn test and the real-node test were seen red on a hand-broken
-     component, and the suite passed whole once: 556 passed, none failed, 14
-     disabled. The stop test was not seen red (that break crashed the test
-     before it, as an uncancelled wait outlived its io context; the real
-     component cancels), so it runs once more, alone, with only stop() broken;
-     then the commits. The node program's timer loop is now a component,
-     mimir/command/expiry.h, given its executor and time by the root, with no
-     change of behaviour (100 ms, 200 keys a database). On stepped time:
-     40,000 keys end at one moment, 64 callers write each step, and after 100
-     steps of 100 ms at most 4,000 of the backlog may be left. Three tests beside it: a turn each
-     period, no turn once stopped, and a real node removing an expired key.
-     Then two commits: the component with those three, and the drain test
-     DISABLED_, which the redesign's commit enables (14 disabled then).
+     larger step costs callers directly. **Its first test is in and red**
+     (feature/durable-store 4ff579e; COMPLETED): on stepped time today's turn
+     leaves 21,430 of a backlog of 40,000 where 4,000 is the most. It is
+     DISABLED_ until the redesign's commit gives expiry its share, in
+     mimir/command/expiry.h.
    - **Catch-up's class**: it runs as control, ahead of callers, with no share
      and no option. Mimir asks for names as control (agreements.cpp,
      gather_names); Dannan sends every agreement call as control (its node.cpp),

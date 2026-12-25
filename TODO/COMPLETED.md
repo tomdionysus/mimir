@@ -2,6 +2,24 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: expiry's timer a component, and its drain test red (feature/durable-store 740dbec, 4ff579e)
+
+The node program's expiry loop is now mimir/command/expiry.h, given its
+executor and time by the root; behaviour is unchanged (100 ms, 200 keys a
+database). On it, the write-path redesign's first red test: a backlog of 40,000
+expired keys must be down to a tenth after 100 stepped turns under steady load.
+
+- The drain test is red on today's turn: 21,430 left against 4,000. Committed
+  DISABLED_, for the redesign to enable.
+- Three tests beside it (a turn each period, no turn once stopped, a real node
+  removing an expired key), each seen red on a hand-broken component. The first
+  break crashed before the stop test ran, so that one was run again alone with
+  only stop() broken.
+- Whole suite, native Release build on node-b, once: 556 passed, none failed,
+  35 skipped (the differential, not asked for), 14 disabled. On a real node the
+  expiry test and a lone node's restart passed.
+- Not run: the rest of the client tests, sanitizers, the differential.
+
 ## 2026-12-25: catch-up and repair in batches (feature/durable-store a2b62d4)
 
 A node restarted without its kept store read each shard in one call given 10 s,
