@@ -116,16 +116,17 @@ processes. In order:
      idle node whole, and is no option. It holds the one keyspace lock, so a
      larger step costs callers directly. **In hand: its first test, the
      redesign's first red** (the coordinating session, 2026-12-25), on
-     feature/durable-store, not written yet. Its shape (Decisions): a client
+     feature/durable-store: written, not committed, waiting for two cores to
+     be built and seen red once. Its shape (Decisions): a client
      test in mimir/test/client (new node_expiry_test.cpp, named in its
-     CMakeLists), on Cluster(1) from cluster.h. Fill 40,000 keys through a
-     pipeline, all expiring at one later moment (PXAT); check by DBSIZE that
-     they are there before it; then a second connection writes short-lived keys
-     at a steady pace while DBSIZE is sampled. The backlog must be gone in
+     CMakeLists), on Cluster(1) from cluster.h. Fill 40,000 keys over
+     64 connections, all expiring at one later moment (PXAT); check by DBSIZE that
+     they are there before it; then 64 callers write 640 keys a second, each
+     living one second, while DBSIZE is sampled. The backlog must be gone in
      10 s. Today's step removes at most 2,000 a second a database, so at most
-     20,000 can go. To measure first: how fast one node takes pipelined SETs,
-     since every node writes by agreement (there is no mode without it), and
-     so how long the fill takes and what a steady load is. Seen red once, it
+     20,000 can go. Not known until it runs: whether one node takes
+     the 40,000 writes from 64 connections inside the 60 s before they end; the
+     test says so by name if not, and the fill is then changed, not the bound. Seen red once, it
      is committed DISABLED_ with its reason, enabled by the redesign's commit.
    - **Catch-up's class**: it runs as control, ahead of callers, with no share
      and no option. Mimir asks for names as control (agreements.cpp,
