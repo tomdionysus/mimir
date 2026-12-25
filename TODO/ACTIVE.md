@@ -54,11 +54,16 @@ queue, and the three-node run is not queued.
   the records of ended keys while a replica is away (recommended: no cap by
   default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
   The coordinating session may want the last one asked sooner.
-- **To check: MIGRATE and TLS** (found by reading, 2026-12-25). MIGRATE
-  connects in plaintext only, so it cannot reach a target that listens on TLS
-  alone. Read Valkey 8's rule for when its MIGRATE uses TLS; if it can and
-  Mimir cannot, it is a gap to close, with the CAs named (Dannan refuses an
-  outgoing TLS connection that names none).
+- **After the trial: MIGRATE over TLS** (in 0.3.0's scope since 2026-12-13;
+  a gap under capability parity). The plan is build/designs/migrate-tls.md
+  (untracked), with the coordinating session for review; no code before its
+  answer. `tls.migrate` as Valkey's tls-cluster, one ClientTrust from
+  `tls.ca` made in the root, the Suite's algorithms, no fall back to
+  plaintext. Open: whether a target may be classical (the maintainer's
+  question); Valkey's own rule for MIGRATE, to be probed first.
+- **Found beside it: Mimir cannot serve TLS alone.** `listen.port` 0 means any
+  free port and the plaintext listener always opens; Valkey's `port 0` turns
+  it off. Reported to the coordinating session, not planned in yet.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
