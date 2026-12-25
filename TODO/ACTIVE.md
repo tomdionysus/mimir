@@ -54,16 +54,13 @@ queue, and the three-node run is not queued.
   the records of ended keys while a replica is away (recommended: no cap by
   default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
   The coordinating session may want the last one asked sooner.
-- **After the trial: MIGRATE over TLS** (in 0.3.0's scope since 2026-12-13;
-  a gap under capability parity). The plan is build/designs/migrate-tls.md
-  (untracked), with the coordinating session for review; no code before its
-  answer. `tls.migrate` as Valkey's tls-cluster, one ClientTrust from
-  `tls.ca` made in the root, the Suite's algorithms, no fall back to
-  plaintext. Open: whether a target may be classical (the maintainer's
-  question); Valkey's own rule for MIGRATE, to be probed first.
-- **Found beside it: Mimir cannot serve TLS alone.** `listen.port` 0 means any
-  free port and the plaintext listener always opens; Valkey's `port 0` turns
-  it off. Reported to the coordinating session, not planned in yet.
+- **After the trial: MIGRATE over TLS, and `listen.port` 0** (both in 0.3.0,
+  gaps under capability parity; accepted, see Decisions). The plan is
+  build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
+  MIGRATE uses TLS, whether it checks the target's name, and what it does with
+  port 0 and no TLS port. Then the tests, red first, then the code. Waiting on
+  the maintainer, through the coordinating session, and holding nothing up:
+  whether a target may have a classical certificate or group.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -1636,6 +1633,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, MIGRATE over TLS** (the coordinating session). `tls.migrate`,
+  off by default, never falls back to plaintext; its CAs are named in `tls.ca`
+  and the node refuses to start without them. RSA targets are refused with no
+  exception. The target's name is always checked, with no setting against it:
+  verifying less than we can is a weakness, not parity.
+- **2026-12-25, `listen.port` 0 turns the plaintext listener off** (the
+  coordinating session, under capability parity: it is Valkey's meaning, and
+  without it a node cannot serve TLS alone). It meant any free port, so this
+  is a breaking change: 0.3.0, announced in its upgrade notes. Tests that want
+  any free port ask for one explicitly, in a way of their own.
 - **2026-12-25, the trial's build goes before the three-node run** (the
   coordinating session, replacing its "window first"). Why: the maintainer
   put the trial right after Dannan and Dagda, and the run needs quiet
