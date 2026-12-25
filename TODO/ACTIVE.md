@@ -32,9 +32,10 @@ run waits for it.
   before the commit). Neither mend is compiled yet. The build now shows every
   error, not the first alone.
   Running since 2026-12-25 on node-b: build/native/trial-run.sh (untracked)
-  holds two cores there and gives them back however it ends. It builds the red tree and runs the new tests, then
-  the green one with both suites once, with Lugh and without; its output names
-  are red and green under trial on that machine. Then:
+  holds two cores there and gives them back however it ends. It builds the
+  red tree and runs the new tests, then the green one with both suites once,
+  with Lugh and without; its output names are red and green under trial on
+  that machine. Then:
   - decide where the two mends are committed: they do not compile at
     this branch's pin (Dannan efd28c4f), and the trial's Dagda is never a pin.
     Proposed: a branch of its own off feature/admin-api, merged back at the
@@ -99,9 +100,13 @@ run waits for it.
     with the library's source check and its routing tests green;
   - a name that is empty, "." or ".." cannot be a segment of an address, and a
     key's or a user's name may be any of them, or bytes that are not UTF-8:
-    ours to give another spelling, with a test for each. The library's helper
-    is asked to throw on the first three; it takes text, so a name that is not
-    UTF-8 is spelled from its bytes before the helper sees it;
+    proposed to the coordinating session, not ruled: the library's helper puts
+    one "~" before a name that is empty, ".", ".." or begins with "~", and
+    takes one off when reading, for every service. A name that is not UTF-8
+    stays ours. Any text we made for it could also be another key's name, so
+    it gets a path of its own shape, not a mark inside the name (proposed:
+    keys/<db>/name/<name> and keys/<db>/bytes/<its bytes in base64url>), with
+    a test for each;
   - the fixed "/admin/": admin/vite.config.ts (the build's base and the
     manifest's entry) and screens_prefix in mimir/admin/screens.h, which
     screens.cpp demands of the entry. Goes with the design's build;
