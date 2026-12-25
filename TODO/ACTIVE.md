@@ -72,14 +72,17 @@ three-node run waits for it.
   0.3.0 if that host is ready by the Dannan 0.16.0 repin, otherwise in the
   first release after. At the repin, check that the kit refuses a sign-in from
   any other Origin with 403 (Decisions).
-- **The admin under any path prefix, and in dark and light** (the maintainer,
-  Decisions), once a tag of the component library carries both. Ours to
-  change then: the fixed "/admin/" in admin/vite.config.ts (the build's base
-  and the manifest's entry) and in mimir/admin/screens.cpp, which refuses an
-  entry that does not start with it. API calls and routes already come from
-  the console's apiBase and basePath, and we have no colours of our own.
-  Tests, red first: the plugin mounted from a service under a prefix, and at
-  the root.
+- **No address in the admin assumes the root, and dark and light** (the
+  maintainer, Decisions), after the trial. Ours to change: the fixed "/admin/"
+  in admin/vite.config.ts (the build's base and the manifest's entry) and in
+  mimir/admin/screens.cpp, which refuses an entry that does not start with it.
+  The entry is to be written with no leading slash and resolved against the
+  manifest's base. The console resolves it against the service's origin today,
+  so its change and ours must agree on that base before either lands. API
+  calls and routes already come from the console's apiBase and basePath (read,
+  not run), and we have no colours of our own. Tests, red first: the entry has
+  no leading slash, and the screens load from the manifest that names it. The
+  themes wait for a tag of the component library.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -1653,11 +1656,16 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 ## Decisions
 
 - **2026-12-25, the maintainer, on where an admin is served and its theme**
-  (the question tool, through the coordinating session): "run-time base path
-  handling and that should be in the common lib", and "Dark and light". Every
-  admin works under any path prefix and at a host name's root; the library
-  finds the base path and holds both themes. The coordinating session drafts
-  the web standard's amendment for the maintainer; nobody edits it meanwhile.
+  (through the coordinating session): "No, drop path. Just domain. But - write
+  in such a way as the resulting SPA does not assume it's under the root
+  (relative links etc)", and "Dark and light". It replaces their answer of
+  earlier that day, any path prefix. An admin is served at the root of its own
+  host name, with no prefix mounting, yet nothing hard-codes an address from
+  the root: assets resolve against the script's own address, API calls are
+  built from the console's apiBase, the manifest's entry has no leading slash,
+  and links go through the router's base. The library holds the helpers and
+  both themes. The coordinating session drafts the web standard's amendment
+  for the maintainer; nobody edits it meanwhile.
 - **2026-12-25, the standalone admin page is the plugin's host** (the
   coordinating session; the maintainer may overrule). It signs on and calls
   the plugin's own mount, so nothing can differ between the two frames. One
