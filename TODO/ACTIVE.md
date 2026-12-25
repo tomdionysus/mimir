@@ -11,13 +11,39 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. No cores are held; the three-node run is queued on this machine by
-build/prof/window-queue.sh.
+processes. No cores are held; the trial's build is in the build servers'
+queue, and the three-node run is not queued.
 
 **What happens next, in order**
-- The three-node run (1a). From 19:00Z on 2026-12-25 it asks for any three
-  build servers whole, one after another, and holds none idle for more than 30
-  minutes while the third clears (the coordinating session's rule).
+- **In hand, first: the admin console's trial** (asked for by the
+  coordinating session, 2026-12-25; the maintainer chose it and put it right
+  after Dannan and Dagda: three build servers, nothing live, nothing tagged).
+  Lugh's verifier is wired into feature/admin-api as an optional part,
+  against Dannan c5f15a453, Dagda's trial build (017b76403, this trial only,
+  never a pin) and Lugh's client at d71d9ad. The code, 10 tests and the docs
+  are in build/wt-admin, uncommitted and never compiled.
+  build/native/trial-run.sh (untracked) is queued for two cores on node-a,
+  node-b or node-c: it builds the red tree and runs the new tests, then the
+  green one with both suites once, with Lugh and without; its output names
+  are red and green under trial on the machine it was given. Then:
+  - commit with the red evidence, push, report to the console's and the
+    coordinating sessions (no time estimates in reports);
+  - give the console's session the commit, the binary's path, its sha256, the
+    libraries it needs beside it and the start command.
+  The trial's node runs on node-a as root, with test data only: its admin
+  listener on loopback 18475, HTTPS only, behind the console's proxy. The
+  issuer has a post-quantum route (ML-DSA-65, ML-KEM, TLS 1.3, the same
+  issuer name) and signs tokens with ES256 alone. The issuer's exact name,
+  its CA file, the certificate's paths and the console's origin are in the
+  console's session's messages, and in build/native/trial-settings.md. All
+  seven scopes are granted there; admin.step_up stays at its default, met by
+  enrolling a passkey. Its shape is under Decisions.
+- The three-node run (1a), once the trial's three builds (two of them other
+  projects') are done. Queue it with build/prof/window-queue.sh, given a
+  start time and an output name: it asks for any three build servers whole,
+  one after another, and holds none idle for more than 30 minutes while the
+  third clears (the coordinating session's rule). Its results go to the
+  coordinating session.
 - Expiry's design (1c) is accepted by the coordinating session with two mends,
   both written in: how a restarted node's old incarnation stops counting, and
   that its new stamps stay above the old ones. A node with a
@@ -28,29 +54,6 @@ build/prof/window-queue.sh.
   the records of ended keys while a replica is away (recommended: no cap by
   default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
   The coordinating session may want the last one asked sooner.
-- **In hand beside the run: the admin console's trial** (asked for by the
-  coordinating session, 2026-12-25; the maintainer chose it: three build
-  servers, nothing live, nothing tagged). Lugh's verifier is wired into
-  feature/admin-api as an optional part, tests first, against Dannan
-  c5f15a453, Dagda's trial build and Lugh's client at d71d9ad. The
-  code, 10 tests and the docs are written in that worktree, uncommitted and
-  never compiled. The console's session gives services a
-  post-quantum route to the trial's issuer (ML-DSA-65, ML-KEM, TLS 1.3, the
-  same issuer name) and the CA file for admin.lugh.ca, on node-a to node-c
-  only, so Mimir takes Lugh's tokens in the trial; admin.step_up stays at its
-  default. The trial's node runs on node-a with test data only, its
-  admin listener on loopback 18475 over HTTPS behind the console's proxy, with
-  a certificate from the trial's CA (made; its paths are in the console's
-  session's message of 2026-12-25). It takes ES256 and Ed25519 tokens only:
-  if Lugh signs with ML-DSA, it needs a build on Lugh's newer client first.
-  The console's session wants the commit, the binary's path and sha256, its
-  libraries and the start command when it is green. When the run above has ended, build/native/trial-run.sh
-  (untracked) queues for two cores and runs the red tree, then the green one
-  with both suites once, with Lugh and without; then commit, push, and report
-  to the console's and the coordinating sessions. The prefix exists (another project's, on node-b, holding
-  exactly those three): it is copied, never changed, and no prefix is built
-  here. Its shape is under Decisions. The build takes cores only where they are free, because the run comes
-  first and keeps this project's one place in the queue.
 - **No redesign code before that approval** (the maintainer, 2026-12-23,
   "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
@@ -125,8 +128,8 @@ The work, in order:
    - Lugh's release on Dannan 0.16.0: its verifier. Wiring it starts now, on
      the branch, for the trial above; the merge still waits for the release.
    Builds are native: build/native/any-green.sh is the pattern.
-1a. **The three-node write-path run: queued for 2026-12-25** (above), on any
-   three of the four build servers. What the queue starts:
+1a. **The three-node write-path run: after the trial's builds** (above), on
+   any three of the four build servers. What the queue starts:
    `bash build/prof/window.sh 2026-12-25-prof3 <server> <server> <server>`
    (board names), as a background command; `--dry-run` first checks them and
    claims nothing. The script claims all three whole as prof3,
@@ -1623,6 +1626,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-25, the trial's build goes before the three-node run** (the
+  coordinating session, replacing its "window first"). Why: the maintainer
+  put the trial right after Dannan and Dagda, and the run needs quiet
+  machines, which three trial builds beside it would not leave. The
+  maintainer's approval of the write path therefore comes later.
 - **2026-12-25, Lugh's sign-on in the admin API (working choices, for the
   trial).** A CMake option, MIMIR_WITH_LUGH, off by default, links Lugh's
   client into mimir-node alone; the library never names it, so the core stays
