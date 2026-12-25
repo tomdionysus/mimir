@@ -11,8 +11,8 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 State at 2026-12-25. 6b and 6c, with its docs, are done on
 feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
 Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. The trial's build is queued again on the build servers, and the
-three-node run waits for it.
+processes. The trial's second build is running on node-b, and the three-node
+run waits for it.
 
 **What happens next, in order**
 - **In hand, first: the admin console's trial** (asked for by the
@@ -31,10 +31,10 @@ three-node run waits for it.
   (that file is not in the script's format list: format it on a build server
   before the commit). Neither mend is compiled yet. The build now shows every
   error, not the first alone.
-  Queued again: build/native/trial-run.sh (untracked) waits for two cores on
-  node-a, node-b or node-c, builds the red tree and runs the new tests, then
+  Running since 2026-12-25 on node-b: build/native/trial-run.sh (untracked)
+  holds two cores there and gives them back however it ends. It builds the red tree and runs the new tests, then
   the green one with both suites once, with Lugh and without; its output names
-  are red and green under trial on the machine it was given. Then:
+  are red and green under trial on that machine. Then:
   - decide where the two mends are committed: they do not compile at
     this branch's pin (Dannan efd28c4f), and the trial's Dagda is never a pin.
     Proposed: a branch of its own off feature/admin-api, merged back at the
@@ -99,7 +99,9 @@ three-node run waits for it.
     with the library's source check and its routing tests green;
   - a name that is empty, "." or ".." cannot be a segment of an address, and a
     key's or a user's name may be any of them, or bytes that are not UTF-8:
-    ours to give another spelling, with a test for each;
+    ours to give another spelling, with a test for each. The library's helper
+    is asked to throw on the first three; it takes text, so a name that is not
+    UTF-8 is spelled from its bytes before the helper sees it;
   - the fixed "/admin/": admin/vite.config.ts (the build's base and the
     manifest's entry) and screens_prefix in mimir/admin/screens.h, which
     screens.cpp demands of the entry. Goes with the design's build;
