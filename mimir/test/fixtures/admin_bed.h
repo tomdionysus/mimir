@@ -108,6 +108,21 @@ struct AdminBed {
     return parser.release();
   }
 
+  // Moves the clock with the API's one thread held, so that everything the move
+  // makes due is queued, in the order it was armed, before any of it runs.
+  void advance_held(std::chrono::seconds by) {
+    std::promise<void> held;
+    std::promise<void> go;
+    auto holding = held.get_future();
+    boost::asio::post(io, [held = std::move(held), gone = go.get_future()]() mutable {
+      held.set_value();
+      gone.wait();
+    });
+    holding.wait();
+    time.advance(by);
+    go.set_value();
+  }
+
   static dannan::status::ScopedLogger quiet(const std::string& scope) { return {std::make_shared<dannan::status::NullSink>(), scope}; }
   static dannan::listen::ListenerConfig loopback() {
     dannan::listen::ListenerConfig config;

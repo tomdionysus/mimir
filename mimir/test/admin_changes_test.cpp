@@ -12,8 +12,10 @@
 
 #include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/post.hpp>
+#include <boost/system/system_error.hpp>
 #include <chrono>
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -208,8 +210,8 @@ TEST(AdminChanges, TheLogSaysHowAChangeEndedAfterTheDeadlineAnswered) {
   auto asked = std::async(std::launch::async, [&] { return all.served.ask("PUT", UsersBed::path("alice"), "writer", alice, read); });
   // Proposed, and its outcome not yet told.
   ASSERT_EQ(all.bed.io.run_one_for(std::chrono::seconds(10)), 1u);
-  // The route's deadline; a second later the server would end the connection.
-  all.served.time.advance(std::chrono::seconds(30));
+  // The route's deadline; a second later the server ends the connection.
+  all.served.advance_held(std::chrono::seconds(30));
   const auto answer = asked.get();
   EXPECT_EQ(answer.result_int(), 503u);
   EXPECT_EQ(code_of(answer), "timed_out");
@@ -222,6 +224,25 @@ TEST(AdminChanges, TheLogSaysHowAChangeEndedAfterTheDeadlineAnswered) {
   told.get_future().wait();
   EXPECT_EQ(all.audit(), std::vector<std::string>{UsersBed::line("PUT", "alice", "done")});
   EXPECT_EQ(all.served.ask("GET", UsersBed::path("alice"), "writer").result_int(), 200u);
+}
+
+// The clock passing the route's deadline and the connection's bound in one step:
+// the connection ends before the deadline's answer is written.
+TEST(AdminChanges, AChangeWhoseConnectionEndedIsStillLoggedAndTheServerStillStops) {
+  std::optional<UsersBed> all(std::in_place);
+  const auto sink = all->sink;
+  const std::string read = all->tag();
+  all->bed.io.restart();
+  auto deciding = boost::asio::make_work_guard(all->bed.io);
+  auto asked = std::async(std::launch::async, [&] { return all->served.ask("PUT", UsersBed::path("alice"), "writer", alice, read); });
+  ASSERT_EQ(all->bed.io.run_one_for(std::chrono::seconds(10)), 1u);
+  all->served.advance_held(std::chrono::seconds(31));
+  EXPECT_THROW(asked.get(), boost::system::system_error);
+  EXPECT_TRUE(all->audit().empty());
+  deciding.reset();
+  // Decided only as the bed ends, which waits for the server to stop.
+  all.reset();
+  EXPECT_EQ(sink->lines(dannan::status::LogLevel::info), std::vector<std::string>{UsersBed::line("PUT", "alice", "done")});
 }
 
 }  // namespace
