@@ -157,6 +157,46 @@ describe("the readings", () => {
 	});
 });
 
+describe("the keys", () => {
+	it("are offered only to a caller who may read data", async () => {
+		await open();
+		await page.getByRole("link", { name: "Clients", exact: true }).waitFor();
+		expect(await page.getByRole("link", { name: "Keys", exact: true }).count()).toBe(0);
+		stand.service.scopes = [DATA];
+		await open();
+		await page.getByRole("link", { name: "Keys", exact: true }).click();
+		await table("Keys").waitFor();
+	});
+
+	it("says an empty page is not the end while there is a next", async () => {
+		stand.service.scopes = [READ, DATA];
+		await open("/keys");
+		await table("Keys").getByText("None among the keys looked at so far: Next looks further.").waitFor();
+		await page.getByRole("button", { name: "Next", exact: true }).click();
+		await table("Keys").getByRole("row", { name: /app:1/ }).waitFor();
+		expect(stand.service.seen.some(each => each.path === "/api/v1/keys?db=0&cursor=77")).toBe(true);
+	});
+
+	it("are found by pattern, type and database, and one is opened by its id", async () => {
+		stand.service.scopes = [READ, DATA];
+		await open("/keys");
+		const form = page.getByRole("form", { name: "Find keys" });
+		await form.getByLabel("Pattern").fill("app:*");
+		await form.getByLabel("Type").selectOption("hash");
+		await form.getByLabel("Database").fill("3");
+		await form.getByRole("button", { name: "Find" }).click();
+		await table("Keys").getByRole("row", { name: /app:1/ }).getByRole("button", { name: "Show" }).click();
+		const value = page.getByRole("region", { name: "Value", exact: true });
+		await value.getByText("colour: green").waitFor();
+		await value.getByText(/first part only/).waitFor();
+		const asked = stand.service.seen.map(each => each.path);
+		expect(asked).toContain("/api/v1/keys?db=3&match=app%3A*&type=hash");
+		expect(asked).toContain("/api/v1/keys/YXBwOjE?db=3");
+		// A key too long for a URL is listed, and not offered.
+		expect(await table("Keys").getByRole("row", { name: /kkkk/ }).getByRole("button").count()).toBe(0);
+	});
+});
+
 describe("this node", () => {
 	it("closes a connection only once confirmed", async () => {
 		stand.service.scopes = [READ, CLIENTS];

@@ -33,10 +33,11 @@ import {
 	visible,
 	when,
 } from "tir-admin-ui";
-import type { Administrators, Caller, Client, Database, Figure, MimirApi, Reading, Refusal, Setting, SlowCommand, User } from "./api.ts";
+import type { Administrators, Caller, Client, Database, Figure, Key, KeySearch, KeyType, KeyView, MimirApi, Reading, Refusal, Setting, SlowCommand, User } from "./api.ts";
 
 const SERVICE = "mimir";
 const READ = "mimir:read";
+const DATA = "mimir:data.read";
 const CLIENTS = "mimir:clients.write";
 const CONFIG = "mimir:config.write";
 const ACL = "mimir:acl.write";
@@ -45,6 +46,7 @@ const DIAGNOSTICS = "mimir:diagnostics.write";
 const SECTIONS = [
 	{ to: "/", label: "Overview" },
 	{ to: "/info", label: "Info", scope: READ },
+	{ to: "/keys", label: "Keys", scope: DATA },
 	{ to: "/clients", label: "Clients", scope: READ },
 	{ to: "/slowlog", label: "Slow log", scope: READ },
 	{ to: "/config", label: "Config", scope: READ },
@@ -170,6 +172,116 @@ function InfoScreen() {
 			))}
 		</div>
 	);
+}
+
+const KEY_TYPES: KeyType[] = ["string", "list", "hash", "set", "zset", "stream"];
+
+// The keys found by a pattern, in the keyspace's own order. The node looks at so many keys for a page
+// and no more, so a page with nothing on it is not the end while there is a next.
+function Keys() {
+	const api = useApi<MimirApi>();
+	const [typed, setTyped] = useState({ db: "0", match: "", type: "" as KeyType | "" });
+	const [search, setSearch] = useState<KeySearch>({ db: 0, match: "", type: "" });
+	const [open, setOpen] = useState<string | undefined>(undefined);
+	const pages = useCursorPages((cursor, _query, signal) => api.keys(search, cursor, signal), [api, search]);
+	const find = (event: FormEvent) => {
+		event.preventDefault();
+		setOpen(undefined);
+		setSearch({ ...typed, db: Number(typed.db) });
+	};
+	const columns: Column<Key>[] = [
+		{ key: "key", label: "Key", render: each => <span className="mono">{each.key === "" ? "(the empty key)" : each.key}</span> },
+		{ key: "type", label: "Type" },
+		{ key: "length", label: "Length", render: each => (each.type === "string" ? `${each.length} bytes` : each.length) },
+		{ key: "expires_unix_ms", label: "Expires", render: each => (each.expires_unix_ms === null ? "never" : at(each.expires_unix_ms)) },
+		{
+			key: "actions",
+			label: "",
+			render: ({ id }) =>
+				id === null ? (
+					<span className="muted">too long to open here</span>
+				) : (
+					<button type="button" className="btn" onClick={() => setOpen(open === id ? undefined : id)}>
+						{open === id ? "Hide" : "Show"}
+					</button>
+				),
+		},
+	];
+	return (
+		<div className="page">
+			<Header title="Keys">
+				<button type="button" className="btn" onClick={pages.reload}>
+					Read again
+				</button>
+			</Header>
+			<p className="muted">The keys this node holds, in no order. Looking changes nothing and counts as no use of a key.</p>
+			<form className="form-grid" onSubmit={find} aria-label="Find keys">
+				<label className="field">
+					Pattern
+					<input className="mono" value={typed.match} onChange={e => setTyped({ ...typed, match: e.target.value })} placeholder="app:*" autoComplete="off" />
+				</label>
+				<label className="field">
+					Type
+					<select value={typed.type} onChange={e => setTyped({ ...typed, type: e.target.value as KeyType | "" })}>
+						<option value="">any</option>
+						{KEY_TYPES.map(type => (
+							<option key={type}>{type}</option>
+						))}
+					</select>
+				</label>
+				<label className="field">
+					Database
+					<input type="number" min={0} step={1} value={typed.db} onChange={e => setTyped({ ...typed, db: e.target.value })} required />
+				</label>
+				<div className="form-actions">
+					<button type="submit" className="btn primary">
+						Find
+					</button>
+				</div>
+			</form>
+			<Messages loadError={pages.error} />
+			<DataTable
+				label="Keys"
+				columns={columns}
+				rows={pages.items}
+				rowKey={each => each.id ?? `${each.key_bytes} ${each.key}`}
+				paging={pages}
+				busy={pages.busy}
+				expanded={each => (each.id !== null && open === each.id ? <KeyValue db={search.db} id={each.id} /> : undefined)}
+				empty={pages.hasNext ? "None among the keys looked at so far: Next looks further." : pages.hasPrevious ? "No more keys." : "No such key."}
+			/>
+		</div>
+	);
+}
+
+function KeyValue({ db, id }: { db: number; id: string }) {
+	const api = useApi<MimirApi>();
+	const { value: view, error } = useLoad(() => api.key(db, id), [api, db, id]);
+	return (
+		<section aria-label="Value">
+			<Messages loadError={error} />
+			{view && (
+				<>
+					<p className="muted">
+						{view.type}, held as {view.encoding}
+						{view.truncated && ". This is the first part only"}
+					</p>
+					<pre className="mono">{lines(view).join("\n")}</pre>
+				</>
+			)}
+		</section>
+	);
+}
+
+// A value a line to an element, as the node gave them.
+function lines({ value }: KeyView): string[] {
+	if (typeof value === "string") return [value];
+	return value.map(each => {
+		if (typeof each === "string") return each;
+		if ("member" in each) return `${each.score}  ${each.member}`;
+		if ("fields" in each) return `${each.id}  ${each.fields.map(({ field, value }) => `${field}: ${value}`).join(", ")}`;
+		return `${each.field}: ${each.value}`;
+	});
 }
 
 function Clients() {
@@ -498,6 +610,7 @@ export function screens(copy: Copy): RouteObject[] {
 			children: [
 				{ index: true, element: <Home copy={copy} /> },
 				{ path: "info", element: <InfoScreen /> },
+				{ path: "keys", element: <Keys /> },
 				{ path: "clients", element: <Clients /> },
 				{ path: "slowlog", element: <SlowLog /> },
 				{ path: "config", element: <Config /> },

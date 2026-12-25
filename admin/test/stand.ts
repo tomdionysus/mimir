@@ -84,6 +84,8 @@ const INFO = {
 
 export const READING = { operations_per_second: 1234, connected_clients: 2, blocked_clients: 0, catching_up: false };
 
+const KEY = { id: "YXBwOjE", key: "app:1", key_bytes: 5, type: "hash", expires_unix_ms: null, length: 300 };
+
 const CONSOLE_PAGE = (service: string) => `<!doctype html><html lang="en"><head><title>Console</title><link rel="icon" href="data:,"></head><body><div id="place"></div>
 <script type="module">
 	const service = ${JSON.stringify(service)};
@@ -187,6 +189,14 @@ export async function startStand() {
 			response.writeHead(200, { "Content-Type": "text/event-stream" });
 			return void response.write(`event: reading\ndata: ${JSON.stringify(READING)}\n\n`);
 		}
+
+		// Two pages, the first with nothing on it, for any pattern but "app:*".
+		if (path.startsWith("/api/v1/keys") && !data) return json(response, 403, { error: { code: "forbidden", message: "needs mimir:data.read" } });
+		if (route === "GET /api/v1/keys") {
+			if (url.searchParams.get("match") !== "app:*" && !url.searchParams.has("cursor")) return json(response, 200, { items: [], next: "77" });
+			return json(response, 200, page([KEY, { ...KEY, id: null, key: "k".repeat(100), key_bytes: 40000 }]));
+		}
+		if (route === `GET /api/v1/keys/${KEY.id}`) return json(response, 200, { ...KEY, encoding: "listpack", truncated: true, value: [{ field: "colour", value: "green" }] });
 
 		if (route === "GET /api/v1/clients") return json(response, 200, page(service.clients.map(client)));
 		const kill = /^\/api\/v1\/clients\/(\d+)\/kill$/.exec(path);

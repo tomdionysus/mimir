@@ -21,6 +21,7 @@
 #include <string_view>
 
 #include "mimir/command/args.h"
+#include "mimir/command/browse.h"
 #include "mimir/command/database.h"
 #include "mimir/command/handlers.h"
 #include "mimir/keyspace/glob.h"
@@ -29,39 +30,6 @@
 namespace mimir::command::server {
 
 namespace {
-
-// The encoding Valkey would report for a value of this shape.
-std::string_view encoding_of(const keyspace::Entry& entry) {
-  switch (entry.type()) {
-    case keyspace::Type::string: {
-      const auto& s = std::get<std::string>(entry.value);
-      if (s.size() <= 20 && parse_integer(s)) return "int";
-      return s.size() <= 44 ? "embstr" : "raw";
-    }
-    case keyspace::Type::list:
-      // As its encoding is, which converts both ways as Valkey's does.
-      return std::get<keyspace::List>(entry.value).quicklist() ? "quicklist" : "listpack";
-    case keyspace::Type::hash:
-      // As its encoding is: a listpack until a write made it a hash table.
-      return std::get<keyspace::Hash>(entry.value).table() ? "hashtable" : "listpack";
-    case keyspace::Type::set:
-      switch (std::get<keyspace::Set>(entry.value).shape()) {
-        case keyspace::Set::Shape::integers:
-          return "intset";
-        case keyspace::Set::Shape::small:
-          return "listpack";
-        case keyspace::Set::Shape::large:
-          return "hashtable";
-      }
-      break;
-    case keyspace::Type::zset:
-      // As its encoding is: a listpack until a new member made it a skiplist.
-      return std::get<keyspace::SortedSet>(entry.value).skiplist() ? "skiplist" : "listpack";
-    case keyspace::Type::stream:
-      return "stream";
-  }
-  return "raw";
-}
 
 // An estimate of a value's memory, in bytes.
 uint64_t usage_of(const std::string& key, const keyspace::Entry& entry) {

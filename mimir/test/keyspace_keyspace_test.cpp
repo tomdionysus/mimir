@@ -249,6 +249,29 @@ TEST(KeyspaceKeyspace, AnExpiredKeyExpiresWhereverItIsMet) {
   EXPECT_EQ(expired.size(), 7u);
 }
 
+TEST(KeyspaceKeyspace, AWalkRemovesNothingAndPassesOverTheExpired) {
+  dannan::test::SteppedWall wall;
+  Keyspace keys(wall);
+  for (int i = 0; i < 20; ++i) keys.put("k" + std::to_string(i), string_entry("v"));
+  for (int i = 0; i < 20; ++i) keys.put("e" + std::to_string(i), string_entry("v", wall.unix_ms() + 1));
+  wall.advance(1ms);
+  std::set<std::string> seen;
+  uint64_t cursor = 0;
+  size_t pages = 0;
+  do {
+    // Expired keys are examined too, so that they cannot make a page long.
+    cursor = keys.walk(cursor, 5, [&seen](const std::string& key, const Entry&) { return seen.insert(key).second; });
+    ++pages;
+  } while (cursor != 0 && pages < 100);
+  EXPECT_EQ(seen.size(), 20u);
+  EXPECT_FALSE(seen.contains("e0"));
+  EXPECT_EQ(pages, 8u);
+  EXPECT_NE(keys.peek("k0"), nullptr);
+  EXPECT_EQ(keys.peek("e0"), nullptr);
+  EXPECT_EQ(keys.peek("absent"), nullptr);
+  EXPECT_EQ(keys.size(), 40u);
+}
+
 TEST(KeyspaceKeyspace, PositionsFollowTheSlot) {
   EXPECT_LT(position_of("bar"), position_of("foo"));  // slots 5061 and 12182
   EXPECT_EQ(position_of("{t}a") >> 48, position_of("{t}b") >> 48);

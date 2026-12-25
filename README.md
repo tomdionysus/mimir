@@ -269,6 +269,13 @@ password or its hash), `/api/v1/acl/log` (this node's refusals; the key or chann
 `/api/v1/whoami` and, under `/api/v1/dannan/`, `members`, `peers`, `partition` and `clock`,
 all at `mimir:read`. Redis users and passwords do not open it.
 
+Two more routes, at `mimir:data.read` alone, look through the keys this node holds.
+`/api/v1/keys` walks them as `SCAN` does, by `db`, `match`, `type`, `limit` and `cursor`; a page
+may be short, or empty, and still have a `next`. `/api/v1/keys/{id}`, with the `id` the list
+gave, is one key and the first part of its value: at most 100 elements and 64 KiB, `truncated`
+when there is more. A key longer than 32 KiB is listed without an `id`. Neither route changes
+anything or counts as a look-up.
+
 `/api/v1/events`, also at `mimir:read`, is a stream of server-sent events: this node's
 commands a second, connections and whether it is catching up, at most once a second and only
 when they change. `admin.streams` (1024) and `admin.streams_per_subject` (64) say how many

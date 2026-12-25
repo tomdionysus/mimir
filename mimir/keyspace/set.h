@@ -55,6 +55,8 @@ class Set {
   void keep_shape(Shape shape) noexcept { _shape = shape; }
   // The members in the order Valkey would answer them (above).
   std::vector<std::string_view> ordered() const;
+  // The first `count` of ordered(), without listing a large set whole.
+  std::vector<std::string_view> first(size_t count) const;
   // SSCAN's page of a large set: up to `count` members from `cursor`, and the
   // cursor to go on from (ScanOrder).
   std::pair<std::vector<std::string_view>, uint64_t> page(uint64_t cursor, size_t count);

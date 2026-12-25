@@ -10,6 +10,7 @@ add_executable(mimir_tests
   admin_changes_test.cpp
   admin_events_test.cpp
   admin_info_test.cpp
+  admin_keys_test.cpp
   admin_listener_test.cpp
   admin_lists_test.cpp
   admin_node_changes_test.cpp

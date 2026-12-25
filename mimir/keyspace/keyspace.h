@@ -43,6 +43,8 @@ enum class Type : uint8_t { string, list, hash, set, zset, stream };
 
 // "string", "list", "hash", "set", "zset", "stream": TYPE's words.
 std::string_view type_name(Type) noexcept;
+// The type of that name, in any case; none for another word.
+std::optional<Type> type_named(std::string_view name) noexcept;
 
 struct Entry {
   // In Type's order: the variant's index is the type.
@@ -101,6 +103,13 @@ class Keyspace {
   // the page stops before that position and, having reached it, its cursor
   // is `until`: where the next shard begins.
   ScanPage scan(uint64_t cursor, size_t count, std::optional<Type> type = std::nullopt, std::optional<uint64_t> until = std::nullopt);
+  // Shows `visit` each live key from `cursor` on, in SCAN's order and with its
+  // promise, removing nothing expired: at most `budget` keys are examined, and
+  // it stops sooner once `visit` answers false. Like a page, it ends between
+  // positions only. Returns where to go on from; zero: every key was passed.
+  uint64_t walk(uint64_t cursor, size_t budget, const std::function<bool(const std::string& key, const Entry& entry)>& visit) const;
+  // The live entry for `key`, or null, removing nothing expired.
+  const Entry* peek(std::string_view key) const;
   // Every live key: KEYS. The caller filters.
   std::vector<std::string> keys();
   // A live key chosen at random, or none: RANDOMKEY. `seed` picks it.

@@ -14,6 +14,7 @@ add_library(mimir STATIC
   admin/changes.cpp
   admin/events.cpp
   admin/info_routes.cpp
+  admin/key_routes.cpp
   admin/listener.cpp
   admin/node_changes.cpp
   admin/node_lists.cpp
@@ -28,6 +29,7 @@ add_library(mimir STATIC
   command/acl_commands.cpp
   command/args.cpp
   command/bitmaps.cpp
+  command/browse.cpp
   command/command_log.cpp
   command/connection.cpp
   command/database.cpp

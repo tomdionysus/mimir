@@ -87,6 +87,20 @@ std::vector<std::string_view> Set::ordered() const {
   return out;
 }
 
+std::vector<std::string_view> Set::first(size_t count) const {
+  std::vector<std::string_view> out;
+  if (_shape == Shape::integers) {
+    out = ordered();
+    if (out.size() > count) out.resize(count);
+    return out;
+  }
+  for (const auto& member : _members) {
+    if (out.size() == count) break;
+    out.emplace_back(member);
+  }
+  return out;
+}
+
 void Set::adopt_numbers(const Set& before) {
   _order.resume_from(before._order.reached());
   for (const auto& member : _members) {

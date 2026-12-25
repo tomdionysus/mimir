@@ -130,6 +130,8 @@ TEST_F(NodeAdmin, AsksEachRouteForItsScope) {
   EXPECT_TRUE(has(get(own, "/api/v1/info"), "HTTP/1.1 401"));
   EXPECT_TRUE(has(get(own, "/api/v1/info", "not-a-token"), "HTTP/1.1 401"));
   EXPECT_TRUE(has(get(own, "/api/v1/info", other), "HTTP/1.1 403"));
+  // Served, and at a scope of its own.
+  EXPECT_TRUE(has(get(own, "/api/v1/keys", reader), "HTTP/1.1 403"));
   const auto info = get(own, "/api/v1/info", reader);
   EXPECT_TRUE(has(info, "HTTP/1.1 200") && has(info, "\"mimir_version\":\"" + std::string(mimir::version) + "\"")) << info;
 }

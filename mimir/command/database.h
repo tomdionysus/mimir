@@ -48,6 +48,9 @@ namespace mimir::command {
 struct Info;
 struct ClientInfo;
 struct KeyspaceInfo;
+struct KeyPage;
+struct KeySearch;
+struct KeyView;
 struct SettingInfo;
 struct UsersInfo;
 
@@ -232,6 +235,11 @@ class Database {
   // (info.h). Thread-safe.
   std::vector<ClientInfo> clients() DANNAN_EXCLUDES(_mutex);
   std::vector<KeyspaceInfo> keyspace() DANNAN_EXCLUDES(_mutex);
+  // One page of the keys a search finds, and one key with the first part of
+  // its value (browse.h); none when this node holds no such key. Precondition:
+  // the database's number is less than databases(). Thread-safe.
+  KeyPage search_keys(const KeySearch& search) DANNAN_EXCLUDES(_mutex);
+  std::optional<KeyView> view_key(size_t db, const std::string& key) DANNAN_EXCLUDES(_mutex);
   // Every setting CONFIG GET knows, by name. Thread-safe.
   std::vector<SettingInfo> settings_now() DANNAN_EXCLUDES(_mutex);
   // A command log's entries, the newest first. Thread-safe.

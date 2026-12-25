@@ -87,14 +87,6 @@ void ttl_generic(Call& call, bool ms, bool absolute) {
   call.reply.integer(ms ? left : (left + 500) / 1000);
 }
 
-std::optional<keyspace::Type> type_named(std::string_view name) {
-  for (keyspace::Type type :
-       {keyspace::Type::string, keyspace::Type::list, keyspace::Type::hash, keyspace::Type::set, keyspace::Type::zset, keyspace::Type::stream}) {
-    if (iequals(name, keyspace::type_name(type))) return type;
-  }
-  return std::nullopt;
-}
-
 }  // namespace
 
 void del(Call& call) {
@@ -199,7 +191,7 @@ void scan(Call& call) {
       count = static_cast<size_t>(n);
     } else if (iequals(option, "TYPE") && has_next) {
       const std::string& name = call.args[++i];
-      type = type_named(name);
+      type = keyspace::type_named(name);
       if (!type) throw CommandError("ERR unknown type name '" + name + "'");
     } else {
       throw CommandError(syntax_error);

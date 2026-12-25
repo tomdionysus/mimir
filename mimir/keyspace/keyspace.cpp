@@ -7,6 +7,8 @@
 
 #include "mimir/keyspace/keyspace.h"
 
+#include <algorithm>
+
 #include "mimir/keyspace/slot.h"
 
 namespace mimir::keyspace {
@@ -27,6 +29,15 @@ std::string_view type_name(Type type) noexcept {
       return "stream";
   }
   return "none";
+}
+
+std::optional<Type> type_named(std::string_view name) noexcept {
+  for (const Type type : {Type::string, Type::list, Type::hash, Type::set, Type::zset, Type::stream}) {
+    const auto known = type_name(type);
+    if (std::equal(name.begin(), name.end(), known.begin(), known.end(), [](char a, char b) { return (a >= 'A' && a <= 'Z' ? a + ('a' - 'A') : a) == b; }))
+      return type;
+  }
+  return std::nullopt;
 }
 
 uint64_t position_of(std::string_view key) noexcept {
@@ -154,6 +165,27 @@ ScanPage Keyspace::scan(uint64_t cursor, size_t count, std::optional<Type> type,
     if (page.cursor == 0) page.cursor = 1;
   }
   return page;
+}
+
+uint64_t Keyspace::walk(uint64_t cursor, size_t budget, const std::function<bool(const std::string& key, const Entry& entry)>& visit) const {
+  size_t examined = 0;
+  bool enough = budget == 0;
+  uint64_t last = cursor;
+  for (auto it = _keys.lower_bound(std::pair<uint64_t, std::string_view>(cursor, std::string_view())); it != _keys.end(); ++it) {
+    const uint64_t position = it->first.first;
+    // As scan(): keys that share a position go together, and zero is the end.
+    if (enough && examined > 0 && position != last) return position;
+    last = position;
+    ++examined;
+    if (!expired(it->second) && !visit(it->first.second, it->second)) enough = true;
+    if (examined >= budget) enough = true;
+  }
+  return 0;
+}
+
+const Entry* Keyspace::peek(std::string_view key) const {
+  const auto it = _keys.find(std::pair<uint64_t, std::string_view>(position_of(key), key));
+  return it == _keys.end() || expired(it->second) ? nullptr : &it->second;
 }
 
 std::vector<std::string> Keyspace::keys() {

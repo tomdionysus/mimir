@@ -12,6 +12,7 @@
 
 #include "dannan/identity/node_identity.h"
 #include "mimir/admin/info_routes.h"
+#include "mimir/admin/key_routes.h"
 #include "mimir/admin/node_changes.h"
 #include "mimir/cluster/register.h"
 
@@ -94,6 +95,7 @@ Listener::Listener(const Settings& settings, Sources sources, const std::string&
           },
           _members, _sources.screens ? &_sources.screens->site : nullptr) {
   add_info_routes(_api, _sources.database);
+  add_key_routes(_api, _sources.database);
   add_node_changes(_api, _sources.database, _changes);
   dannan::http::Router router;
   _api.install(router);

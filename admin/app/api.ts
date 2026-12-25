@@ -43,6 +43,13 @@ export type UserChange = { enabled: boolean; rules: string; password?: string };
 export type Refusal = { id: number; reason: "command" | "key" | "channel" | "auth"; context: string; user: string; count: number; address: string; created_unix_ms: number; updated_unix_ms: number; object?: string };
 // The rate is null until two readings can be compared.
 export type Reading = { operations_per_second: number | null; connected_clients: number; blocked_clients: number; catching_up: boolean };
+// `key` is its text to show, cut when it is long; `id` names it, and is null for a key too long for a URL.
+export type KeyType = "string" | "list" | "hash" | "set" | "zset" | "stream";
+export type Key = { id: string | null; key: string; key_bytes: number; type: KeyType; expires_unix_ms: number | null; length: number };
+export type Field = { field: string; value: string };
+// The first part of a key's value, `truncated` when there is more.
+export type KeyView = Key & { encoding: string; truncated: boolean; value: string | string[] | Field[] | { member: string; score: string }[] | { id: string; fields: Field[] }[] };
+export type KeySearch = { db: number; match: string; type: KeyType | "" };
 // Given with a change that leaves no user who can administer the cluster by a client.
 export type Administrators = { administrators?: number };
 
@@ -67,6 +74,16 @@ export class MimirApi extends ApiClient {
 	whoami = () => this.read<Caller>("/api/v1/whoami");
 	info = () => this.read<Info>("/api/v1/info");
 	databases = (cursor: string | undefined, query: ListQuery, signal?: AbortSignal) => this.page<Database>("/api/v1/keyspace", cursor, query, signal);
+
+	// A walk in the keyspace's own order: a page may be short, or empty, and still have a next.
+	keys = (search: KeySearch, cursor: string | undefined, signal?: AbortSignal) => {
+		const params = new URLSearchParams({ db: String(search.db) });
+		if (search.match) params.set("match", search.match);
+		if (search.type) params.set("type", search.type);
+		if (cursor !== undefined) params.set("cursor", cursor);
+		return this.send<Page<Key>>("GET", `/api/v1/keys?${params}`, undefined, undefined, signal).then(read => read.value);
+	};
+	key = (db: number, id: string) => this.read<KeyView>(`/api/v1/keys/${part(id)}?db=${db}`);
 
 	clients = (cursor: string | undefined, query: ListQuery, signal?: AbortSignal) => this.page<Client>("/api/v1/clients", cursor, query, signal);
 	kill = (id: number) => this.change("POST", `/api/v1/clients/${id}/kill`);

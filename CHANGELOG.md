@@ -130,12 +130,15 @@ Changed:
 - `/api/v1/events` on the admin API streams the node's commands a second, its connections
   and whether it is catching up, as server-sent events, at most once a second and only when
   they change. `admin.streams` and `admin.streams_per_subject` bound how many are open.
+- `/api/v1/keys` and `/api/v1/keys/{id}` on the admin API look through this node's keys and
+  show the first part of one's value, at `mimir:data.read` alone. They change nothing and
+  count as no look-up.
 - The package turns the admin API on, at `127.0.0.1:6381` only, with a self-signed ECDSA
   P-256 pair its postinst makes once (`/etc/mimir/admin.pem` and `admin.key`). No token is
   made, so nobody can sign in until `admin.tokens` names one. The package now depends on
   `openssl`.
 - Mimir has screens for Tir Admin's console: the node and its readings as they change, its
-  databases, connections, slow log, settings, and the Redis users and refusals. The package
+  databases, keys, connections, slow log, settings, and the Redis users and refusals. The package
   carries them in `/usr/share/mimir/admin`, and `admin.plugin` names another directory.
 - The README says that a keyspace notification is never sent twice for one write but can
   be missing: the node that took the write sends it once it knows the write was applied,
