@@ -107,7 +107,8 @@ processes. In order:
    the code under them. Sanitizers wait for the branch to be whole, by
    CLAUDE.md's rule (the coordinating session agreed).
 1c. **Law 2's gaps in Mimir, found by reading on 2026-12-25; nothing
-   measured.** Catch-up's progress is being mended now; the rest goes with the
+   measured.** Catch-up's progress and repair's batches are mended
+   (feature/durable-store a2b62d4, COMPLETED); the rest goes with the
    write-path redesign (Decisions), each test first, the shares from Dannan
    0.16.0's (g5).
    - **Expiry**: a fixed 200 keys a database each 100 ms (the timer in
@@ -124,36 +125,10 @@ processes. In order:
      in that class on the peer, no wire change): catch-up and repair then run
      at loader, and Mimir's own name requests move with them. The name page loads the shard's whole name
      list for each 1,000 names given.
-   - **Catch-up's progress, without a kept store: in hand on
-     feature/durable-store**, written, uncommitted, its tests partly run
-     (below; build/native/catchup-run.sh). read_names gave Dannan's catch_up
-     every name of a shard in one call with 10 s, all or nothing, so a shard
-     that needed longer never finished and the node never voted (by reading).
-     Seen: a shard of more than 4096 names, the most one read may name
-     (Dannan's max_names), never finishes. Now at most 256 a call, halved on
-     failure, each batch kept.
-   - **The first run (node-b, 2026-12-25): not a gate.** Whole suite with both
-     mends: 553 passed, 35 skipped (the differential, not asked for), 1
-     failed. Two tests to put right before a second run:
-     - Repair's test throws: Dannan's change() names one register, and its
-       helper named 256. So repair's red and green are both still owed. The
-       records are to be put there one change each (put_raw).
-     - The slow-shard test passed on the old code, so it does not show its
-       fault. Find why the simulated link's rate did not slow the old read
-       past 10 s (values fetched in parts at once, each at the full rate?),
-       then set the scene right and see it red.
-     Red as they should be on the old code: more than 4096 names (never caught
-     up), and one keep of 300 names where 256 is the most.
    - **Repair**: same class as catch-up. It always takes the first damaged
      shard, so one that cannot be repaired holds up the others. With a kept
      store, a decided record that does not decode is marked failed and not
-     tried again until a restart; its keys are read from a majority. Without
-     one, a shard's damaged records are read in one call, as catch-up's names
-     were, so more than 4096 in a shard can never be repaired. The same batches
-     are written in catch-up's change (Decisions): its test
-     (4196 damaged records in one shard) red with catch-up mended and repair
-     not, then the whole suite green. A record still not decoding goes behind
-     the rest of its shard's, and only a batch that repaired none waits.
+     tried again until a restart; its keys are read from a majority.
 2. LASTSAVE answers the store's last sync, once Dagda's develop has
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it

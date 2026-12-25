@@ -2,6 +2,29 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-25: catch-up and repair in batches (feature/durable-store a2b62d4)
+
+A node restarted without its kept store read each shard in one call given 10 s,
+and a repair read a shard's damaged records the same way: a shard that needed
+longer, or held more than 4096 names, never finished. Both now read at most 256
+names a call, halved after a failure, doubled after a success, each batch kept.
+A record still not decoding goes behind the rest of its shard's, and only a
+batch that repaired none waits.
+
+- Each new test seen red on the code before its mend: a shard whose values take
+  15 s to arrive, and one of 4196 names (both "node 2 never caught up"); one
+  keep of 300 names where 256 is the most; 4196 damaged records in one shard,
+  not recovered in 30 s.
+- Whole suite, native Release build on node-d: 554 passed, none failed, 35
+  skipped (the differential, not asked for), 13 disabled.
+- An earlier run on node-b had 553 passed and 1 failed. Two tests were wrong
+  and were corrected; the product code did not change between the runs. The
+  slow-shard test passed on the old code: Dannan fetches each value in its own
+  message and simulated links share nothing, so a byte rate never adds up over
+  many small values. It now holds the values' answers and lets one through each
+  100 ms. The repair test named many registers in one change(), which takes one.
+- Not run: sanitizers, the differential.
+
 ## 2026-12-25: the admin branch's client tests and differential gate (feature/admin-api 2d9567d)
 
 A native Release build on node-b, then each once:
