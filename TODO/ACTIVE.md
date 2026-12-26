@@ -19,10 +19,9 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 Its tip is 893e67b, pushed: a refused decision is answered by its named reason
 (COMPLETED). feature/merged-writes and feature/cluster-port are moved up to it.
 A session has one place in line, so the gates go one after another, each in
-the background: adapter-run.sh (in line now, one core), port-run.sh,
-merged-run.sh (all in build/native/, untracked), then the three-node profile.
-Once adapter-run.sh has staged, and before port-run.sh, standing.h in
-build/wt-port gains arrived() (item 3); without it the port does not compile.
+the background: port-run.sh (in line now, two cores), merged-run.sh, the
+adapter's second run (all in build/native/, untracked), then the three-node
+profile.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -57,13 +56,21 @@ In order:
    green and the suite once. Copy build/native/port-formatted/ over the
    branch, commit with that evidence, push both remotes. Joining needs no more than
    this: reads are counted, and Agreements passes the rest on. Still to do on
-   the port: its adapter onto Dannan's contract 2 (Decisions). Drafted, not
-   compiled, with a fake Cluster and 13 tests, in build/native/adapter/
-   (untracked), kept out of the branch until port-run.sh has staged. Its gate
-   is build/native/adapter-run.sh: one core, contract 2's headers (e34cf0bb)
-   before the 0.16.0 install's, red on a naive copy (all 13 should fail), then
-   green; formatted files come back in build/native/adapter-formatted/. In the
-   branch it must build only where those headers are. Open: a set this node is not in
+   the port: its adapter onto Dannan's contract 2 (Decisions), in
+   build/native/adapter/ (untracked), with a fake Cluster and 13 tests. Its
+   first run (2026-12-26, node-d, contract 2 at 0f5528ce): green 13 of 13; red
+   on a naive copy 12 of 13. WhatHappensAsItStartsIsNotMissed passed there by
+   accident, as that copy reads every shard as behind, so it is not yet seen
+   red. The second run (adapter-run.sh, one core) needs:
+   - a copy of the good adapter that differs only in reading before it
+     subscribes, on which that test must fail; and the test to check that the
+     other shards are level;
+   - arrived(), from Dagda's catalogue and not Dannan's events: the constructor
+     also takes dagda's Catalogue and the fixed domain's name, watches first and
+     then asks look_fixed, and answers true from any state but no_entry; Dagda's
+     version 10 headers staged; a fake Catalogue; tests first.
+   Use the formatted files in adapter-formatted/ as the source. It goes into the
+   branch once port-run.sh has passed, built only where those headers are. Open: a set this node is not in
    answers not level, so once shards sit on some nodes only, such a shard must
    not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
@@ -74,9 +81,7 @@ In order:
    (`no_entry`), a plain GET would answer nil, a false "not found". Every
    command on data now answers TRYAGAIN naming it, reads included: written in
    the port's database.cpp, its fake and three tests, so it runs in
-   port-run.sh. Left: `virtual bool arrived() const = 0;` in standing.h, held
-   back because the adapter's gate stages that file; then the adapter answers
-   it (Dagda's Catalogue::look_fixed, and the arrival event). The same on admin
+   port-run.sh. Left: the adapter's answer to it (item 2). The same on admin
    routes: 503 by name. Agreements::Refused lacks `no_entry` and 4g's other new
    reasons too.
 4. Founding: the explicit act, and the start flag for a memory-only node.
