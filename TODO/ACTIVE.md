@@ -23,13 +23,21 @@ slice's gate, 605 expected to pass. Work goes on in build/wt-cluster;
 feature/cluster-port and feature/merged-writes are merged into it.
 A session has one place in line. In it since 2026-12-26: the three-node
 profile (1a below; build/prof/window-queue.sh, output name 2026-12-26-prof3).
+**Written, uncommitted in build/wt-returned (feature/returned-values, cut from
+feature/cluster-model at 20e20e6, not pushed), never compiled:**
+mimir/keyspace/returned_value.h and .cpp, how a string, a counter or a set takes
+what former members bring back after a founding again, pure code wired to
+nothing, with mimir/test/keyspace_returned_value_test.cpp (19 tests, three of
+them trying every short history). Its gate is not scripted: format, red on a
+copy with bring() emptied, green, and the whole suite once; it can share a run
+with the one below. Lists, hash fields, sorted sets and streams come after.
 **Written, uncommitted in build/wt-cluster, never compiled:** two refusals a
 client should try again for, `no_entry` and `directory_recovering`
 (Agreements::Refused, database.cpp, command_agreement_test.cpp), and
 mimir/cluster/cluster_reason.h, which gives each reason of Dannan's contract
 its place, with cluster_reason_test.cpp in mimir_contract_tests. Its gate is
-build/native/reason-run.sh (untracked, never run; two cores), to be started once
-the profile has ended: format; red with the two answered CLUSTERDOWN; green;
+build/native/reason-run.sh (untracked; one core of node-b, claimed only if free;
+tried once, no core, nothing ran), again when one is free: format; red with the two answered CLUSTERDOWN; green;
 the contract tests, 16 expected, one seen red; the whole suite once. The
 formatted files come back in build/native/reason-formatted/.
 In order:
@@ -42,7 +50,7 @@ In order:
    draft 3, cut to the rulings on 2026-12-26. Its section 4 went on a scratch
    model that day (build/designs/merge-model.py, one key, small bound): the
    rules as written broke, five mends were each needed, and with all five none
-   broke. Asked upstream: a returned decided value must carry its ballot, or
+   broke. Strings, counters and sets are written as code (Resume here). Asked upstream: a returned decided value must carry its ballot, or
    two undecided copies at one version cannot be told apart. One question in it for the coordinating session: a plain
    key written only on a lost side is set aside, not served.
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
@@ -168,6 +176,12 @@ answered 2026-12-26: no objection. What they mean here:
 - 128-131 answered 2026-12-26 with no objection. RENAME cannot use 131's form
   of two changes (a client would see both keys or neither), so it waits with
   the several-keys rule, as MULTI does.
+- Data that comes back (Mimir's own, 2026-12-26, from the scratch model): a key
+  ends as if only the newest copy had come, whatever the order of return, and
+  nothing a client was told since the founding is undone. For a set this is
+  judged member by member, so a removal the old line made is honoured where the
+  cluster has not touched the member. Reason: any other rule made the end
+  depend on which node returned first, or lost an acknowledged write.
 - After set_reformed with a loss, a count read before it is void as a condition.
 
 **Waiting on others for it**
