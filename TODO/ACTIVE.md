@@ -154,10 +154,12 @@ In order:
   overtaken by "never refuse; hold what arrives out of bounds". Dannan's
   background mark is on its 0.17.0 list (the design's 6 (g)); nothing waits
   for it.
-- Three questions for the maintainer, through the coordinating session, not
-  sent yet and not blocking the first slice: the large-durable-key limit; what
-  caps the records of ended keys while a replica is away (recommended: no cap
-  by default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
+- Three questions for the maintainer, sent to the coordinating session on
+  2026-12-26, not blocking the first slice: what caps the records kept while a
+  replica is away, of ended keys and of every EXPIRE on a live key since its
+  last plain SET (recommended: no cap by default, the size shown in Status);
+  whether maxmemory and eviction are in 0.3.0 (recommended: yes); the
+  large-durable-key limit, with figures to follow the profile.
 - **After the cluster model's work: MIGRATE over TLS, and `listen.port` 0** (both in 0.3.0,
   gaps under capability parity; accepted, see Decisions). The plan is
   build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
