@@ -44,23 +44,26 @@ In order:
 4. Founding: the explicit act, and the start flag for a memory-only node.
 
 **Waiting on others for it**
-- The maintainer, asked through the coordinating session on 2026-12-26: may
-  the merged write path be built now? Their "Wait for reviews" of 2026-12-23
-  still holds until they answer; Mimir recommends yes. Items 1 to 4 do not
-  need it.
+- Landed 2026-12-26, declarations only: Dannan's second contract
+  (feature/contract-2 ce92a524, dannan/cluster/) and Dagda's version 10
+  (feature/cluster-contract 6ed22b571, dagda/context_v10.h). Corrections go to
+  the coordinating session until Dannan's step 7. Mimir's port is to be checked
+  against both. Not in them yet: the decided spaces' store port, the keep-both
+  kind and placement name at open, several keys.
 - Dannan: the found act, joining, states and events (its steps 2 and 7);
   counting and placement (1 and 4); found again and the hand-over (9); the
   several-keys rule, after its model.
 - Dagda: the store port with formations (Dannan's step 5); the fixed domain;
   a keep-both space for each shard; removal records with the two floors; the
-  late-data hand-over. Open question: can a key turn decided in one commit
-  over the merged and the decided space? The design's text says one durable
-  write covers one space.
+  late-data hand-over. A key turns decided in two steps, not one commit
+  (Decisions); what Mimir needs for that is with the coordinating session.
 - The plan (what starts, what is needed, the live move) went to the
   coordinating session on 2026-12-26.
 
 **What waits behind it, in order**
-- **The admin console's trial** (its third build was stopped with everything
+- **The admin console's trial: stopped by the maintainer on 2026-12-26**
+  (Decisions). Nothing below waits for it any more; run it only when the
+  coordinating session asks again. (Its third build was stopped with everything
   else on 2026-12-25, so the finished tree has never compiled; asked for by the
   coordinating session, 2026-12-25; the maintainer chose it and put it right
   after Dannan and Dagda: three build servers, nothing live, nothing tagged).
@@ -1763,6 +1766,20 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-26, the maintainer, on the merged write path: "Yes, build it
+  now"** (through the coordinating session), with the three-node run alongside
+  as a before-and-after measurement. It ends "Wait for reviews" of 2026-12-23
+  and every line below that holds redesign code for that approval.
+- **2026-12-26, the maintainer** (the same way): feature branches, design
+  documents included, are committed and pushed freely; merges to develop, tags
+  and releases still wait for their yes. "Stop the trial now": the admin
+  console's trial is stopped, and its build waits ahead of nothing.
+- **2026-12-26, Dagda, on a key turning decided** (mechanism, not a ruling):
+  not one commit but two steps, the decided creation first and the merged
+  removal after, the decided value standing from its creation. Mimir's
+  conditions, sent to the coordinating session: the removal covers only what
+  the creation read, and a key that ends while its removal is owed keeps its
+  ended record until every member holds the removal, or the old value returns.
 - **2026-12-26, the maintainer, on the stop** (through the coordinating
   session): "Ok, build stop is lifted for everyone - BUT the focus is on
   building out and integrating with the new Dannan/Dagda structure. All Tir
