@@ -60,8 +60,13 @@ In order:
    branch, commit with that evidence, push both remotes. Bring the named
    refusals in once committed. Joining needs no more than
    this: reads are counted, and Agreements passes the rest on. Still to do on
-   the port: its adapter, written straight onto Dannan's contract 2, not onto
-   today's Agreements, which knows none of these states.
+   the port: its adapter onto Dannan's contract 2 (Decisions). Drafted, not
+   compiled, with a fake Cluster and 13 tests, in build/native/adapter/
+   (untracked), kept out of the branch until port-run.sh has staged. It needs
+   the contract's headers: build it only against a private prefix on the
+   feature branch, with a job of its own. Open: a set this node is not in
+   answers not level, so once shards sit on some nodes only, such a shard must
+   not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
@@ -180,8 +185,9 @@ In order:
   for it.
 - One question for the maintainer still to put, through the coordinating
   session: the large-durable-key limit, with figures to follow the profile.
-- Dagda's final rule for when a removal's marker goes (draft 4g's final text;
-  its step 10). What is under Decisions is being corrected.
+- Draft 4g answered on 2026-12-26: no objection, one sentence asked for (that
+  "seen to hold a removal" ends with the member's incarnation). MULTI, MSET and
+  scripts still wait for its several-keys model.
 - **To build in 0.3.0, ruled 2026-12-26 (Decisions)**: the marker count and
   size in Status and the admin view, with a warning past a setting; maxmemory
   and the eviction policies. Both after the port and the merged string.
@@ -1856,9 +1862,8 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     beside it, and Mimir's merge replays that as a decided write;
   - late data says how it stands (none, unseen, seen_and_removed,
     below_frontier); only below_frontier is set aside for an operator;
-  - **being corrected, not settled, until 4g's final text**: as first worded a
-    removed lock could come back, so nothing is built on it. A merged
-    removal's marker goes, and the dropped frontier moves, once every member of the set has merged past it or been retired, or when the space's
+  - a merged removal's marker goes, and the dropped frontier moves, once every
+    member of the set has merged past it or been retired, or when the space's
     window ends, whichever is earlier (Dagda's step 6; a member declared gone
     does not count). The frontier is the one position Mimir reads; there is no
     second call. So a decided record of a key's end is kept only until the
@@ -1878,6 +1883,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   for 30 days is about 2.6 billion markers.
 - **2026-12-26, the maintainer, on maxmemory and the eviction policies: "In
   0.3.0"** (through the coordinating session).
+- **2026-12-26, draft 4g, on a decided removal's record** (a lock's, 4.7; apart
+  from the merged marker above): it is dropped only when every member of the
+  formation holds the removal or stands past it at that key. The floors count
+  for nothing: they are one for the set, and as first worded a removed lock
+  could have come back.
 - **2026-12-26: the port's adapter goes onto Dannan's contract 2**, not onto
   today's Agreements, which would report good standing always. Its shape:
   - a shard is behind when its SetState is not `not_behind` (`caught_up` asks
@@ -1888,9 +1898,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     trusting the copy it carries, so an old event cannot undo a newer reading;
   - set_reformed breaks its shard, founded_over every shard; after
     some_may_be_missed, each shard whose loss mark changed;
-  - stores lost is the node's `stores_lost` with no holder in reach, a holder
-    being a placed member, not this node, that has arrived. The contract does
-    not say it in one word: ask Dannan, through the coordinating session.
+  - stores lost is the node's `stores_lost` with no shard whose set has
+    arrived here or has a holder in reach (`SetState::holders_reached`, which
+    Dannan added for this).
 - **2026-12-26, the maintainer, on the merged write path: "Yes, build it
   now"** (through the coordinating session), with the three-node run alongside
   as a before-and-after measurement. It ends "Wait for reviews" of 2026-12-23
