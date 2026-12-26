@@ -27,10 +27,11 @@ profile (1a below; build/prof/window-queue.sh, output name 2026-12-26-prof3).
 client should try again for, `no_entry` and `directory_recovering`
 (Agreements::Refused, database.cpp, command_agreement_test.cpp), and
 mimir/cluster/cluster_reason.h, which gives each reason of Dannan's contract
-its place, with cluster_reason_test.cpp in mimir_contract_tests. Its gate, still
-to be scripted from build/native/branch-job.sh: format; red with the two
-answered CLUSTERDOWN; green; the contract tests (16 expected) without the
-stand-in constant, which is out of the scripts; the whole suite once.
+its place, with cluster_reason_test.cpp in mimir_contract_tests. Its gate is
+build/native/reason-run.sh (untracked, never run; two cores), to be started once
+the profile has ended: format; red with the two answered CLUSTERDOWN; green;
+the contract tests, 16 expected, one seen red; the whole suite once. The
+formatted files come back in build/native/reason-formatted/.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -157,10 +158,13 @@ answered 2026-12-26: no objection. What they mean here:
   engine lease term, so the field is a hint and set_reformed's reported loss
   is the fact.
 - 126 and 127 answered 2026-12-26 with no objection (128 and 129 read too).
-  Two readings sent, to be corrected if wrong: a register's value kept aside is
-  never served; and a set opened with no store is told at that opening, by
-  set_reformed with its loss unknown, as WATCHes and count conditions are
-  voided by it.
+  One reading sent, to be corrected if wrong: a register's value kept aside is
+  never served. The other is now entry 130: a set opened with no store says so
+  by set_reformed at that opening, and in its loss mark on every decided
+  answer, so "lost" is told from "never made".
+- 128-131 answered 2026-12-26 with no objection. RENAME cannot use 131's form
+  of two changes (a client would see both keys or neither), so it waits with
+  the several-keys rule, as MULTI does.
 - After set_reformed with a loss, a count read before it is void as a condition.
 
 **Waiting on others for it**
