@@ -749,7 +749,8 @@ void info(Call& call) DANNAN_NO_THREAD_SAFETY_ANALYSIS {
     section("Stats");
     const auto batched = call.database.batched();
     text << "mimir_batched_changes:" << batched.changes << "\r\n"
-         << "mimir_batched_writes:" << batched.writes << "\r\n";
+         << "mimir_batched_writes:" << batched.writes << "\r\n"
+         << "mimir_reads_behind:" << call.database.reads_behind() << "\r\n";
   }
   if (wanted("replication")) {
     section("Replication");

@@ -124,6 +124,9 @@ struct Session {
   // In a cluster (stage 3): each watched key's write count as a majority held
   // it at WATCH, which the EXEC's agreement checks.
   std::map<std::string, uint64_t> watched_serials;
+  // Each watched key's shard, and how many times its replica set had been
+  // formed again when the WATCH was asked: one more breaks the watch.
+  std::map<uint32_t, uint64_t> watched_formations;
   // CLIENT STRICT ON (ruling 37): every read on this connection is confirmed
   // with a majority of its key's replicas before it is answered.
   bool strict = false;

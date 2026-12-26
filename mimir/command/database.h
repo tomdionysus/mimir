@@ -31,6 +31,7 @@
 #include "mimir/command/args.h"
 #include "mimir/command/pubsub.h"
 #include "mimir/command/scripting.h"
+#include "mimir/command/standing.h"
 #include "mimir/command/table.h"
 #include "mimir/keyspace/keyspace.h"
 #include "mimir/keyspace/limits.h"
@@ -113,6 +114,9 @@ struct DatabaseSettings {
   // write of several keys is refused where the agreements cannot commit
   // several at once (ruling 35).
   std::shared_ptr<Agreements> agreements;
+  // What this node is to its cluster. None: a founded node, caught up on every
+  // shard, whose replica sets are never formed again.
+  std::shared_ptr<Standing> standing;
   // Every active node's client address, this one's included (MIMIR NODES,
   // ruling 40). Called under the database's lock: it must only read. None:
   // the list is empty.
@@ -162,7 +166,8 @@ struct MigrateOutcome {
 class Database {
  public:
   Database(const dannan::contract::WallClock& wall, DatabaseSettings settings = {});
-  // Closes its agreements: nothing they were given calls back into it after.
+  // Closes its agreements and its standing: nothing they were given calls back
+  // into it after.
   ~Database();
 
   // A fresh connection's id: unique and increasing on this node. Thread-safe.
@@ -176,6 +181,10 @@ class Database {
     uint64_t writes = 0;
   };
   Batched batched() const noexcept { return {_batched_changes.load(), _batched_writes.load()}; }
+
+  // Since start, the commands that read a shard this node was behind on, and
+  // were answered from what it holds (INFO's Stats). Thread-safe.
+  uint64_t reads_behind() const noexcept { return _reads_behind.load(); }
 
   // Runs one command and appends its reply to `out`, in the session's protocol
   // (HELLO's reply in the protocol it chooses). A command that cannot run
@@ -477,10 +486,21 @@ class Database {
     std::shared_ptr<Proposal> blocked;
     bool in_flight = false;
     bool timed_out = false;
+    // Its key's replica set was formed again. `asking` while its attempt asks
+    // the new set; `ask_again` when that waits for the attempt before it. A
+    // wait that ends with either leaves the asking to the next in line.
+    bool asking = false;
+    bool ask_again = false;
   };
   // A blocking pop's next attempt, under a new operation id, to start once
   // the lock is let go.
   void repropose_locked(const std::shared_ptr<Proposal>& proposal) DANNAN_REQUIRES(_mutex);
+  // A blocking pop's attempt found nothing: it is parked again, or asks the
+  // replica set formed again meanwhile.
+  void park_again_locked(Waiter& waiter, const std::shared_ptr<Proposal>& proposal) DANNAN_REQUIRES(_mutex);
+  // The blocking pops `ids` ask the replica set formed again: at once, or when
+  // the attempt they have proposed comes back.
+  void ask_new_set_locked(const std::set<uint64_t>& ids) DANNAN_REQUIRES(_mutex);
   // Starts the attempts repropose_locked queued.
   void start_pending() DANNAN_EXCLUDES(_mutex);
   // In a cluster, a key this node's view found expired is deleted by
@@ -603,6 +623,19 @@ class Database {
   // WATCH in a cluster: each key's write count read from a majority, then the
   // watch taken; the connection waits for it.
   void watch_strictly(uint64_t wait, size_t db, std::vector<std::string> keys) DANNAN_EXCLUDES(_mutex);
+  // The error for a command that needs data on a node with no cluster, an
+  // EXEC's queue included; none where it may run.
+  std::optional<std::string> standing_refusal_locked(const Spec& spec, const std::vector<std::string>& args, const Session& session) DANNAN_REQUIRES(_mutex);
+  // Whether a command, or one in an EXEC's queue, reads a shard this node is
+  // behind on.
+  bool reads_behind_locked(const Spec& spec, const std::vector<std::string>& args, const Session& session) DANNAN_REQUIRES(_mutex);
+  // The replica set of `shard` was formed again: every watch on it is broken,
+  // and the oldest blocking pop of each of its keys asks the new set, which may
+  // hold what this node's view does not.
+  void set_reformed(uint32_t shard) DANNAN_EXCLUDES(_mutex);
+  // The shard of `key`, and how many times its set was formed again since this
+  // node started; none without a standing.
+  std::optional<std::pair<uint32_t, uint64_t>> formation_locked(std::string_view key) const DANNAN_REQUIRES(_mutex);
   // Whether this node's view holds every key the cluster does: not while it
   // catches up, nor while a slot's stored records did not all decode.
   bool view_whole_locked() const DANNAN_REQUIRES(_mutex);
@@ -683,6 +716,7 @@ class Database {
   std::atomic<int64_t> _next_client{1};
   std::atomic<uint64_t> _batched_changes{0};
   std::atomic<uint64_t> _batched_writes{0};
+  std::atomic<uint64_t> _reads_behind{0};
   dannan::contract::Mutex _mutex;
   // Shared with the proposals, which may outlive this database in Dannan's
   // hands.
@@ -704,6 +738,8 @@ class Database {
   std::map<std::string, LatencyHistogram> _latency DANNAN_GUARDED_BY(_mutex);
   // Per key, the sessions watching it.
   std::unordered_map<std::string, std::vector<Session*>> _watchers DANNAN_GUARDED_BY(_mutex);
+  // Per shard, how many times its replica set was formed again; absent: never.
+  std::map<uint32_t, uint64_t> _formations DANNAN_GUARDED_BY(_mutex);
   Scripting _scripting DANNAN_GUARDED_BY(_mutex);
   Acl _acl DANNAN_GUARDED_BY(_mutex);
   // MONITOR's connections, by id.

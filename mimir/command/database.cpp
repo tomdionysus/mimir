@@ -212,6 +212,22 @@ bool reads_unnamed_keys(const Spec& spec, const std::vector<std::string>& args) 
 constexpr std::string_view loading_refusal =
     "LOADING this node is catching up with the cluster and cannot confirm this read with a majority; try again, or ask another node";
 
+// Whether a command reads or writes the cluster's data or state, so a node of
+// no cluster cannot answer it.
+bool needs_a_cluster(const Spec& spec, const std::vector<std::string>& args) {
+  if (has_flag(spec.flags, "write") || reads_unnamed_keys(spec, args)) return true;
+  if (changes_users(args) || changes_config(args) || changes_functions(args)) return true;
+  if (spec.name == "script") return args.size() >= 2 && iequals(args[1], "load");
+  if (spec.name == "eval" || spec.name == "evalsha" || spec.name == "fcall" || read_only_script(spec)) return true;
+  return !(spec.find_keys ? spec.find_keys(args) : keys_of(spec, args)).empty();
+}
+
+constexpr std::string_view not_founded_refusal = "CLUSTERDOWN this node is not founded: found a cluster on it, or join it to one";
+constexpr std::string_view stores_lost_refusal =
+    "CLUSTERDOWN this node's stores are lost and no node that holds their data is in reach: it answers once one is, or an operator starts it without them";
+
+constexpr std::string_view not_arrived_refusal = "TRYAGAIN this node has not yet heard from its cluster where its data is kept: it answers once it has";
+
 bool spec_allowed_subscribed(std::string_view name) {
   for (std::string_view allowed : {"subscribe", "ssubscribe", "psubscribe", "unsubscribe", "sunsubscribe", "punsubscribe", "ping", "quit", "reset"}) {
     if (name == allowed) return true;
@@ -381,6 +397,7 @@ struct LatencyRun {
 }  // namespace
 
 Database::~Database() {
+  if (_settings.standing) _settings.standing->close();
   if (_settings.agreements) _settings.agreements->close();
 }
 
@@ -470,6 +487,7 @@ Database::Database(const dannan::contract::WallClock& wall, DatabaseSettings set
     throw std::invalid_argument("notify keyspace events: not Valkey's letters: " + _settings.notify_keyspace_events);
   _settings.agreements->on_committed(
       [this](size_t db, const std::string& key, const std::string& version, const cluster::Record& record) { install_committed(db, key, version, record); });
+  if (_settings.standing) _settings.standing->on_reformed([this](uint32_t shard) { set_reformed(shard); });
 }
 
 void Database::record_latency_locked(const std::string& name, dannan::contract::TimePoint started) {
@@ -996,6 +1014,20 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
       out.append(reply.bytes());
       return executed;
     }
+    // Before a command is queued, as Valkey's own CLUSTERDOWN is, so that one
+    // refused aborts its EXEC.
+    if (auto refused = standing_refusal_locked(*spec, args, session)) {
+      if (spec->name == "exec") {
+        session.in_multi = false;
+        session.multi_failed = false;
+        session.queued.clear();
+        unwatch_locked(session);
+      }
+      session.multi_failed = session.multi_failed || session.in_multi;
+      reply.error(*refused);
+      out.append(reply.bytes());
+      return executed;
+    }
     // CLIENT PAUSE holds the command, unrun, until the pause ends; a caller
     // that cannot wait has it run at once.
     if (wake && paused_locked(*spec, session)) {
@@ -1300,6 +1332,8 @@ Executed Database::execute_one(Session& session, const std::vector<std::string>&
         return executed;
       }
     }
+    // Answered from what this node holds, old or not: counted, not refused.
+    if (reads_behind_locked(*spec, args, session)) _reads_behind.fetch_add(1);
     Call call{session, *this, *_dbs[db], reply, args};
     call.db = db;
     look_up_keys(*spec, args, db);
@@ -1364,6 +1398,24 @@ void Database::repropose_locked(const std::shared_ptr<Proposal>& proposal) {
   proposal->woken = true;
   proposal->seen = versions_of_locked(*proposal);
   _pending.push_back(proposal);
+}
+
+void Database::park_again_locked(Waiter& waiter, const std::shared_ptr<Proposal>& proposal) {
+  waiter.in_flight = waiter.asking = std::exchange(waiter.ask_again, false);
+  if (waiter.in_flight) repropose_locked(proposal);
+}
+
+void Database::ask_new_set_locked(const std::set<uint64_t>& ids) {
+  for (const uint64_t id : ids) {
+    Waiter& waiter = _waiters.at(id);
+    if (!waiter.blocked) continue;
+    if (waiter.in_flight) {
+      waiter.ask_again = true;
+    } else {
+      waiter.in_flight = waiter.asking = true;
+      repropose_locked(waiter.blocked);
+    }
+  }
 }
 
 void Database::expire_by_agreement_locked(size_t db, std::string_view key) {
@@ -1929,7 +1981,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
     if (result && result->blocked && found != _waiters.end() && found->second.blocked && !found->second.timed_out) {
       // A blocking pop that found nothing waits for its key again; if the key
       // was written meanwhile, its turn comes round at once.
-      found->second.in_flight = false;
+      park_again_locked(found->second, proposal);
       _touched.clear();
       if (versions_of_locked(*proposal) != proposal->seen && _dbs[proposal->db]->contains(proposal->key))
         _touched.push_back(scoped(proposal->db, proposal->key));
@@ -2270,7 +2322,7 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
     if (result && result->blocked && waiting) {
       // A blocking pop that found nothing waits for its keys again; if one
       // was written meanwhile, its turn comes round at once.
-      found->second.in_flight = false;
+      park_again_locked(found->second, proposal);
       _touched.clear();
       if (versions_of_locked(*proposal) != proposal->seen)
         for (const auto& [db, key] : proposal->names)
@@ -2528,6 +2580,65 @@ Database::ExecKey Database::exec_key_locked(const Session& session) {
   return out;
 }
 
+std::optional<std::string> Database::standing_refusal_locked(const Spec& spec, const std::vector<std::string>& args, const Session& session) {
+  if (!_settings.standing) return std::nullopt;
+  std::string_view refusal;
+  if (!_settings.standing->founded())
+    refusal = not_founded_refusal;
+  else if (_settings.standing->stores_lost())
+    refusal = stores_lost_refusal;
+  else if (!_settings.standing->arrived())
+    refusal = not_arrived_refusal;
+  else
+    return std::nullopt;
+  if (needs_a_cluster(spec, args)) return std::string(refusal);
+  if (spec.name != "exec" || !session.in_multi || session.multi_failed) return std::nullopt;
+  for (const auto& queued : session.queued) {
+    const Spec* each = find_spec(queued[0]);
+    if (each && needs_a_cluster(*each, queued)) return std::string(refusal);
+  }
+  return std::nullopt;
+}
+
+bool Database::reads_behind_locked(const Spec& spec, const std::vector<std::string>& args, const Session& session) {
+  if (!_settings.standing || _settings.standing->all_caught_up()) return false;
+  if (spec.name == "exec") {
+    if (!session.in_multi || session.multi_failed) return false;
+    for (const auto& queued : session.queued) {
+      const Spec* each = find_spec(queued[0]);
+      if (each && each->name != "exec" && reads_behind_locked(*each, queued, session)) return true;
+    }
+    return false;
+  }
+  if (reads_unnamed_keys(spec, args)) return true;
+  if (!reads_its_keys(spec) && !sort_only_reads(spec, args) && !read_only_script(spec)) return false;
+  const uint32_t shards = _settings.standing->shards();
+  for (const auto key : spec.find_keys ? spec.find_keys(args) : keys_of(spec, args))
+    if (!_settings.standing->caught_up(cluster::shard_of(key, shards))) return true;
+  return false;
+}
+
+void Database::set_reformed(uint32_t shard) {
+  {
+    dannan::contract::Lock lock(_mutex);
+    ++_formations[shard];
+    std::set<uint64_t> oldest;
+    for (const auto& [named, queue] : _waiting_on) {
+      const auto formation = formation_locked(unscoped(named).second);
+      if (!queue.empty() && formation && formation->first == shard) oldest.insert(queue.front());
+    }
+    ask_new_set_locked(oldest);
+  }
+  start_pending();
+}
+
+std::optional<std::pair<uint32_t, uint64_t>> Database::formation_locked(std::string_view key) const {
+  if (!_settings.standing) return std::nullopt;
+  const uint32_t shard = cluster::shard_of(key, _settings.standing->shards());
+  const auto found = _formations.find(shard);
+  return std::pair{shard, found == _formations.end() ? uint64_t{0} : found->second};
+}
+
 bool Database::view_whole_locked() const { return !_settings.agreements || (_settings.agreements->voting() && _settings.agreements->view_whole()); }
 
 std::string Database::loading_refusal_locked() const {
@@ -2690,8 +2801,15 @@ void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string>
   };
   auto gathered = std::make_shared<Gathered>();
   gathered->left = keys.size();
+  // Taken before the reads: a set formed again while they run breaks the watch.
+  std::map<uint32_t, uint64_t> formations;
+  {
+    dannan::contract::Lock lock(_mutex);
+    for (const auto& key : keys)
+      if (const auto formation = formation_locked(key)) formations.insert(*formation);
+  }
   for (const auto& key : keys) {
-    _settings.agreements->read(db, key, [this, wait, db, keys, key, gathered](Agreements::Outcome outcome) {
+    _settings.agreements->read(db, key, [this, wait, db, keys, key, gathered, formations](Agreements::Outcome outcome) {
       {
         dannan::contract::Lock guard(gathered->mutex);
         if (outcome.committed)
@@ -2708,6 +2826,8 @@ void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string>
         if (found == _waiters.end()) return;
         Session& session = *found->second.session;
         if (gathered->failure.empty()) {
+          // A shard watched before keeps the formation it was watched at.
+          session.watched_formations.insert(formations.begin(), formations.end());
           for (const auto& watched : keys) watch_locked(session, watched);
           for (const auto& [named, serial] : gathered->serials) session.watched_serials[named] = serial;
           bytes = "+OK\r\n";
@@ -2872,6 +2992,7 @@ void Database::watch_locked(Session& session, const std::string& key) {
     if (watched == named) return;
   session.watched.emplace_back(named, _dbs[session.db]->contains(key));
   _watchers[named].push_back(&session);
+  if (const auto formation = formation_locked(key)) session.watched_formations.insert(*formation);
 }
 
 void Database::unwatch_locked(Session& session) {
@@ -2885,9 +3006,15 @@ void Database::unwatch_locked(Session& session) {
   session.watched.clear();
   session.watch_touched = false;
   session.watched_serials.clear();
+  session.watched_formations.clear();
 }
 
 bool Database::watch_broken_locked(Session& session) {
+  // What was read of a set since formed again may be a write that set lost.
+  for (const auto& [shard, formation] : session.watched_formations) {
+    const auto found = _formations.find(shard);
+    if (found != _formations.end() && found->second != formation) return true;
+  }
   // An EXEC by agreement: a watched key is broken when its write count, as
   // the agreement found it, is not the one read at WATCH.
   if (_speculating) {
@@ -2935,14 +3062,19 @@ void Database::forget(Session& session) {
 void Database::forget_waiter(uint64_t id) {
   auto found = _waiters.find(id);
   if (found == _waiters.end()) return;
+  const bool asks = found->second.asking || found->second.ask_again;
+  std::set<uint64_t> next;
   for (const auto& key : found->second.keys) {
     auto queue = _waiting_on.find(key);
     if (queue == _waiting_on.end()) continue;
     auto& ids = queue->second;
+    const bool oldest = !ids.empty() && ids.front() == id;
     ids.erase(std::remove(ids.begin(), ids.end(), id), ids.end());
+    if (asks && oldest && !ids.empty()) next.insert(ids.front());
     if (ids.empty()) _waiting_on.erase(queue);
   }
   _waiters.erase(found);
+  ask_new_set_locked(next);
 }
 
 void Database::serve_ready(Woken& woken) {
