@@ -145,10 +145,19 @@ answered 2026-12-26: no objection. What they mean here:
   removing an administrator is final. Each is one record under a random id; a
   removal marker beats any later edit of that id, and Dagda keeps the marker
   for good; adding the person again makes a new id; other edits stay later
-  write wins. What follows for Mimir, to settle when it is built: the seed
-  must be read once, at the founding, and never again at a restart, or a
-  removed administrator still named in `admin.users` would come back under a
-  new id.
+  write wins. The seed is written once,
+  at the founding, never again at a restart (4g entry 124, Mimir's proposal).
+  Mimir's conditions on it, sent 2026-12-26: a second run after a cut-short one
+  never beats an edit; ids come from the founding's id and the sign-in name,
+  not the place in the file; that the seeding finished is recorded durably;
+  founded_over never seeds. Redis ACL users keep a space of their own.
+- **Hold (Dannan, 2026-12-26):** nothing that changes several keys or several
+  sets is built on the new model: 4.7 did not pass as worded, and one break
+  brings a removed value back. MULTI, MSET and scripts wait for its end.
+- 120-123 and 125 answered with no objection. 125 (`lease_wait_left`): Mimir's
+  locks are decided keys with their own expiry, which may be longer than any
+  engine lease term, so the field is a hint and set_reformed's reported loss
+  is the fact.
 - After set_reformed with a loss, a count read before it is void as a condition.
 
 **Waiting on others for it**
