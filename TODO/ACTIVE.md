@@ -36,8 +36,8 @@ In order:
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
    present Agreements class is its first adapter. First
-   slice written on feature/cluster-port (build/wt-port, at 893e67b,
-   uncommitted, not compiled): mimir/command/standing.h, its fake
+   slice landed on feature/cluster-port (580f02d, COMPLETED):
+   mimir/command/standing.h, its fake
    mimir/test/fixtures/set_standing.h and mimir/test/command_standing_test.cpp
    (25 tests). Deciding and strict reads stay on command::Agreements. No
    standing given means a founded node in good standing, so mimir-node behaves
@@ -51,11 +51,7 @@ In order:
    - a shard's set formed again breaks the WATCHes on its keys and no others,
      and the oldest blocking pop of each of its keys asks the new set (the next
      in line, if that one goes first).
-   Its gate, after the two before it in line (one place per session):
-   build/native/port-run.sh in the background. Red without the port's use;
-   red on a copy that refuses, counts and breaks too much (the guards); then
-   green and the suite once. Copy build/native/port-formatted/ over the
-   branch, commit with that evidence, push both remotes. Joining needs no more than
+   Joining needs no more than
    this: reads are counted, and Agreements passes the rest on. Still to do on
    the port: its adapter onto Dannan's contract 2 (Decisions), in
    build/native/adapter/ (untracked), with a fake Cluster, a fake Catalogue and
@@ -69,8 +65,12 @@ In order:
    dagda_owners_first, which contract 2 has removed. Dagda has the mend on
    its feature/cluster-base, not pushed yet, and will say when it is in
    feature/cluster-contract. Until then adapter-job.sh defines the constant
-   for the scratch build only (gap.h). The adapter goes into the
-   branch next, built only where both projects' new headers are. Open: a set this node is not in
+   for the scratch build only (gap.h). The adapter is in
+   build/wt-port, uncommitted, as a program of its own (mimir_contract_tests),
+   built only when MIMIR_CONTRACT_INCLUDES says where the new headers are:
+   Mimir itself does not compile against contract 2 before the repin. Its
+   check there is build/native/branch-run.sh (15 tests and the IoC check),
+   after merged-run.sh; then commit and push. Open: a set this node is not in
    answers not level, so once shards sit on some nodes only, such a shard must
    not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
