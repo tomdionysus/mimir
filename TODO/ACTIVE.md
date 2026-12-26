@@ -19,8 +19,10 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 Now: a refusal by the cluster carries a named reason (Agreements::Refused),
 and the reply's first word is chosen by it: TRYAGAIN where it passes by
 itself, CLUSTERDOWN otherwise, and never TRYAGAIN for an outcome not known.
-Written with three tests, uncommitted. Running since 2026-12-26:
-build/native/named-run.sh (untracked), on two cores, runs the tests red
+Written with three tests, uncommitted. The red has run (two fail, the guard
+passes; N-named-red.log); the hand-broken copy did not compile, a fault of the
+script, mended. Queued again: build/native/named-run.sh (untracked), on two
+cores, now without the first red. As first planned it runs the tests red
 on the code before, one on a hand-broken copy, then green and the suite once
 (its log is N-named.log beside it). The formatted files come back in
 build/native/named-formatted: copy them over the tree, then commit with the
@@ -109,8 +111,8 @@ In order:
 
 **Waiting on others for it**
 - Landed 2026-12-26, declarations only: Dannan's second contract
-  (feature/contract-2, store.h at ed3c64ce, dannan/cluster/) and Dagda's
-  version 10 (feature/cluster-contract b0d1aeaf7, dagda/context_v10.h).
+  (feature/contract-2, now e34cf0bb, dannan/cluster/) and Dagda's
+  version 10 (feature/cluster-contract, now 2bd42dd22, dagda/context_v10.h).
   Mimir's port is to be checked against both. Mimir's points on them are
   answered (Decisions, "the contracts' answers"). Not in them yet: the
   decided spaces' store port, the keep-both kind and placement name at open,
@@ -191,7 +193,9 @@ In order:
 - One question for the maintainer still to put, through the coordinating
   session: the large-durable-key limit, with figures to follow the profile.
 - Draft 4g answered on 2026-12-26: no objection, one sentence asked for (that
-  "seen to hold a removal" ends with the member's incarnation). MULTI, MSET and
+  "seen to hold a removal" ends with the member's incarnation; it is with
+  Dannan, with a case for the model). A fifth pass drops a removal's record by
+  ballot, never by count. MULTI, MSET and
   scripts still wait for its several-keys model.
 - **To build in 0.3.0, ruled 2026-12-26 (Decisions)**: the marker count and
   size in Status and the admin view, with a warning past a setting; maxmemory
