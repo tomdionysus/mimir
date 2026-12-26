@@ -2,6 +2,20 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-26: the port's adapter, and one branch again (feature/cluster-model 20e20e6)
+
+ClusterStanding (feature/cluster-port 30f60b2) reads a node's standing from
+Dannan's contract 2 and Dagda's catalogue, version 10. mimir-node does not
+link it before the repin. The port, the adapter and the merged string are now
+merged into feature/cluster-model.
+
+Gate (fakes of both contracts, not a real cluster): scratch run on node-d,
+red 15 of 15 on a naive copy, red on exactly the two AsItStarts tests on a
+copy that reads before it subscribes, green 15 of 15; as the branch builds it
+on node-b, 15 of 15 and the 4 IoC checks. Both builds defined a constant that
+Dagda's contract head still names and Dannan's has removed. Not run: the whole
+suite on the merged branch, sanitizers, client tests, the differential gate.
+
 ## 2026-12-26: a plain string key's merge (feature/merged-writes 8c94591)
 
 The merged write path's first slice: the value alone (mimir/keyspace/
