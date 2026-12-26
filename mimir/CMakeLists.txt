@@ -46,6 +46,7 @@ add_library(mimir STATIC
   keyspace/hll.cpp
   keyspace/keyspace.cpp
   keyspace/list.cpp
+  keyspace/merged_string.cpp
   keyspace/rdb.cpp
   keyspace/set.cpp
   keyspace/slot.cpp

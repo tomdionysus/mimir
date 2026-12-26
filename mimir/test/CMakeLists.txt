@@ -44,6 +44,7 @@ add_executable(mimir_tests
   differential_test.cpp
   ioc_check_test.cpp
   keyspace_keyspace_test.cpp
+  keyspace_merged_string_test.cpp
   keyspace_rdb_test.cpp
   keyspace_slot_test.cpp
   resp_parser_test.cpp
