@@ -42,6 +42,31 @@ In order:
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
 4. Founding: the explicit act, and the start flag for a memory-only node.
+5. **The merged write path** (allowed 2026-12-26, Decisions), on
+   feature/merged-writes (build/wt-merged, cut from feature/cluster-model at
+   4ff579e, no code yet; bring the named refusals in once committed). First
+   slice: a plain string key's state and its merge, pure logic in
+   mimir/keyspace, no clock and no thread. It serves whichever layer keeps the
+   copies: Dagda's keep-both siblings are two such states. Rules, from
+   build/designs/write-path-rethink.md 4.4.3a:
+   - the state is what the writes give when replayed in order of (hybrid
+     stamp, node); merging two copies is the union of their writes, replayed;
+   - a full SET makes every write before it irrelevant, so those are dropped
+     and an ordinary key holds one entry; only the newest SET's bytes are kept;
+   - EXPIRE and PERSIST after it are all kept, not only the newest, until the
+     shard's settled stamp passes them: collapsing sooner gives a result that
+     depends on the order copies meet, as a late extension can show that a key
+     thought ended never was;
+   - SET KEEPTTL keeps what came before it, for the expiry;
+   - DEL carries the stamp of the SET it had seen and removes no newer one;
+   - folding up to the settled stamp replays into a base; the copy with the
+     higher fold wins the base, and the writes past it are united.
+   Tests, red first against a last-writer-only stub: each rule; the same state
+   in every order of arrival, and when folded or not; then a bounded encoding
+   with a fuzz target. Then the keyspace thread and the batched send (that
+   document's section 7).
+   Open: APPEND, SETRANGE and SETBIT read before they write. As a whole-value
+   SET KEEPTTL two concurrent ones keep one; to be classed before they move.
 
 **Waiting on others for it**
 - Landed 2026-12-26, declarations only: Dannan's second contract
@@ -103,30 +128,32 @@ In order:
   console's session's messages, and in build/native/trial-settings.md. All
   seven scopes are granted there; admin.step_up stays at its default, met by
   enrolling a passkey. Its shape is under Decisions.
-- **After the trial, on this branch's next build: Lugh's client at 902ce5f**
+- **On feature/admin-api's next build: Lugh's client at 902ce5f**
   (feature/admin-verifier, untagged). It mends a use of the caller's objects
   after a fetch outlives its RelyingParty; the node does not meet it, since it
   stops the party and joins its io threads first (read in tools/mimir_node.cpp,
   not run). Its headers changed, so the node is rebuilt whole. Give it the
   node's log sink (`settings.keys.logger`), so an issuer whose keys cannot be
   fetched is logged, with a test, red first. The trial stays at d71d9ad.
-- The three-node run (1a), once the trial's three builds (two of them other
-  projects') are done. Queue it with build/prof/window-queue.sh, given a
-  start time and an output name: it asks for any three build servers whole,
-  one after another, and holds none idle for more than 30 minutes while the
-  third clears (the coordinating session's rule). Its results go to the
-  coordinating session.
+- The three-node run (1a): the "before" figures for the merged write path, so
+  it is wanted before that path changes speed. Queue it with
+  build/prof/window-queue.sh, given a start time and an output name, **only
+  when no other wait of Mimir's is in line**: a session has one place, and the
+  script cancels it when it exits. It asks for three build servers whole, one
+  after another, and holds none idle for more than 30 minutes while the third
+  clears (the coordinating session's rule). node-a is down, so it needs all
+  three others. Its results go to the coordinating session.
 - Expiry's design (1c) is accepted by the coordinating session with two mends,
   both written in: how a restarted node's old incarnation stops counting, and
-  that its new stamps stay above the old ones. A node with a
-  wrong clock passes commands on (Decisions). Dannan's background mark is on
-  its 0.17.0 list (the design's 6 (g)); nothing waits for it.
-- Then the maintainer's approval of the write path, asked once, through the
-  question tool, with three questions: the large-durable-key limit; what caps
-  the records of ended keys while a replica is away (recommended: no cap by
-  default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
-  The coordinating session may want the last one asked sooner.
-- **After the trial: MIGRATE over TLS, and `listen.port` 0** (both in 0.3.0,
+  that its new stamps stay above the old ones. Its part on a wrong clock is
+  overtaken by "never refuse; hold what arrives out of bounds". Dannan's
+  background mark is on its 0.17.0 list (the design's 6 (g)); nothing waits
+  for it.
+- Three questions for the maintainer, through the coordinating session, not
+  sent yet and not blocking the first slice: the large-durable-key limit; what
+  caps the records of ended keys while a replica is away (recommended: no cap
+  by default); whether maxmemory and eviction are in 0.3.0 (recommended: yes).
+- **After the cluster model's work: MIGRATE over TLS, and `listen.port` 0** (both in 0.3.0,
   gaps under capability parity; accepted, see Decisions). The plan is
   build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
   MIGRATE uses TLS, whether it checks the target's name, and what it does with
