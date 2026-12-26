@@ -140,9 +140,15 @@ answered 2026-12-26: no objection. What they mean here:
   `undecided()` says it already.
 - Administrators as cluster data: Mimir signs people in through Dannan's kit
   and has asked to keep them in Dagda, `admin.users` staying as the seed;
-  0.3.0 does not wait for it. Dagda builds the adapter after its step 6. Until
-  the maintainer answers whether a removal stays final against a later edit
-  made on a cut-off side: one record for each administrator, under a random id.
+  0.3.0 does not wait for it. Dagda builds the adapter after its step 6.
+  Ruled (the maintainer, 2026-12-26, through the coordinating session):
+  removing an administrator is final. Each is one record under a random id; a
+  removal marker beats any later edit of that id, and Dagda keeps the marker
+  for good; adding the person again makes a new id; other edits stay later
+  write wins. What follows for Mimir, to settle when it is built: the seed
+  must be read once, at the founding, and never again at a restart, or a
+  removed administrator still named in `admin.users` would come back under a
+  new id.
 - After set_reformed with a loss, a count read before it is void as a condition.
 
 **Waiting on others for it**
