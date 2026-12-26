@@ -39,8 +39,11 @@ In order:
    users and function libraries under random identities; for each command,
    merged, decided, or refused while cut off, and by which reason. What
    happens to data that comes back is build/designs/merge.md (untracked),
-   draft 3, cut to the rulings on 2026-12-26. Its section 4 goes on a scratch
-   model before code. One question in it for the coordinating session: a plain
+   draft 3, cut to the rulings on 2026-12-26. Its section 4 went on a scratch
+   model that day (build/designs/merge-model.py, one key, small bound): the
+   rules as written broke, five mends were each needed, and with all five none
+   broke. Asked upstream: a returned decided value must carry its ballot, or
+   two undecided copies at one version cannot be told apart. One question in it for the coordinating session: a plain
    key written only on a lost side is set aside, not served.
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
