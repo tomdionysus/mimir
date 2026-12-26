@@ -21,9 +21,16 @@ port's adapter and a plain string key's merge (all in COMPLETED). The whole
 suite has not run on the port and the merge together: it runs with the next
 slice's gate, 605 expected to pass. Work goes on in build/wt-cluster;
 feature/cluster-port and feature/merged-writes are merged into it.
-A session has one place in line. Next in it: the three-node profile (1a
-below). Being written meanwhile: the new reasons in Agreements::Refused, and
-503 by name on admin routes (item 3); then founding (item 4).
+A session has one place in line. In it since 2026-12-26: the three-node
+profile (1a below; build/prof/window-queue.sh, output name 2026-12-26-prof3).
+**Written, uncommitted in build/wt-cluster, never compiled:** two refusals a
+client should try again for, `no_entry` and `directory_recovering`
+(Agreements::Refused, database.cpp, command_agreement_test.cpp), and
+mimir/cluster/cluster_reason.h, which gives each reason of Dannan's contract
+its place, with cluster_reason_test.cpp in mimir_contract_tests. Its gate, still
+to be scripted from build/native/branch-job.sh: format; red with the two
+answered CLUSTERDOWN; green; the contract tests (16 expected) without the
+stand-in constant, which is out of the scripts; the whole suite once.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -58,10 +65,8 @@ In order:
    mimir_contract_tests, built only when MIMIR_CONTRACT_INCLUDES says where the
    new headers are, as Mimir itself does not compile against contract 2 before
    the repin. mimir-node does not link it yet. Left:
-   - Dagda's distributed_store.h uses dagda_owners_first, which contract 2 has
-     removed; Dagda says when its mend is in feature/cluster-contract. Until
-     then the scratch build defines the constant (gap.h in
-     build/native/branch-job.sh and adapter-job.sh);
+   - it has not been built since Dagda mended its contract branch (1f0584be5)
+     and Dannan's moved to df3d6768: the next gate does that;
    - a set this node is not in answers not level, so once shards sit on some
      nodes only, such a shard must not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
@@ -72,10 +77,10 @@ In order:
    (`no_entry`), a plain GET would answer nil, a false "not found". Every
    command on data now answers TRYAGAIN naming it, reads included: written in
    the port's database.cpp, its fake and three tests (580f02d), and in the
-   adapter (item 2). Left: the same on admin
-   routes: 503 by name. Agreements::Refused lacks `no_entry` and 4g's other new
-   reasons too.
-4. Founding: the explicit act, and the start flag for a memory-only node.
+   adapter (item 2). Left: the same on admin routes, 503 by name, once
+   feature/admin-api is merged in (the routes are not on this branch).
+4. Founding: the explicit act, and the start flag for a memory-only node. Both
+   need Dannan's found act, which is declared and not built (its step 2).
 5. **The merged write path** (allowed 2026-12-26, Decisions), on
    feature/merged-writes (build/wt-merged, cut from feature/cluster-model at
    893e67b). Its first slice landed there
@@ -135,12 +140,15 @@ answered 2026-12-26: no objection. What they mean here:
   for good; adding the person again makes a new id; other edits stay later
   write wins. The seed is written once, at
   the founding, never again at a restart (4g entry 124, Mimir's proposal).
-  Mimir's conditions on it (written 2026-12-26; sends to the
-  coordinating session keep failing, so not delivered yet; the text is
-  build/answers-4g-120-125.txt): a second run after a cut-short one
-  never beats an edit; ids come from the founding's id and the sign-in name,
-  not the place in the file; that the seeding finished is recorded durably;
-  founded_over never seeds. Redis ACL users keep a space of their own.
+  Mimir's conditions are in the text as entry 128: a run writes only ids with
+  neither record nor marker; an id comes from the founding's id and the sign-in
+  name; a "seeded" mark is kept for good; a founding over old stores seeds
+  nothing where they had an administrators' space. Dagda (2026-12-26): a
+  space's options are fixed at its founding, so ours is founded with
+  tombstone_wins, TombstonePolicy::never and ConcurrentRule::later_write_wins
+  (the default is keep_both); a seeded record is put expecting the key absent;
+  an expiring entry is never removed, as that leaves a marker for good. Redis
+  ACL users keep a space of their own.
 - **Hold (Dannan, 2026-12-26):** nothing that changes several keys or several
   sets is built on the new model: 4.7 did not pass as worded, and one break
   brings a removed value back. MULTI, MSET and scripts wait for its end.
@@ -148,12 +156,17 @@ answered 2026-12-26: no objection. What they mean here:
   locks are decided keys with their own expiry, which may be longer than any
   engine lease term, so the field is a hint and set_reformed's reported loss
   is the fact.
+- 126 and 127 answered 2026-12-26 with no objection (128 and 129 read too).
+  Two readings sent, to be corrected if wrong: a register's value kept aside is
+  never served; and a set opened with no store is told at that opening, by
+  set_reformed with its loss unknown, as WATCHes and count conditions are
+  voided by it.
 - After set_reformed with a loss, a count read before it is void as a condition.
 
 **Waiting on others for it**
 - Landed 2026-12-26, declarations only: Dannan's second contract
-  (feature/contract-2, now 0f5528ce, dannan/cluster/) and Dagda's
-  version 10 (feature/cluster-contract, now 2bd42dd22, dagda/context_v10.h).
+  (feature/contract-2, now df3d6768, dannan/cluster/) and Dagda's
+  version 10 (feature/cluster-contract, now 1f0584be5, dagda/context_v10.h).
   Mimir's port is to be checked against both. Mimir's points on them are
   answered (Decisions, "the contracts' answers"). Not in them yet: the
   decided spaces' store port, the keep-both kind and placement name at open,
