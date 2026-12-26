@@ -50,8 +50,11 @@ In order:
    draft 3, cut to the rulings on 2026-12-26. Its section 4 went on a scratch
    model that day (build/designs/merge-model.py, one key, small bound): the
    rules as written broke, five mends were each needed, and with all five none
-   broke. Strings, counters and sets are written as code (Resume here). Asked upstream: a returned decided value must carry its ballot, or
-   two undecided copies at one version cannot be told apart. One question in it for the coordinating session: a plain
+   broke. Strings, counters and sets are written as code (Resume here). The ballot
+   asked for is 4g entry 134: copies are ordered by formation, then ballot; Dagda
+   serves it in header revision 4 with its step 9. Asked on top, unanswered:
+   whether the value as founded carries its place too, and how copies from two
+   old foundings compare. One question in it for the coordinating session: a plain
    key written only on a lost side is set aside, not served.
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
@@ -176,6 +179,23 @@ answered 2026-12-26: no objection. What they mean here:
 - 128-131 answered 2026-12-26 with no objection. RENAME cannot use 131's form
   of two changes (a client would see both keys or neither), so it waits with
   the several-keys rule, as MULTI does.
+- Break-glass (the maintainer, 2026-12-26, through the coordinating session):
+  "Removal stops it". A node's settings never let in an administrator, token or
+  credential that its copy of the cluster data shows as removed; an operator who
+  needs break-glass puts a new one in the file. A node cut off honours its own
+  setting until the removal reaches it (4g entry 133). For Mimir: `admin.users`
+  and the configured admin tokens are checked against the removals at each sign-in
+  and call, once administrators are kept in Dagda. Owed with that work.
+- 4g entry 132 (Dannan, 2026-12-26): administrators held in any form stop the
+  seed, the host saying so, and are carried over once by the node that ran the
+  founding act.
+- Dagda (2026-12-26): always name a register space's concurrent rule. A space
+  founded by a release up to 0.8.6 is opened as later_write_wins; one founded on
+  defaults by an unreleased 0.9.0-line build is keep_both and must be founded
+  again. A put on a key this node holds as removed refuses the whole commit
+  ("conflict" set and the found value a tombstone); a removal not yet received
+  lets the put be saved here and lose at the merge, so the admin page says
+  "saved here" and watches the space for the loss.
 - Data that comes back (Mimir's own, 2026-12-26, from the scratch model): a key
   ends as if only the newest copy had come, whatever the order of return, and
   nothing a client was told since the founding is undone. For a set this is
