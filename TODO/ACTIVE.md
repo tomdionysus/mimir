@@ -37,21 +37,25 @@ In order:
    key written only on a lost side is set aside, not served.
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
-   present Agreements class is its first adapter. Started on
-   feature/cluster-port (build/wt-port, cut at 4ff579e; bring the named
-   refusals in once committed; nothing written there yet). Deciding and strict
-   reads stay on command::Agreements. The new part is what this node is and
-   what befell a shard, mimir/command/standing.h, handed in by
-   DatabaseSettings with a fake in mimir/test/fixtures; none given means a
-   founded node in good standing, so no present test changes. First slice, red
-   first:
-   - not founded: every command naming keys, or reading the whole view, is
-     refused CLUSTERDOWN; PING, HELLO, AUTH and INFO still answer. Checked
-     beside cluster_refusal_locked in Database's execute;
-   - a plain read this node answers while its shard is not caught up is
-     answered unchanged and counted, as INFO's mimir_reads_behind;
-   - set_reformed for a shard fails the EXEC of every WATCH on its keys
-     (Session::watch_touched, by cluster::shard_of), and no other shard's.
+   present Agreements class is its first adapter. First
+   slice written on feature/cluster-port (build/wt-port, cut at 4ff579e,
+   uncommitted, not compiled): mimir/command/standing.h, its fake
+   mimir/test/fixtures/set_standing.h and mimir/test/command_standing_test.cpp
+   (13 tests). Deciding and strict reads stay on command::Agreements. No
+   standing given means a founded node in good standing, so mimir-node behaves
+   as before until an adapter is wired in:
+   - not founded: every command that needs data or cluster state is refused
+     CLUSTERDOWN, before it is queued; PING, HELLO, AUTH and INFO answer;
+   - a plain read of a shard this node is behind on is answered and counted,
+     as INFO's mimir_reads_behind;
+   - a shard's set formed again breaks the WATCHes on its keys and no others.
+   Its gate, after the two before it in line (one place per session):
+   build/native/port-run.sh in the background. Red without the port's use;
+   red on a copy that refuses, counts and breaks too much (the guards); then
+   green and the suite once. Copy build/native/port-formatted/ over the
+   branch, commit with that evidence, push both remotes. Bring the named
+   refusals in once committed. Still to do on the port: joining, stores_lost,
+   blocked pops registering again after set_reformed, the adapter.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
@@ -1818,6 +1822,11 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-26, a watch is broken by a count, not by a mark.** Each shard has a
+  count of how often its replica set was formed again; WATCH records it before
+  it asks its majority, and EXEC compares it, inside its agreement as well.
+  Marking the sessions then watching would miss a WATCH still being read and an
+  EXEC already proposed, whose session is a copy.
 - **2026-12-26, the maintainer, on releases and the cluster model** (through
   the coordinating session): the draft 4f line replaces Dannan 0.16.0 and
   Dagda 0.9.0 as releases. A cut-off member refuses by name in a fixed domain
