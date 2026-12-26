@@ -17,11 +17,12 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 **In hand: conforming to the cluster model**, on feature/cluster-model
 (build/wt-cluster), cut from feature/durable-store at 4ff579e.
 Its tip is 893e67b, pushed: a refused decision is answered by its named reason
-(COMPLETED). feature/merged-writes and feature/cluster-port are moved up to it.
+(COMPLETED). feature/cluster-port (build/wt-port) is one commit on from it,
+580f02d, pushed: a node's standing is asked before it answers (COMPLETED).
+feature/merged-writes (build/wt-merged) is at 893e67b, its work uncommitted.
 A session has one place in line, so the gates go one after another, each in
-the background: port-run.sh (running, two cores), merged-run.sh, the
-adapter into the branch (build/native/, untracked), then the three-node
-profile.
+the background: merged-run.sh (running, two cores), the adapter in the
+branch (build/native/, untracked), then the three-node profile.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -69,8 +70,7 @@ In order:
    its feature/cluster-base, not pushed yet, and will say when it is in
    feature/cluster-contract. Until then adapter-job.sh defines the constant
    for the scratch build only (gap.h). The adapter goes into the
-   branch once port-run.sh has passed, built only where both projects' new
-   headers are. Open: a set this node is not in
+   branch next, built only where both projects' new headers are. Open: a set this node is not in
    answers not level, so once shards sit on some nodes only, such a shard must
    not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,

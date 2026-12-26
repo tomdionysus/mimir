@@ -2,6 +2,22 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-26: a node's standing is asked before it answers (feature/cluster-port 580f02d)
+
+The cluster port's first slice. A database takes a Standing (founded, stores
+lost, its data arrived, shards behind, a shard formed again). Not founded and
+stores lost refuse by name; data not yet here answers TRYAGAIN, never a false
+"not found"; a read of a shard behind is answered and counted
+(`mimir_reads_behind`); a shard formed again breaks its watches and has the
+oldest pop of each key ask again. No node is given a Standing yet: only the
+tests use it.
+
+Gate (node-b, 2 cores, Dannan 0.16.0's candidate): red with the standing not
+asked, 20 of 25; red on a database that refuses, counts and breaks too much,
+10 of 25, the other 5 among them; green 25 of 25; the whole suite once, 584
+passed, 0 failed, 35 skipped, 14 disabled. Not run: sanitizers, client tests,
+the differential gate.
+
 ## 2026-12-26: a refused decision is answered by its named reason (feature/cluster-model 893e67b)
 
 The agreement can say why it refused (Agreements::Refused). A state that ends by
