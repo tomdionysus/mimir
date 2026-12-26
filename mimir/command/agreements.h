@@ -38,6 +38,20 @@ class Agreements {
   };
   using Change = std::function<Changed(const cluster::Record& current)>;
 
+  // Why the cluster would not decide, as its contract names it: a client's
+  // answer is chosen by this, never by reading `why`. `unnamed`: the layer
+  // below gave only words.
+  enum class Refused {
+    unnamed,
+    not_founded,     // no cluster has been founded here
+    joining,         // this node is not a member yet
+    arriving,        // this node is taking up its copy of the key's shard
+    no_majority,     // too few of the shard's copies are in reach
+    not_caught_up,   // no copy in reach may answer for a majority yet
+    stores_lost,     // the shard's copies are gone until an operator acts
+    change_pending,  // the key is part of a change not yet settled
+  };
+
   struct Outcome {
     bool committed = false;
     // Not committed, but an accept may have been taken: whether it took
@@ -48,7 +62,8 @@ class Agreements {
     std::string result;
     // Committed: the commit's version, bytes ordered as the key's commits are.
     std::string version;
-    // Not committed: why.
+    // Not committed: why, by name and in words.
+    Refused refused = Refused::unnamed;
     std::string why;
   };
 
@@ -80,6 +95,7 @@ class Agreements {
     std::vector<cluster::Record> records;
     std::vector<std::string> versions;
     std::string result;
+    Refused refused = Refused::unnamed;
     std::string why;
   };
   virtual void change_keys(std::vector<Name> names, ChangeKeys change, std::function<void(KeysOutcome)> done) = 0;

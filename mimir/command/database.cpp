@@ -346,6 +346,26 @@ std::string one_line(std::string text) {
   return text;
 }
 
+// The error reply to what the cluster refused: TRYAGAIN where the reason passes
+// by itself, CLUSTERDOWN where it needs peers or an operator, or has no name.
+std::string refusal(Agreements::Refused refused, const std::string& why) {
+  std::string_view word = "CLUSTERDOWN";
+  switch (refused) {
+    case Agreements::Refused::joining:
+    case Agreements::Refused::arriving:
+    case Agreements::Refused::not_caught_up:
+    case Agreements::Refused::change_pending:
+      word = "TRYAGAIN";
+      break;
+    case Agreements::Refused::unnamed:
+    case Agreements::Refused::not_founded:
+    case Agreements::Refused::no_majority:
+    case Agreements::Refused::stores_lost:
+      break;
+  }
+  return "-" + std::string(word) + " " + one_line(why) + "\r\n";
+}
+
 // One command's run, recorded for LATENCY HISTOGRAM as it ends, under the
 // database's lock (declared after the lock is taken, so it ends first).
 struct LatencyRun {
@@ -1614,9 +1634,10 @@ bool Database::in_time(const Proposal& proposal) const {
          _time.now() - proposal.begun <= std::chrono::milliseconds(proposal_window_ms);
 }
 
-std::string Database::undecided(const Proposal& proposal, const std::string& why) {
-  const std::string_view reason = proposal.unsure ? outcome_unknown : why.empty() ? std::string_view("the write could not be agreed") : std::string_view(why);
-  return "-CLUSTERDOWN " + one_line(std::string(reason)) + "\r\n";
+std::string Database::undecided(const Proposal& proposal, Agreements::Refused refused, const std::string& why) {
+  // Never a word that asks for the write again: it may have been applied.
+  if (proposal.unsure) return "-CLUSTERDOWN " + std::string(outcome_unknown) + "\r\n";
+  return refusal(refused, why.empty() ? "the write could not be agreed" : why);
 }
 
 std::optional<std::string> Database::settled(Proposal& proposal, std::span<const cluster::Record> bases) const {
@@ -1753,6 +1774,7 @@ void Database::decided_batch(const std::shared_ptr<Batch>& batch, Agreements::Ou
     Agreements::Outcome each;
     each.committed = outcome.committed;
     each.version = outcome.version;
+    each.refused = outcome.refused;
     each.why = outcome.why;
     // Told above: not proposed again alone.
     each.unknown = false;
@@ -1969,7 +1991,7 @@ void Database::decided(const std::shared_ptr<Proposal>& proposal, Agreements::Ou
     } else if (outcome.committed) {
       bytes = "-ERR the write committed, but its reply cannot be read\r\n";
     } else {
-      bytes = undecided(*proposal, outcome.why);
+      bytes = undecided(*proposal, outcome.refused, outcome.why);
     }
     const bool waits_on = result && result->blocked && found != _waiters.end() && found->second.blocked && !found->second.timed_out;
     if (!wake && _waiters.count(proposal->wait) && !waits_on) {
@@ -2291,7 +2313,7 @@ void Database::decided_keys(const std::shared_ptr<Proposal>& proposal, Agreement
     } else if (outcome.committed) {
       bytes = "-ERR the write committed, but its reply cannot be read\r\n";
     } else {
-      bytes = undecided(*proposal, outcome.why);
+      bytes = undecided(*proposal, outcome.refused, outcome.why);
     }
     if (!wake && _waiters.count(proposal->wait) && !(result && result->blocked && waiting)) {
       wake = std::move(_waiters.at(proposal->wait).wake);
@@ -2551,7 +2573,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
         if (outcome.committed)
           gathered->read.emplace_back(key, std::move(outcome));
         else if (gathered->failure.empty())
-          gathered->failure = outcome.why.empty() ? "the key could not be read from a majority" : outcome.why;
+          gathered->failure = refusal(outcome.refused, outcome.why.empty() ? "the key could not be read from a majority" : outcome.why);
         if (--gathered->left > 0) return;
       }
       Woken woken;
@@ -2566,7 +2588,7 @@ void Database::read_strictly(uint64_t wait, size_t db, std::vector<Agreements::N
         const Spec* spec = find_spec(args[0]);
         const bool exec = spec->name == "exec";
         if (!gathered->failure.empty()) {
-          bytes = "-CLUSTERDOWN " + one_line(gathered->failure) + "\r\n";
+          bytes = gathered->failure;
           if (exec) {
             // The transaction ends unanswered, as one refused while catching up.
             session.in_multi = false;
@@ -2675,7 +2697,7 @@ void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string>
         if (outcome.committed)
           gathered->serials[scoped(db, key)] = outcome.record.serial;
         else if (gathered->failure.empty())
-          gathered->failure = outcome.why.empty() ? "the watched key could not be read" : outcome.why;
+          gathered->failure = refusal(outcome.refused, outcome.why.empty() ? "the watched key could not be read" : outcome.why);
         if (--gathered->left > 0) return;
       }
       Wake wake;
@@ -2690,7 +2712,7 @@ void Database::watch_strictly(uint64_t wait, size_t db, std::vector<std::string>
           for (const auto& [named, serial] : gathered->serials) session.watched_serials[named] = serial;
           bytes = "+OK\r\n";
         } else {
-          bytes = "-CLUSTERDOWN " + one_line(gathered->failure) + "\r\n";
+          bytes = gathered->failure;
         }
         wake = std::move(found->second.wake);
         forget_waiter(wait);

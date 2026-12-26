@@ -52,6 +52,7 @@ class Registers final : public Agreements {
       } else if (refuse_next > 0) {
         --refuse_next;
         held = {};
+        outcome.refused = refuse_as;
         outcome.why = "no majority of the key's replicas answered";
       } else {
         outcome.committed = true;
@@ -95,6 +96,7 @@ class Registers final : public Agreements {
       Outcome outcome;
       if (refuse_reads > 0) {
         --refuse_reads;
+        outcome.refused = refuse_as;
         outcome.why = "no majority of the key's replicas answered";
         return done(outcome);
       }
@@ -129,6 +131,8 @@ class Registers final : public Agreements {
   std::map<std::pair<size_t, std::string>, cluster::Record> records;
   int lose_next = 0;
   int refuse_next = 0;
+  // The name a refusal is given, of a write or of a strict read.
+  Refused refuse_as = Refused::unnamed;
   int proposals = 0;
   int system_proposals = 0;
 
@@ -233,6 +237,54 @@ TEST(CommandAgreement, AWriteTheClusterCannotDecideIsRefused) {
   bed.registers->refuse_next = 1;
   EXPECT_EQ(bed.run({"SET", "k", "v"}), "-CLUSTERDOWN no majority of the key's replicas answered\r\n");
   EXPECT_EQ(bed.run({"GET", "k"}), "$-1\r\n");
+}
+
+// The cluster contract's reasons (Dannan's cluster design, section 5): one that
+// passes by itself tells the client to try again, one that needs peers or an
+// operator says the cluster is down. The first word is what programs read.
+struct NamedRefusal {
+  Agreements::Refused refused;
+  std::string first_word;
+};
+const std::vector<NamedRefusal> named_refusals = {
+    {Agreements::Refused::not_founded, "-CLUSTERDOWN "}, {Agreements::Refused::joining, "-TRYAGAIN "},
+    {Agreements::Refused::arriving, "-TRYAGAIN "},       {Agreements::Refused::no_majority, "-CLUSTERDOWN "},
+    {Agreements::Refused::not_caught_up, "-TRYAGAIN "},  {Agreements::Refused::stores_lost, "-CLUSTERDOWN "},
+    {Agreements::Refused::change_pending, "-TRYAGAIN "}, {Agreements::Refused::unnamed, "-CLUSTERDOWN "},
+};
+
+TEST(CommandAgreement, ARefusedWriteIsAnsweredByItsNamedReason) {
+  for (const auto& [refused, first_word] : named_refusals) {
+    AgreementBed bed;
+    bed.registers->refuse_as = refused;
+    bed.registers->refuse_next = 1;
+    EXPECT_EQ(bed.run({"SET", "k", "v"}), first_word + "no majority of the key's replicas answered\r\n") << static_cast<int>(refused);
+    // Refused is said at once, and nothing was written.
+    EXPECT_EQ(bed.registers->proposals, 1);
+    EXPECT_EQ(bed.run({"GET", "k"}), "$-1\r\n");
+  }
+}
+
+TEST(CommandAgreement, ARefusedStrictReadIsAnsweredByItsNamedReason) {
+  for (const auto& [refused, first_word] : named_refusals) {
+    AgreementBed bed;
+    EXPECT_EQ(bed.run({"CLIENT", "STRICT", "ON"}), "+OK\r\n");
+    bed.registers->refuse_as = refused;
+    bed.registers->refuse_reads = 1;
+    EXPECT_EQ(bed.run({"GET", "k"}), first_word + "no majority of the key's replicas answered\r\n") << static_cast<int>(refused);
+    bed.registers->refuse_reads = 1;
+    EXPECT_EQ(bed.run({"WATCH", "k"}), first_word + "no majority of the key's replicas answered\r\n") << static_cast<int>(refused);
+  }
+}
+
+// A write that may have been applied is never answered with a word that asks
+// the client to send it again, whatever a later try was refused for.
+TEST(CommandAgreement, AnUnknownOutcomeIsNeverAnsweredTryAgain) {
+  AgreementBed bed;
+  bed.registers->refuse_as = Agreements::Refused::arriving;
+  bed.registers->lose_next = 1;
+  bed.registers->refuse_next = 1;
+  EXPECT_EQ(bed.run({"INCR", "n"}), "-CLUSTERDOWN whether this write was applied is not known\r\n");
 }
 
 // A change of several keys the cluster cannot decide is refused with its

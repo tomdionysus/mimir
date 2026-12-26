@@ -564,8 +564,8 @@ class Database {
   // outcome is unknown); none when it is to be applied. One try at a time.
   std::optional<std::string> settled(Proposal& proposal, std::span<const cluster::Record> bases) const;
   // The error reply to a write not committed: unknown if a try of it may have
-  // been applied, else `why`.
-  static std::string undecided(const Proposal& proposal, const std::string& why);
+  // been applied, else why, its first word chosen by the reason's name.
+  static std::string undecided(const Proposal& proposal, Agreements::Refused refused, const std::string& why);
   // Proposes it, and answers its connection once it is decided. Refused before
   // anything is sent while this node's clock is out of bounds.
   void propose(std::shared_ptr<Proposal> proposal) DANNAN_EXCLUDES(_mutex);
