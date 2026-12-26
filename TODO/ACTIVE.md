@@ -84,7 +84,8 @@ In order:
 - The coordinating session, asked 2026-12-26: a read of what every member of a
   merged space's set holds, one position a space or shard, since a removal
   record kept for Dagda's 30-day window is too long for rate-limit keys (SET
-  with EX, then INCR); and which Dannan and Dagda releases 0.3.0 now pins.
+  with EX, then INCR). It is asking Dagda for that, or for a statement that
+  the dropped frontier moves as soon as every member holds a removal.
 - Dannan: the found act, joining, states and events (its steps 2 and 7);
   counting and placement (1 and 4); found again and the hand-over (9); the
   several-keys rule, after its model.
@@ -354,8 +355,7 @@ The work, in order:
    answers the node's start time, as the README says.
 3. The repin, once. It was to be at Dannan 0.16.0's tag; the cluster model's
    line now replaces Dannan 0.16.0 and Dagda 0.9.0 as releases (2026-12-26,
-   Decisions), so it is held for that line's tags until the coordinating
-   session names the pair. Wherever this file says "the 0.16.0 repin", read
+   Decisions), so it is at that line's first tags of both. Wherever this file says "the 0.16.0 repin", read
    that. Until then Mimir builds ahead on Dannan's develop.
    Dagda's second shared pair for building ahead is on the build servers at
    /root/dagda-0160b (Dannan 23b3ca39, Dagda 48b105b7c; BUILD-STAMP in
@@ -1809,6 +1809,10 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   Dagda 0.9.0 as releases. A cut-off member refuses by name in a fixed domain
   declared while it was away. Undoing a found-over sets aside the writes made
   since the act, recoverable, until the separate move to layout v20.
+- **2026-12-26, the coordinating session, following that: 0.3.0 pins the first
+  tags of the 4f line** (Dannan's contract 2, Dagda's context v10), not Dannan
+  0.16.0 or Dagda 0.10.0. The repin waits for them. Large values still come
+  with Dagda's large-object work, now on that line.
 - **2026-12-26, the contracts' answers** (Dannan and Dagda, through the
   coordinating session; mechanism, not rulings):
   - a named subscription resumes after its place; an unnamed one starts from
