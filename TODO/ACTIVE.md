@@ -61,7 +61,12 @@ In order:
    first run (2026-12-26, node-d, contract 2 at 0f5528ce): green 13 of 13; red
    on a naive copy 12 of 13. WhatHappensAsItStartsIsNotMissed passed there by
    accident, as that copy reads every shard as behind, so it is not yet seen
-   red. The second run (adapter-run.sh, one core) is written and not run, 15
+   red. The second run's first try stopped at the compile: Dagda's
+   context_v10.h (2bd42dd22) uses dagda_owners_first, which Dannan's
+   contract 2 (0f5528ce) has removed. Dagda is told; adapter-job.sh defines
+   it for the scratch build only (gap.h), to come out once Dagda's branch
+   names its owner by name, and before the adapter is built in our tree.
+   The second run (adapter-run.sh, one core) is in line again, 15
    tests: arrived() is answered from Dagda's catalogue (version 10, watched
    first, then look_fixed; any state but no_entry is an arrival), with a fake
    Catalogue; and a second red copy, adapter-order/, which reads before it
