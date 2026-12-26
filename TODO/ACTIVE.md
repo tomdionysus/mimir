@@ -78,6 +78,13 @@ In order:
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
+   Found 2026-12-26 on the coordinating session's question, a hole in the
+   port: on a founded node that Mimir's fixed domain has not reached
+   (`no_entry`), a plain GET would answer nil, a false "not found". The port
+   needs that state (Standing, told by the domain's arrival event), and every
+   command on data then answers TRYAGAIN naming it, reads included. Red tests
+   first, after port-run.sh has staged. Agreements::Refused lacks `no_entry`
+   and 4g's other new reasons too.
 4. Founding: the explicit act, and the start flag for a memory-only node.
 5. **The merged write path** (allowed 2026-12-26, Decisions), on
    feature/merged-writes (build/wt-merged, cut from feature/cluster-model at
@@ -120,9 +127,23 @@ In order:
    Open: APPEND, SETRANGE and SETBIT read before they write. As a whole-value
    SET KEEPTTL two concurrent ones keep one; to be classed before they move.
 
+**Draft 4g, fifth and sixth passes** (entries 89-114, sha256 bfea9e73),
+answered 2026-12-26: no objection. What they mean here:
+- 92, "nothing held" is one kind: a key absent at WATCH, then written and
+  removed before EXEC, passes the decided condition, where Valkey aborts.
+  Ours to close (the watch's own counts see it only once the change is here;
+  otherwise a value that says removed) before MULTI is built on 4.7.
+- 110: a restart with its stores whole keeps its incarnation (4.8); a
+  memory-only node takes a new one at every start, so its seats start empty.
+- 112: a change sent and not answered is not known, never cancelled: as
+  `undecided()` says it already.
+- Administrators as cluster data: Mimir signs people in through Dannan's kit
+  and has asked to keep them in Dagda, `admin.users` staying as the seed;
+  0.3.0 does not wait for it.
+
 **Waiting on others for it**
 - Landed 2026-12-26, declarations only: Dannan's second contract
-  (feature/contract-2, now e34cf0bb, dannan/cluster/) and Dagda's
+  (feature/contract-2, now 0f5528ce, dannan/cluster/) and Dagda's
   version 10 (feature/cluster-contract, now 2bd42dd22, dagda/context_v10.h).
   Mimir's port is to be checked against both. Mimir's points on them are
   answered (Decisions, "the contracts' answers"). Not in them yet: the
