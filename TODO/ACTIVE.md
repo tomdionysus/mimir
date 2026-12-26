@@ -107,6 +107,16 @@ In order:
    in every order of arrival, and when folded or not; then a bounded encoding
    with a fuzz target. Then the keyspace thread and the batched send (that
    document's section 7).
+   Read against Dagda's register and version 10 (2bd42dd22), 2026-12-26; the
+   state fits unchanged, on three rules for the code that stores it:
+   - its register carries no expiry of its own (Dagda drops an expired one at
+     its next edit, and an EXPIRE still to come may extend the key): the expiry
+     stays in the state;
+   - it folds no further than the space's dropped frontier, so what a returning
+     member brings above that merges as any write does;
+   - Mimir never keeps a brought key with `below_frontier_too`: the merge would
+     drop those writes without a word. They are set aside for the operator.
+   A hand-over read shows every held value, in the held register's siblings.
    Open: APPEND, SETRANGE and SETBIT read before they write. As a whole-value
    SET KEEPTTL two concurrent ones keep one; to be classed before they move.
 
