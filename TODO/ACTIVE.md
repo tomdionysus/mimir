@@ -15,7 +15,16 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 (c015d5f; COMPLETED), whose tip is 4ff579e.
 
 **In hand: conforming to the cluster model**, on feature/cluster-model
-(build/wt-cluster), cut from feature/durable-store at 4ff579e. No code yet.
+(build/wt-cluster), cut from feature/durable-store at 4ff579e.
+Now: a refusal by the cluster carries a named reason (Agreements::Refused),
+and the reply's first word is chosen by it: TRYAGAIN where it passes by
+itself, CLUSTERDOWN otherwise, and never TRYAGAIN for an outcome not known.
+Written with three tests, uncommitted, not compiled yet. Queued:
+build/native/named-run.sh (untracked) waits for two cores, runs the tests red
+on the code before, one on a hand-broken copy, then green and the suite once
+(its log is N-named.log beside it). The formatted files come back in
+build/native/named-formatted: copy them over the tree, then commit with the
+red evidence. No client sees a change until Dannan's contract names reasons.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
