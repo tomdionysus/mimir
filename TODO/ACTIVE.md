@@ -1,6 +1,6 @@
 # Mimir - Active Work
 
-Last updated: 2026-12-25. `COMPLETED.md` is the record, with gate counts. The
+Last updated: 2026-12-26. `COMPLETED.md` is the record, with gate counts. The
 design is `TODO/2026-11-15-mimir-design.md`: the maintainer's rulings (1 to
 45), the two classes of command, agreement in Dannan, durability, and the
 order of the stages. The audits of 2026-12-07 (crypto, IoC, linking, and the
@@ -8,14 +8,47 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
-State at 2026-12-25. 6b and 6c, with its docs, are done on
-feature/durable-store (c015d5f; COMPLETED): the node keeps its votes in
-Dagda's DurableStore, and whole-cluster restarts are proven on real
-processes. The trial's third build is queued, and the three-node run waits
-for it.
+State at 2026-12-26. All development stopped on 2026-12-25 by the
+maintainer's order and resumed on 2026-12-26 (Decisions). The first work now
+is conforming to the new cluster model, draft 4f of Dannan's design; all else
+in this file waits behind it. 6b and 6c are done on feature/durable-store
+(c015d5f; COMPLETED), whose tip is 4ff579e.
 
-**What happens next, in order**
-- **In hand, first: the admin console's trial** (asked for by the
+**In hand: conforming to the cluster model**, on feature/cluster-model, to be
+cut from feature/durable-store. No code yet. In order:
+1. Map Mimir onto 4f, as a design document: one fixed domain; each shard a
+   decided set and a keep-both merged space under one shared placement name;
+   users and function libraries under random identities; for each command,
+   merged, decided, or refused while cut off, and by which reason. The start
+   is build/designs/merge.md (untracked), whose body still describes merging
+   two clusters and is to be cut to the rulings.
+2. A port for what Mimir asks of the cluster (founding, node states, a decided
+   change, a strict read, a merged write, events, reasons), with a fake. The
+   present Agreements class is its first adapter.
+3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
+   no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
+   set_reformed, and local reads marked behind.
+4. Founding: the explicit act, and the start flag for a memory-only node.
+
+**Waiting on others for it**
+- The maintainer, asked through the coordinating session on 2026-12-26: may
+  the merged write path be built now? Their "Wait for reviews" of 2026-12-23
+  still holds until they answer; Mimir recommends yes. Items 1 to 4 do not
+  need it.
+- Dannan: the found act, joining, states and events (its steps 2 and 7);
+  counting and placement (1 and 4); found again and the hand-over (9); the
+  several-keys rule, after its model.
+- Dagda: the store port with formations (Dannan's step 5); the fixed domain;
+  a keep-both space for each shard; removal records with the two floors; the
+  late-data hand-over. Open question: can a key turn decided in one commit
+  over the merged and the decided space? The design's text says one durable
+  write covers one space.
+- The plan (what starts, what is needed, the live move) went to the
+  coordinating session on 2026-12-26.
+
+**What waits behind it, in order**
+- **The admin console's trial** (its third build was stopped with everything
+  else on 2026-12-25, so the finished tree has never compiled; asked for by the
   coordinating session, 2026-12-25; the maintainer chose it and put it right
   after Dannan and Dagda: three build servers, nothing live, nothing tagged).
   Lugh's verifier is wired into feature/admin-api as an optional part,
@@ -32,8 +65,8 @@ for it.
   but that same test: a store's value() now takes the offset and length of the
   piece asked for (the header comparison missed it). Both calls ask for the
   whole value, in both trees; not compiled yet. No test has run.
-  Queued: build/native/trial-run.sh (untracked) waits for two cores on node-a
-  (down since 21:19Z), node-b or node-c, and gives them back however it ends. It compiles
+  To run again when its turn comes: build/native/trial-run.sh (untracked) waits
+  for two cores on node-a, node-b or node-c, and gives them back however it ends. It compiles
   the green tree first (the coordinating session's wish), builds the red tree
   and runs the new tests, then the green one with both suites once,
   with Lugh and without; its output names are red and green under trial on
@@ -1717,6 +1750,41 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-26, the maintainer, on the stop** (through the coordinating
+  session): "Ok, build stop is lifted for everyone - BUT the focus is on
+  building out and integrating with the new Dannan/Dagda structure. All Tir
+  projects must conform to it ASAP." Questions go to the coordinating
+  session, which puts them to the maintainer. It ends the stop of 2026-12-25
+  ("So, STOP all development.").
+- **2026-12-26, the maintainer, on how the cluster model is built** (round 31,
+  through the coordinating session): "Build stable parts, model 4.7
+  (Recommended)". The rule for a change over several keys is not built, by
+  anyone, until an exhaustive model of it passes. MULTI, MSET and scripts rest
+  on it; they keep their present code until then. "Hosts' agreement is
+  enough" stands for the maintainer's own review of the state table.
+- **2026-12-25 and 26, the maintainer, the cluster model's rules** (through
+  the coordinating session; Dannan's TODO/2026-12-25-cluster-model.md is the
+  record of rulings and wins over any copy; its design is draft 4f). What
+  binds Mimir:
+  - a cluster is founded once, by an explicit act on one node; a node with
+    peers configured never founds; a memory-only node may found by a start
+    flag. No genesis list, and "no peers founds alone" goes;
+  - a cut-off node takes plain writes and merges them later. Only what must
+    have one winner or one order needs a majority, and without one it is
+    refused at once by a named reason. Nothing needs every member;
+  - every condition a caller gives is decided (SET NX, XX or GET, SETNX, the
+    EXPIRE family's flags and the rest: the merge design's list). A node's own
+    type check is not a condition;
+  - a cut-off node may take a plain LPUSH, RPUSH or SADD to a list or set that
+    is decided only through pops ("Yes, a plain add is accepted."). Keys last
+    written under a condition or by a script stay strict;
+  - two clusters never merge ("No merging."). A former member returns alone:
+    its merged data merges, its decided values are handed over;
+  - a wrong clock never refuses a write; this replaces the forwarding in
+    write-path-rethink.md 4.4.3a, as rule 6 replaces its wait for every replica.
+  Mimir answered no objection to drafts 4b to 4f. Its cases taken into the
+  text: levelling at an opening, no marking round, the removal record kept
+  until every member holds it, and the ballot floor.
 - **2026-12-25, the maintainer, on key names in the admin's addresses: "Yes,
   encoded"** (the question tool, through the coordinating session). An opened
   key is at keys/<db>/<name>, encoded by the library's path helper. The
