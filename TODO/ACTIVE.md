@@ -178,12 +178,13 @@ In order:
   overtaken by "never refuse; hold what arrives out of bounds". Dannan's
   background mark is on its 0.17.0 list (the design's 6 (g)); nothing waits
   for it.
-- Three questions for the maintainer, sent to the coordinating session on
-  2026-12-26, not blocking the first slice: what caps the records kept while a
-  replica is away, of ended keys and of every EXPIRE on a live key since its
-  last plain SET (recommended: no cap by default, the size shown in Status);
-  whether maxmemory and eviction are in 0.3.0 (recommended: yes); the
-  large-durable-key limit, with figures to follow the profile.
+- One question for the maintainer still to put, through the coordinating
+  session: the large-durable-key limit, with figures to follow the profile.
+- Dagda's final rule for when a removal's marker goes (draft 4g's final text;
+  its step 10). What is under Decisions is being corrected.
+- **To build in 0.3.0, ruled 2026-12-26 (Decisions)**: the marker count and
+  size in Status and the admin view, with a warning past a setting; maxmemory
+  and the eviction policies. Both after the port and the merged string.
 - **After the cluster model's work: MIGRATE over TLS, and `listen.port` 0** (both in 0.3.0,
   gaps under capability parity; accepted, see Decisions). The plan is
   build/designs/migrate-tls.md (untracked). First probe Valkey 8.1.1: when its
@@ -1855,8 +1856,9 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
     beside it, and Mimir's merge replays that as a decided write;
   - late data says how it stands (none, unseen, seen_and_removed,
     below_frontier); only below_frontier is set aside for an operator;
-  - a merged removal's marker goes, and the dropped frontier moves, once every
-    member of the set has merged past it or been retired, or when the space's
+  - **being corrected, not settled, until 4g's final text**: as first worded a
+    removed lock could come back, so nothing is built on it. A merged
+    removal's marker goes, and the dropped frontier moves, once every member of the set has merged past it or been retired, or when the space's
     window ends, whichever is earlier (Dagda's step 6; a member declared gone
     does not count). The frontier is the one position Mimir reads; there is no
     second call. So a decided record of a key's end is kept only until the
@@ -1867,8 +1869,28 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   lifetime: a shorter one would set aside a returning member's writes to keys
   that live for ever. Splitting spaces by lifetime does not mend it, as EXPIRE
   and PERSIST change a key's lifetime. The cost is markers that stand while a
-  member is away, which is the first question with the maintainer (no cap, the
-  size shown in Status).
+  member is away (the next ruling).
+- **2026-12-26, the maintainer, on removal markers while a member is away: "No
+  cap, shown"** (through the coordinating session). Nothing is refused or
+  dropped early. The count and size are shown in Status and in the admin view,
+  with a warning once past a setting. The way out is the operator declaring the
+  away member gone. The figure before them: 1,000 new rate-limit keys a second
+  for 30 days is about 2.6 billion markers.
+- **2026-12-26, the maintainer, on maxmemory and the eviction policies: "In
+  0.3.0"** (through the coordinating session).
+- **2026-12-26: the port's adapter goes onto Dannan's contract 2**, not onto
+  today's Agreements, which would report good standing always. Its shape:
+  - a shard is behind when its SetState is not `not_behind` (`caught_up` asks
+    for a majority too, which a plain read must not);
+  - it keeps the answers in atomics, refreshed from the events, as a command
+    asks under the database's lock and must not walk 256 sets;
+  - subscribe first, then read; every event reads the state again rather than
+    trusting the copy it carries, so an old event cannot undo a newer reading;
+  - set_reformed breaks its shard, founded_over every shard; after
+    some_may_be_missed, each shard whose loss mark changed;
+  - stores lost is the node's `stores_lost` with no holder in reach, a holder
+    being a placed member, not this node, that has arrived. The contract does
+    not say it in one word: ask Dannan, through the coordinating session.
 - **2026-12-26, the maintainer, on the merged write path: "Yes, build it
   now"** (through the coordinating session), with the three-node run alongside
   as a before-and-after measurement. It ends "Wait for reviews" of 2026-12-23
