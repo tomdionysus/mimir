@@ -41,11 +41,13 @@ In order:
    slice written on feature/cluster-port (build/wt-port, cut at 4ff579e,
    uncommitted, not compiled): mimir/command/standing.h, its fake
    mimir/test/fixtures/set_standing.h and mimir/test/command_standing_test.cpp
-   (19 tests). Deciding and strict reads stay on command::Agreements. No
+   (22 tests). Deciding and strict reads stay on command::Agreements. No
    standing given means a founded node in good standing, so mimir-node behaves
    as before until an adapter is wired in:
    - not founded: every command that needs data or cluster state is refused
      CLUSTERDOWN, before it is queued; PING, HELLO, AUTH and INFO answer;
+   - stores lost with no holder in reach: the same commands are refused
+     CLUSTERDOWN, with that reason;
    - a plain read of a shard this node is behind on is answered and counted,
      as INFO's mimir_reads_behind;
    - a shard's set formed again breaks the WATCHes on its keys and no others,
@@ -56,8 +58,10 @@ In order:
    red on a copy that refuses, counts and breaks too much (the guards); then
    green and the suite once. Copy build/native/port-formatted/ over the
    branch, commit with that evidence, push both remotes. Bring the named
-   refusals in once committed. Still to do on the port: joining, stores_lost,
-   the adapter.
+   refusals in once committed. Joining needs no more than
+   this: reads are counted, and Agreements passes the rest on. Still to do on
+   the port: its adapter, written straight onto Dannan's contract 2, not onto
+   today's Agreements, which knows none of these states.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
