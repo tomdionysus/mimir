@@ -8,6 +8,18 @@ plan against its dependencies) are `TODO/2026-12-07-audits.md`.
 
 ## Resume here
 
+**Stood down 2026-12-26** by the maintainer's order, relayed by the coordinating
+session: finish the current task, start nothing new, until that session says
+work starts again. Mimir holds no cores and no place in line, and no job of its
+runs. Pushed to origin only; the forge gets one push when the coordinating
+session says it is mended. To resume, in order:
+1. Join the line again for the gate of the two uncommitted slices below
+   (build/native/reason-run.sh), then commit each with its evidence.
+2. Queue the three-node profile again (1a below; build/prof/window-queue.sh
+   with a new start time). It never ran: there are no "before" figures.
+3. Read the answers owed: the condition on 4g entry 133, and the two questions
+   on 134 (Decisions, and item 1 below).
+
 State at 2026-12-26. All development stopped on 2026-12-25 by the
 maintainer's order and resumed on 2026-12-26 (Decisions). The first work now
 is conforming to the new cluster model, draft 4f of Dannan's design; all else
@@ -21,8 +33,7 @@ port's adapter and a plain string key's merge (all in COMPLETED). The whole
 suite has not run on the port and the merge together: it runs with the next
 slice's gate, 605 expected to pass. Work goes on in build/wt-cluster;
 feature/cluster-port and feature/merged-writes are merged into it.
-A session has one place in line. In it since 2026-12-26: the three-node
-profile (1a below; build/prof/window-queue.sh, output name 2026-12-26-prof3).
+A session has one place in line; the profile's was given up at the stand-down.
 **Written, uncommitted in build/wt-returned (feature/returned-values, cut from
 feature/cluster-model at 20e20e6, not pushed), never compiled:**
 mimir/keyspace/returned_value.h and .cpp, how a string, a counter or a set takes
@@ -36,7 +47,7 @@ client should try again for, `no_entry` and `directory_recovering`
 mimir/cluster/cluster_reason.h, which gives each reason of Dannan's contract
 its place, with cluster_reason_test.cpp in mimir_contract_tests. Its gate is
 build/native/reason-run.sh (untracked, not yet run; it waits in line for two
-cores), to be started when the profile has ended: format; red with the two answered CLUSTERDOWN; green;
+cores): format; red with the two answered CLUSTERDOWN; green;
 the contract tests, 16 expected, one seen red; the whole suite once, 624
 expected to pass with both slices in. The
 formatted files come back in build/native/reason-formatted/.
