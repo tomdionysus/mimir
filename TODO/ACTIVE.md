@@ -17,8 +17,8 @@ session says it is mended. To resume, in order:
    (build/native/reason-run.sh), then commit each with its evidence.
 2. Queue the three-node profile again (1a below; build/prof/window-queue.sh
    with a new start time). It never ran: there are no "before" figures.
-3. Read the answers owed: the condition on 4g entry 133, and the two questions
-   on 134 (Decisions, and item 1 below).
+3. Answer 4g entry 135 (Decisions), and read the answers owed to the two
+   questions on 134 (item 1 below).
 
 State at 2026-12-26. All development stopped on 2026-12-25 by the
 maintainer's order and resumed on 2026-12-26 (Decisions). The first work now
@@ -197,12 +197,14 @@ answered 2026-12-26: no objection. What they mean here:
   setting until the removal reaches it (4g entry 133). For Mimir: `admin.users`
   and the configured admin tokens are checked against the removals at each sign-in
   and call, once administrators are kept in Dagda. Owed with that work.
-- 132-134 answered 2026-12-26: no objection, with one condition on 133, open.
-  A setting holds a sign-in name and a removal's marker an id, which for an
-  administrator added by an operator is random, so the setting would still let
-  them in. Proposed: a removal also marks the id a seed would make from that
-  name; a removed name then never works from settings again, and break-glass
-  needs a new name or token. Whether Dagda can mark a key never written is asked.
+- 132-134 answered 2026-12-26: no objection, with one condition on 133: a
+  setting holds a sign-in name and a removal's marker an id, often random, so
+  the two could not be matched. Closed by Dannan as entry 135, which Mimir
+  answers when work resumes: removing an administrator or token also writes, in
+  the same change, an ordinary "setting stopped" record keyed by kind and name
+  (or token hash) with no founding id, so it outlives a founding again. A node
+  checks it before its setting grants anything, a seed passes over the name,
+  and carried-over administrators bring theirs.
 - The forge refuses pushes (2026-12-26, its control store is full): push to
   origin only, and once to the forge when the coordinating session says so.
 - 4g entry 132 (Dannan, 2026-12-26): administrators held in any form stop the
