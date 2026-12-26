@@ -56,3 +56,12 @@ target_link_libraries(mimir_tests PRIVATE mimir dagda::dagda dannan::sim_checker
 # Dannan's fixtures write only inside Mimir's build tree.
 target_compile_definitions(mimir_tests PRIVATE DANNAN_TEST_TEMP_ROOT="${PROJECT_BINARY_DIR}/test-tmp"
                                                 MIMIR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
+# The adapter onto Dannan's second contract and Dagda's version 10, whose headers the pinned releases do not have. Until
+# Mimir is built against releases that do, it is a program of its own, given where those headers are; Mimir does not link it.
+set(MIMIR_CONTRACT_INCLUDES "" CACHE STRING "Directories holding the new contracts' dannan/ and dagda/ headers; empty leaves their adapter out")
+if(MIMIR_CONTRACT_INCLUDES)
+  add_executable(mimir_contract_tests cluster_standing_test.cpp ${PROJECT_SOURCE_DIR}/mimir/cluster/cluster_standing.cpp)
+  target_include_directories(mimir_contract_tests BEFORE PRIVATE ${PROJECT_SOURCE_DIR} ${MIMIR_CONTRACT_INCLUDES})
+  target_link_libraries(mimir_contract_tests PRIVATE dagda::dagda dannan::dannan GTest::gtest_main mimir_warnings)
+endif()
