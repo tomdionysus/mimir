@@ -41,21 +41,23 @@ In order:
    slice written on feature/cluster-port (build/wt-port, cut at 4ff579e,
    uncommitted, not compiled): mimir/command/standing.h, its fake
    mimir/test/fixtures/set_standing.h and mimir/test/command_standing_test.cpp
-   (13 tests). Deciding and strict reads stay on command::Agreements. No
+   (19 tests). Deciding and strict reads stay on command::Agreements. No
    standing given means a founded node in good standing, so mimir-node behaves
    as before until an adapter is wired in:
    - not founded: every command that needs data or cluster state is refused
      CLUSTERDOWN, before it is queued; PING, HELLO, AUTH and INFO answer;
    - a plain read of a shard this node is behind on is answered and counted,
      as INFO's mimir_reads_behind;
-   - a shard's set formed again breaks the WATCHes on its keys and no others.
+   - a shard's set formed again breaks the WATCHes on its keys and no others,
+     and the oldest blocking pop of each of its keys asks the new set (the next
+     in line, if that one goes first).
    Its gate, after the two before it in line (one place per session):
    build/native/port-run.sh in the background. Red without the port's use;
    red on a copy that refuses, counts and breaks too much (the guards); then
    green and the suite once. Copy build/native/port-formatted/ over the
    branch, commit with that evidence, push both remotes. Bring the named
    refusals in once committed. Still to do on the port: joining, stores_lost,
-   blocked pops registering again after set_reformed, the adapter.
+   the adapter.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
@@ -99,11 +101,6 @@ In order:
   answered (Decisions, "the contracts' answers"). Not in them yet: the
   decided spaces' store port, the keep-both kind and placement name at open,
   several keys.
-- The coordinating session, asked 2026-12-26: a read of what every member of a
-  merged space's set holds, one position a space or shard, since a removal
-  record kept for Dagda's 30-day window is too long for rate-limit keys (SET
-  with EX, then INCR). It is asking Dagda for that, or for a statement that
-  the dropped frontier moves as soon as every member holds a removal.
 - Dannan: the found act, joining, states and events (its steps 2 and 7);
   counting and placement (1 and 4); found again and the hand-over (9); the
   several-keys rule, after its model.
@@ -1853,7 +1850,21 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
   - while the removal stands, a write it had not seen shows as a sibling
     beside it, and Mimir's merge replays that as a decided write;
   - late data says how it stands (none, unseen, seen_and_removed,
-    below_frontier); only below_frontier is set aside for an operator.
+    below_frontier); only below_frontier is set aside for an operator;
+  - a merged removal's marker goes, and the dropped frontier moves, once every
+    member of the set has merged past it or been retired, or when the space's
+    window ends, whichever is earlier (Dagda's step 6; a member declared gone
+    does not count). The frontier is the one position Mimir reads; there is no
+    second call. So a decided record of a key's end is kept only until the
+    members catch up while all are in reach, and up to the window while one is
+    away.
+- **2026-12-26: Mimir does not shorten its spaces' window for short-lived
+  keys.** The window is the space's, and one space holds keys of every
+  lifetime: a shorter one would set aside a returning member's writes to keys
+  that live for ever. Splitting spaces by lifetime does not mend it, as EXPIRE
+  and PERSIST change a key's lifetime. The cost is markers that stand while a
+  member is away, which is the first question with the maintainer (no cap, the
+  size shown in Status).
 - **2026-12-26, the maintainer, on the merged write path: "Yes, build it
   now"** (through the coordinating session), with the three-node run alongside
   as a before-and-after measurement. It ends "Wait for reviews" of 2026-12-23
