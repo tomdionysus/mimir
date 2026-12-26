@@ -19,12 +19,15 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 Now: a refusal by the cluster carries a named reason (Agreements::Refused),
 and the reply's first word is chosen by it: TRYAGAIN where it passes by
 itself, CLUSTERDOWN otherwise, and never TRYAGAIN for an outcome not known.
-Written with three tests, uncommitted, not compiled yet. Queued:
-build/native/named-run.sh (untracked) waits for two cores, runs the tests red
+Written with three tests, uncommitted. Running since 2026-12-26:
+build/native/named-run.sh (untracked), on two cores, runs the tests red
 on the code before, one on a hand-broken copy, then green and the suite once
 (its log is N-named.log beside it). The formatted files come back in
 build/native/named-formatted: copy them over the tree, then commit with the
 red evidence. No client sees a change until Dannan's contract names reasons.
+A session has one place in line, so the gates go one after another:
+named-run.sh, adapter-run.sh, merged-run.sh, port-run.sh, then the three-node
+profile.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -62,9 +65,11 @@ In order:
    this: reads are counted, and Agreements passes the rest on. Still to do on
    the port: its adapter onto Dannan's contract 2 (Decisions). Drafted, not
    compiled, with a fake Cluster and 13 tests, in build/native/adapter/
-   (untracked), kept out of the branch until port-run.sh has staged. It needs
-   the contract's headers: build it only against a private prefix on the
-   feature branch, with a job of its own. Open: a set this node is not in
+   (untracked), kept out of the branch until port-run.sh has staged. Its gate
+   is build/native/adapter-run.sh: one core, contract 2's headers (e34cf0bb)
+   before the 0.16.0 install's, red on a naive copy (all 13 should fail), then
+   green; formatted files come back in build/native/adapter-formatted/. In the
+   branch it must build only where those headers are. Open: a set this node is not in
    answers not level, so once shards sit on some nodes only, such a shard must
    not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
