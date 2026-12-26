@@ -28,17 +28,17 @@ feature/cluster-model at 20e20e6, not pushed), never compiled:**
 mimir/keyspace/returned_value.h and .cpp, how a string, a counter or a set takes
 what former members bring back after a founding again, pure code wired to
 nothing, with mimir/test/keyspace_returned_value_test.cpp (19 tests, three of
-them trying every short history). Its gate is not scripted: format, red on a
-copy with bring() emptied, green, and the whole suite once; it can share a run
-with the one below. Lists, hash fields, sorted sets and streams come after.
+them trying every short history). Its gate is in
+the script named below: red with bring() emptied, green. Lists, hash fields, sorted sets and streams come after.
 **Written, uncommitted in build/wt-cluster, never compiled:** two refusals a
 client should try again for, `no_entry` and `directory_recovering`
 (Agreements::Refused, database.cpp, command_agreement_test.cpp), and
 mimir/cluster/cluster_reason.h, which gives each reason of Dannan's contract
 its place, with cluster_reason_test.cpp in mimir_contract_tests. Its gate is
-build/native/reason-run.sh (untracked; one core of node-b, claimed only if free;
-tried once, no core, nothing ran), again when one is free: format; red with the two answered CLUSTERDOWN; green;
-the contract tests, 16 expected, one seen red; the whole suite once. The
+build/native/reason-run.sh (untracked, not yet run; it waits in line for two
+cores), to be started when the profile has ended: format; red with the two answered CLUSTERDOWN; green;
+the contract tests, 16 expected, one seen red; the whole suite once, 624
+expected to pass with both slices in. The
 formatted files come back in build/native/reason-formatted/.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
