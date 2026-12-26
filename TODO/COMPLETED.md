@@ -2,6 +2,20 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-26: a refused decision is answered by its named reason (feature/cluster-model 893e67b)
+
+The agreement can say why it refused (Agreements::Refused). A state that ends by
+itself is answered TRYAGAIN, the others CLUSTERDOWN, and an outcome not known is
+never TRYAGAIN. No client sees a change until Dannan's contract names reasons.
+
+- Three tests, each seen red: two against the code before, the third on a
+  hand-broken copy. The first green run failed, and found a real fault: a
+  batched write lost its refusal's name, so single-key writes said CLUSTERDOWN.
+- Whole suite, native Release build on node-a, once on the mended code: 559
+  passed, none failed, 35 skipped (the differential, not asked for), 14
+  disabled.
+- Not run: sanitizers, the client tests, the differential.
+
 ## 2026-12-25: expiry's timer a component, and its drain test red (feature/durable-store 740dbec, 4ff579e)
 
 The node program's expiry loop is now mimir/command/expiry.h, given its

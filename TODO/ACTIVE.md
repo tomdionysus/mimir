@@ -16,21 +16,13 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 
 **In hand: conforming to the cluster model**, on feature/cluster-model
 (build/wt-cluster), cut from feature/durable-store at 4ff579e.
-Now: a refusal by the cluster carries a named reason (Agreements::Refused),
-and the reply's first word is chosen by it: TRYAGAIN where it passes by
-itself, CLUSTERDOWN otherwise, and never TRYAGAIN for an outcome not known.
-Written with three tests, uncommitted. The red has run (two fail, the guard
-passes; N-named-red.log) and the hand-broken copy (the guard fails;
-N-named-broken.log). The first green run failed on one test of three, 558
-others passing: decided_batch copied a refusal's text to each write of a batch
-and not its reason, so every single-key write said CLUSTERDOWN. Mended; queued
-again, green and the suite once: build/native/named-run.sh (untracked), on two
-cores (its log is N-named.log beside it). The formatted files come back in
-build/native/named-formatted: copy them over the tree, then commit with the
-red evidence. No client sees a change until Dannan's contract names reasons.
-A session has one place in line, so the gates go one after another:
-named-run.sh, adapter-run.sh, merged-run.sh, port-run.sh, then the three-node
-profile.
+Its tip is 893e67b, pushed: a refused decision is answered by its named reason
+(COMPLETED). feature/merged-writes and feature/cluster-port are moved up to it.
+A session has one place in line, so the gates go one after another, each in
+the background: adapter-run.sh (in line now, one core), port-run.sh,
+merged-run.sh (all in build/native/, untracked), then the three-node profile.
+Once adapter-run.sh has staged, and before port-run.sh, standing.h in
+build/wt-port gains arrived() (item 3); without it the port does not compile.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -44,7 +36,7 @@ In order:
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
    present Agreements class is its first adapter. First
-   slice written on feature/cluster-port (build/wt-port, cut at 4ff579e,
+   slice written on feature/cluster-port (build/wt-port, at 893e67b,
    uncommitted, not compiled): mimir/command/standing.h, its fake
    mimir/test/fixtures/set_standing.h and mimir/test/command_standing_test.cpp
    (22 tests). Deciding and strict reads stay on command::Agreements. No
@@ -63,8 +55,7 @@ In order:
    build/native/port-run.sh in the background. Red without the port's use;
    red on a copy that refuses, counts and breaks too much (the guards); then
    green and the suite once. Copy build/native/port-formatted/ over the
-   branch, commit with that evidence, push both remotes. Bring the named
-   refusals in once committed. Joining needs no more than
+   branch, commit with that evidence, push both remotes. Joining needs no more than
    this: reads are counted, and Agreements passes the rest on. Still to do on
    the port: its adapter onto Dannan's contract 2 (Decisions). Drafted, not
    compiled, with a fake Cluster and 13 tests, in build/native/adapter/
@@ -80,19 +71,22 @@ In order:
    set_reformed, and local reads marked behind.
    Found 2026-12-26 on the coordinating session's question, a hole in the
    port: on a founded node that Mimir's fixed domain has not reached
-   (`no_entry`), a plain GET would answer nil, a false "not found". The port
-   needs that state (Standing, told by the domain's arrival event), and every
-   command on data then answers TRYAGAIN naming it, reads included. Red tests
-   first, after port-run.sh has staged. Agreements::Refused lacks `no_entry`
-   and 4g's other new reasons too.
+   (`no_entry`), a plain GET would answer nil, a false "not found". Every
+   command on data now answers TRYAGAIN naming it, reads included: written in
+   the port's database.cpp, its fake and three tests, so it runs in
+   port-run.sh. Left: `virtual bool arrived() const = 0;` in standing.h, held
+   back because the adapter's gate stages that file; then the adapter answers
+   it (Dagda's Catalogue::look_fixed, and the arrival event). The same on admin
+   routes: 503 by name. Agreements::Refused lacks `no_entry` and 4g's other new
+   reasons too.
 4. Founding: the explicit act, and the start flag for a memory-only node.
 5. **The merged write path** (allowed 2026-12-26, Decisions), on
    feature/merged-writes (build/wt-merged, cut from feature/cluster-model at
-   4ff579e; bring the named refusals in once committed). Its first slice is
+   893e67b). Its first slice is
    written there, uncommitted, not compiled yet: mimir/keyspace/merged_string,
    its tests, a bounded encoding and a fuzz target. Queue it with
    build/native/merged-run.sh (untracked: red on a naive copy, green, suite
-   once) **after** named-run.sh has ended, as a session has one place in line;
+   once), when its turn in line comes;
    the formatted files come back in build/native/merged-formatted. First
    slice: a plain string key's state and its merge, pure logic in
    mimir/keyspace, no clock and no thread. It serves whichever layer keeps the
@@ -127,8 +121,10 @@ In order:
    Open: APPEND, SETRANGE and SETBIT read before they write. As a whole-value
    SET KEEPTTL two concurrent ones keep one; to be classed before they move.
 
-**Draft 4g, fifth and sixth passes** (entries 89-114, sha256 bfea9e73),
+**Draft 4g, fifth to seventh passes** (entries 89-119, sha256 cbe832b1),
 answered 2026-12-26: no objection. What they mean here:
+- 118: a lock that a node adopting a new founding still holds from the old one
+  never comes back into a set opened since; it is evidence for the hand-over.
 - 92, "nothing held" is one kind: a key absent at WATCH, then written and
   removed before EXEC, passes the decided condition, where Valkey aborts.
   Ours to close (the watch's own counts see it only once the change is here;
@@ -139,7 +135,10 @@ answered 2026-12-26: no objection. What they mean here:
   `undecided()` says it already.
 - Administrators as cluster data: Mimir signs people in through Dannan's kit
   and has asked to keep them in Dagda, `admin.users` staying as the seed;
-  0.3.0 does not wait for it.
+  0.3.0 does not wait for it. Dagda builds the adapter after its step 6. Until
+  the maintainer answers whether a removal stays final against a later edit
+  made on a cut-off side: one record for each administrator, under a random id.
+- After set_reformed with a loss, a count read before it is void as a condition.
 
 **Waiting on others for it**
 - Landed 2026-12-26, declarations only: Dannan's second contract
