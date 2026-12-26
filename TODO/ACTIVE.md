@@ -44,7 +44,12 @@ In order:
 4. Founding: the explicit act, and the start flag for a memory-only node.
 5. **The merged write path** (allowed 2026-12-26, Decisions), on
    feature/merged-writes (build/wt-merged, cut from feature/cluster-model at
-   4ff579e, no code yet; bring the named refusals in once committed). First
+   4ff579e; bring the named refusals in once committed). Its first slice is
+   written there, uncommitted, not compiled yet: mimir/keyspace/merged_string,
+   its tests, a bounded encoding and a fuzz target. Queue it with
+   build/native/merged-run.sh (untracked: red on a naive copy, green, suite
+   once) **after** named-run.sh has ended, as a session has one place in line;
+   the formatted files come back in build/native/merged-formatted. First
    slice: a plain string key's state and its merge, pure logic in
    mimir/keyspace, no clock and no thread. It serves whichever layer keeps the
    copies: Dagda's keep-both siblings are two such states. Rules, from
