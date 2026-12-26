@@ -37,7 +37,21 @@ In order:
    key written only on a lost side is set aside, not served.
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
-   present Agreements class is its first adapter.
+   present Agreements class is its first adapter. Started on
+   feature/cluster-port (build/wt-port, cut at 4ff579e; bring the named
+   refusals in once committed; nothing written there yet). Deciding and strict
+   reads stay on command::Agreements. The new part is what this node is and
+   what befell a shard, mimir/command/standing.h, handed in by
+   DatabaseSettings with a fake in mimir/test/fixtures; none given means a
+   founded node in good standing, so no present test changes. First slice, red
+   first:
+   - not founded: every command naming keys, or reading the whole view, is
+     refused CLUSTERDOWN; PING, HELLO, AUTH and INFO still answer. Checked
+     beside cluster_refusal_locked in Database's execute;
+   - a plain read this node answers while its shard is not caught up is
+     answered unchanged and counted, as INFO's mimir_reads_behind;
+   - set_reformed for a shard fails the EXEC of every WATCH on its keys
+     (Session::watch_touched, by cluster::shard_of), and no other shard's.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
    no_majority, not_caught_up, stores_lost, change_pending, outcome not known,
    set_reformed, and local reads marked behind.
