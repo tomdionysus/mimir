@@ -20,7 +20,7 @@ Its tip is 893e67b, pushed: a refused decision is answered by its named reason
 (COMPLETED). feature/merged-writes and feature/cluster-port are moved up to it.
 A session has one place in line, so the gates go one after another, each in
 the background: port-run.sh (running, two cores), merged-run.sh, the
-adapter's second run (all in build/native/, untracked), then the three-node
+adapter into the branch (build/native/, untracked), then the three-node
 profile.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
@@ -57,20 +57,18 @@ In order:
    branch, commit with that evidence, push both remotes. Joining needs no more than
    this: reads are counted, and Agreements passes the rest on. Still to do on
    the port: its adapter onto Dannan's contract 2 (Decisions), in
-   build/native/adapter/ (untracked), with a fake Cluster and 13 tests. Its
-   first run (2026-12-26, node-d, contract 2 at 0f5528ce): green 13 of 13; red
-   on a naive copy 12 of 13. WhatHappensAsItStartsIsNotMissed passed there by
-   accident, as that copy reads every shard as behind, so it is not yet seen
-   red. The second run's first try stopped at the compile: Dagda's
-   context_v10.h (2bd42dd22) uses dagda_owners_first, which Dannan's
-   contract 2 (0f5528ce) has removed. Dagda is told; adapter-job.sh defines
-   it for the scratch build only (gap.h), to come out once Dagda's branch
-   names its owner by name, and before the adapter is built in our tree.
-   The second run (adapter-run.sh, one core) is in line again, 15
-   tests: arrived() is answered from Dagda's catalogue (version 10, watched
-   first, then look_fixed; any state but no_entry is an arrival), with a fake
-   Catalogue; and a second red copy, adapter-order/, which reads before it
-   subscribes and on which the two AsItStarts tests must fail. It goes into the
+   build/native/adapter/ (untracked), with a fake Cluster, a fake Catalogue and
+   15 tests. arrived() is answered from Dagda's catalogue (version 10, watched
+   first, then look_fixed; any state but no_entry is an arrival). Its second
+   run (2026-12-26, node-d, contract 2 at 0f5528ce, Dagda's contract branch at
+   2bd42dd22): green 15 of 15; red 15 of 15 on a naive copy; red on exactly the
+   two AsItStarts tests on a copy that reads before it subscribes, so every
+   test is now seen red. The formatted files are in adapter-formatted/. The two
+   contract branches do not compile together: Dagda's distributed_store.h uses
+   dagda_owners_first, which contract 2 has removed. Dagda has the mend on
+   its feature/cluster-base, not pushed yet, and will say when it is in
+   feature/cluster-contract. Until then adapter-job.sh defines the constant
+   for the scratch build only (gap.h). The adapter goes into the
    branch once port-run.sh has passed, built only where both projects' new
    headers are. Open: a set this node is not in
    answers not level, so once shards sit on some nodes only, such a shard must
