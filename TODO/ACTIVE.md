@@ -186,6 +186,14 @@ answered 2026-12-26: no objection. What they mean here:
   setting until the removal reaches it (4g entry 133). For Mimir: `admin.users`
   and the configured admin tokens are checked against the removals at each sign-in
   and call, once administrators are kept in Dagda. Owed with that work.
+- 132-134 answered 2026-12-26: no objection, with one condition on 133, open.
+  A setting holds a sign-in name and a removal's marker an id, which for an
+  administrator added by an operator is random, so the setting would still let
+  them in. Proposed: a removal also marks the id a seed would make from that
+  name; a removed name then never works from settings again, and break-glass
+  needs a new name or token. Whether Dagda can mark a key never written is asked.
+- The forge refuses pushes (2026-12-26, its control store is full): push to
+  origin only, and once to the forge when the coordinating session says so.
 - 4g entry 132 (Dannan, 2026-12-26): administrators held in any form stop the
   seed, the host saying so, and are carried over once by the node that ran the
   founding act.
