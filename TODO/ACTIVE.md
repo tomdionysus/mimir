@@ -14,9 +14,11 @@ is conforming to the new cluster model, draft 4f of Dannan's design; all else
 in this file waits behind it. 6b and 6c are done on feature/durable-store
 (c015d5f; COMPLETED), whose tip is 4ff579e.
 
-**In hand: conforming to the cluster model**, on feature/cluster-model, to be
-cut from feature/durable-store. No code yet. In order:
-1. Map Mimir onto 4f, as a design document: one fixed domain; each shard a
+**In hand: conforming to the cluster model**, on feature/cluster-model
+(build/wt-cluster), cut from feature/durable-store at 4ff579e. No code yet.
+In order:
+1. Map Mimir onto 4f, as a design document (draft 1 is
+   build/designs/cluster-model.md, untracked): one fixed domain; each shard a
    decided set and a keep-both merged space under one shared placement name;
    users and function libraries under random identities; for each command,
    merged, decided, or refused while cut off, and by which reason. The start
