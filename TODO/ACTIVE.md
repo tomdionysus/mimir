@@ -20,11 +20,12 @@ Now: a refusal by the cluster carries a named reason (Agreements::Refused),
 and the reply's first word is chosen by it: TRYAGAIN where it passes by
 itself, CLUSTERDOWN otherwise, and never TRYAGAIN for an outcome not known.
 Written with three tests, uncommitted. The red has run (two fail, the guard
-passes; N-named-red.log); the hand-broken copy did not compile, a fault of the
-script, mended. Queued again: build/native/named-run.sh (untracked), on two
-cores, now without the first red. As first planned it runs the tests red
-on the code before, one on a hand-broken copy, then green and the suite once
-(its log is N-named.log beside it). The formatted files come back in
+passes; N-named-red.log) and the hand-broken copy (the guard fails;
+N-named-broken.log). The first green run failed on one test of three, 558
+others passing: decided_batch copied a refusal's text to each write of a batch
+and not its reason, so every single-key write said CLUSTERDOWN. Mended; queued
+again, green and the suite once: build/native/named-run.sh (untracked), on two
+cores (its log is N-named.log beside it). The formatted files come back in
 build/native/named-formatted: copy them over the tree, then commit with the
 red evidence. No client sees a change until Dannan's contract names reasons.
 A session has one place in line, so the gates go one after another:
