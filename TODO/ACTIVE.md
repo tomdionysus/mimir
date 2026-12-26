@@ -30,9 +30,11 @@ In order:
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
    decided set and a keep-both merged space under one shared placement name;
    users and function libraries under random identities; for each command,
-   merged, decided, or refused while cut off, and by which reason. The start
-   is build/designs/merge.md (untracked), whose body still describes merging
-   two clusters and is to be cut to the rulings.
+   merged, decided, or refused while cut off, and by which reason. What
+   happens to data that comes back is build/designs/merge.md (untracked),
+   draft 3, cut to the rulings on 2026-12-26. Its section 4 goes on a scratch
+   model before code. One question in it for the coordinating session: a plain
+   key written only on a lost side is set aside, not served.
 2. A port for what Mimir asks of the cluster (founding, node states, a decided
    change, a strict read, a merged write, events, reasons), with a fake. The
    present Agreements class is its first adapter.
