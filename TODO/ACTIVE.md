@@ -75,18 +75,23 @@ In order:
 
 **Waiting on others for it**
 - Landed 2026-12-26, declarations only: Dannan's second contract
-  (feature/contract-2 ce92a524, dannan/cluster/) and Dagda's version 10
-  (feature/cluster-contract 6ed22b571, dagda/context_v10.h). Corrections go to
-  the coordinating session until Dannan's step 7. Mimir's port is to be checked
-  against both. Not in them yet: the decided spaces' store port, the keep-both
-  kind and placement name at open, several keys.
+  (feature/contract-2, store.h at ed3c64ce, dannan/cluster/) and Dagda's
+  version 10 (feature/cluster-contract b0d1aeaf7, dagda/context_v10.h).
+  Mimir's port is to be checked against both. Mimir's points on them are
+  answered (Decisions, "the contracts' answers"). Not in them yet: the
+  decided spaces' store port, the keep-both kind and placement name at open,
+  several keys.
+- The coordinating session, asked 2026-12-26: a read of what every member of a
+  merged space's set holds, one position a space or shard, since a removal
+  record kept for Dagda's 30-day window is too long for rate-limit keys (SET
+  with EX, then INCR); and which Dannan and Dagda releases 0.3.0 now pins.
 - Dannan: the found act, joining, states and events (its steps 2 and 7);
   counting and placement (1 and 4); found again and the hand-over (9); the
   several-keys rule, after its model.
 - Dagda: the store port with formations (Dannan's step 5); the fixed domain;
   a keep-both space for each shard; removal records with the two floors; the
-  late-data hand-over. A key turns decided in two steps, not one commit
-  (Decisions); what Mimir needs for that is with the coordinating session.
+  late-data hand-over; the dropped frontier (its step 6), which a key turning
+  decided in two steps rests on (Decisions).
 - The plan (what starts, what is needed, the live move) went to the
   coordinating session on 2026-12-26.
 
@@ -146,8 +151,7 @@ In order:
   when no other wait of Mimir's is in line**: a session has one place, and the
   script cancels it when it exits. It asks for three build servers whole, one
   after another, and holds none idle for more than 30 minutes while the third
-  clears (the coordinating session's rule). node-a is down, so it needs all
-  three others. Its results go to the coordinating session.
+  clears (the coordinating session's rule). Its results go to the coordinating session.
 - Expiry's design (1c) is accepted by the coordinating session with two mends,
   both written in: how a restarted node's old incarnation stops counting, and
   that its new stamps stay above the old ones. Its part on a wrong clock is
@@ -215,8 +219,6 @@ In order:
     are missing. Red first.
   Right already: a browser router on host.basePath, no hash or query routes,
   and a not-found screen. The themes wait for a tag of the library.
-- **No redesign code before that approval** (the maintainer, 2026-12-23,
-  "Wait for reviews"; the coordinating session confirmed it on 2026-12-25).
 
 The work, in order:
 0. **The joining and placement design is accepted, and the maintainer has
@@ -350,9 +352,11 @@ The work, in order:
    `std::optional<int64_t> last_sync_ms` in DurableStore::Figures
    (taken for 0.10.0; Dagda says when). Until then it
    answers the node's start time, as the README says.
-3. The repin once, at Dannan 0.16.0's tag, which now waits for Dannan's
-   placement design (the coordinating session, 2026-12-24). Until then Mimir
-   builds ahead on Dannan's develop.
+3. The repin, once. It was to be at Dannan 0.16.0's tag; the cluster model's
+   line now replaces Dannan 0.16.0 and Dagda 0.9.0 as releases (2026-12-26,
+   Decisions), so it is held for that line's tags until the coordinating
+   session names the pair. Wherever this file says "the 0.16.0 repin", read
+   that. Until then Mimir builds ahead on Dannan's develop.
    Dagda's second shared pair for building ahead is on the build servers at
    /root/dagda-0160b (Dannan 23b3ca39, Dagda 48b105b7c; BUILD-STAMP in
    each); the first, /root/dagda-0160, is unchanged. Move to it when the
@@ -1800,6 +1804,29 @@ announcements) wait for the coordinating session's fresh yes (Decisions).
 
 ## Decisions
 
+- **2026-12-26, the maintainer, on releases and the cluster model** (through
+  the coordinating session): the draft 4f line replaces Dannan 0.16.0 and
+  Dagda 0.9.0 as releases. A cut-off member refuses by name in a fixed domain
+  declared while it was away. Undoing a found-over sets aside the writes made
+  since the act, recoverable, until the separate move to layout v20.
+- **2026-12-26, the contracts' answers** (Dannan and Dagda, through the
+  coordinating session; mechanism, not rulings):
+  - a named subscription resumes after its place; an unnamed one starts from
+    the present, each register in order. Subscribe first, then read;
+  - an outcome not known carries the place the change would take. A later
+    strict read below that place: it never happened; at it: this change or
+    another's, told apart by our operation id in the value; past it: cannot be
+    said;
+  - a node's identity is dannan::identity::NodeId everywhere, fakes too;
+  - a key turning decided: once the merged space's dropped frontier covers the
+    removal, an old value comes back as late data (below_frontier) and is
+    never merged. A key that ends while its removal is owed keeps a decided
+    record of its end until that frontier covers the removal, or every member
+    of the merged space's set holds it. It needs the space to be keep-both;
+  - while the removal stands, a write it had not seen shows as a sibling
+    beside it, and Mimir's merge replays that as a decided write;
+  - late data says how it stands (none, unseen, seen_and_removed,
+    below_frontier); only below_frontier is set aside for an operator.
 - **2026-12-26, the maintainer, on the merged write path: "Yes, build it
   now"** (through the coordinating session), with the three-node run alongside
   as a before-and-after measurement. It ends "Wait for reviews" of 2026-12-23
