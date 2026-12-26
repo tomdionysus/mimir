@@ -2,6 +2,17 @@
 
 The record, newest first. Each entry says what landed, with its gate counts.
 
+## 2026-12-26: a plain string key's merge (feature/merged-writes 8c94591)
+
+The merged write path's first slice: the value alone (mimir/keyspace/
+merged_string), used by no node yet. A copy reads as its writes replayed in
+stamp order, so copies that took the same writes read and encode the same.
+
+Gate (node-d, 2 cores, Dannan 0.16.0's candidate): red with writes applied as
+they arrive, 21 of 21; green 21 of 21, 20,000 random histories among them; the
+whole suite once, 580 passed, 0 failed, 35 skipped, 14 disabled. Not built or
+run: the fuzz target. Not run: sanitizers, client tests, the differential gate.
+
 ## 2026-12-26: a node's standing is asked before it answers (feature/cluster-port 580f02d)
 
 The cluster port's first slice. A database takes a Standing (founded, stores

@@ -19,10 +19,12 @@ in this file waits behind it. 6b and 6c are done on feature/durable-store
 Its tip is 893e67b, pushed: a refused decision is answered by its named reason
 (COMPLETED). feature/cluster-port (build/wt-port) is one commit on from it,
 580f02d, pushed: a node's standing is asked before it answers (COMPLETED).
-feature/merged-writes (build/wt-merged) is at 893e67b, its work uncommitted.
+feature/merged-writes (build/wt-merged) is one commit on from it too, 8c94591,
+pushed: a plain string key's merge (COMPLETED).
 A session has one place in line, so the gates go one after another, each in
-the background: merged-run.sh (running, two cores), the adapter in the
-branch (build/native/, untracked), then the three-node profile.
+the background: branch-run.sh, the adapter in the port's branch (in line;
+build/native/, untracked), then the three-node profile. Once the adapter is
+in, both branches merge into feature/cluster-model.
 In order:
 1. Map Mimir onto 4f, as a design document (draft 1 is
    build/designs/cluster-model.md, untracked): one fixed domain; each shard a
@@ -51,8 +53,7 @@ In order:
    - a shard's set formed again breaks the WATCHes on its keys and no others,
      and the oldest blocking pop of each of its keys asks the new set (the next
      in line, if that one goes first).
-   Joining needs no more than
-   this: reads are counted, and Agreements passes the rest on. Still to do on
+   Joining needs no more than this: reads are counted, and Agreements passes the rest on. Still to do on
    the port: its adapter onto Dannan's contract 2 (Decisions), in
    build/native/adapter/ (untracked), with a fake Cluster, a fake Catalogue and
    15 tests. arrived() is answered from Dagda's catalogue (version 10, watched
@@ -70,7 +71,7 @@ In order:
    built only when MIMIR_CONTRACT_INCLUDES says where the new headers are:
    Mimir itself does not compile against contract 2 before the repin. Its
    check there is build/native/branch-run.sh (15 tests and the IoC check),
-   after merged-run.sh; then commit and push. Open: a set this node is not in
+   in line now; then commit and push. Open: a set this node is not in
    answers not level, so once shards sit on some nodes only, such a shard must
    not count as one this node is behind on.
 3. Red tests from 4f's text on the fake: not_founded, joining, arriving,
@@ -80,20 +81,17 @@ In order:
    port: on a founded node that Mimir's fixed domain has not reached
    (`no_entry`), a plain GET would answer nil, a false "not found". Every
    command on data now answers TRYAGAIN naming it, reads included: written in
-   the port's database.cpp, its fake and three tests, so it runs in
-   port-run.sh, and in the adapter (item 2). Left: the same on admin
+   the port's database.cpp, its fake and three tests (580f02d), and in the
+   adapter (item 2). Left: the same on admin
    routes: 503 by name. Agreements::Refused lacks `no_entry` and 4g's other new
    reasons too.
 4. Founding: the explicit act, and the start flag for a memory-only node.
 5. **The merged write path** (allowed 2026-12-26, Decisions), on
    feature/merged-writes (build/wt-merged, cut from feature/cluster-model at
-   893e67b). Its first slice is
-   written there, uncommitted, not compiled yet: mimir/keyspace/merged_string,
-   its tests, a bounded encoding and a fuzz target. Queue it with
-   build/native/merged-run.sh (untracked: red on a naive copy, green, suite
-   once), when its turn in line comes;
-   the formatted files come back in build/native/merged-formatted. First
-   slice: a plain string key's state and its merge, pure logic in
+   893e67b). Its first slice landed there
+   (8c94591, COMPLETED): mimir/keyspace/merged_string, its tests, a bounded
+   encoding and a fuzz target, which is neither built nor run yet (with the
+   feature-completion gate). The slice: a plain string key's state and its merge, pure logic in
    mimir/keyspace, no clock and no thread. It serves whichever layer keeps the
    copies: Dagda's keep-both siblings are two such states. Rules, from
    build/designs/write-path-rethink.md 4.4.3a:
@@ -145,9 +143,10 @@ answered 2026-12-26: no objection. What they mean here:
   removing an administrator is final. Each is one record under a random id; a
   removal marker beats any later edit of that id, and Dagda keeps the marker
   for good; adding the person again makes a new id; other edits stay later
-  write wins. The seed is written once,
-  at the founding, never again at a restart (4g entry 124, Mimir's proposal).
-  Mimir's conditions on it, sent 2026-12-26: a second run after a cut-short one
+  write wins. The seed is written once, at
+  the founding, never again at a restart (4g entry 124, Mimir's proposal).
+  Mimir's conditions on it (written 2026-12-26; two sends to the
+  coordinating session failed, so not delivered yet): a second run after a cut-short one
   never beats an edit; ids come from the founding's id and the sign-in name,
   not the place in the file; that the seeding finished is recorded durably;
   founded_over never seeds. Redis ACL users keep a space of their own.
